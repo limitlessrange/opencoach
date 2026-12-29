@@ -152,6 +152,7 @@ describe("the outlook line", () => {
     expect(dialog.getByText(e["energy.outlook.likeToday.none"])).toBeInTheDocument(); // fewer than five such mornings: no sentence about the day
     expect(document.querySelectorAll(".ed-sig.ed-ex")).toHaveLength(0);
     expect(document.querySelector("[data-signal=HRV]")).toHaveTextContent("HRVlower");
+    expect(document.querySelector("[data-signal=RESTING_HR]")).toHaveTextContent("Resting heart ratehigher"); // #370: raised is higher, as on the page
   });
 
   it("a signal without a reading says so in words, and the days like today say what they were", async () => {
@@ -259,11 +260,12 @@ describe("a moment's effect on the curve", () => {
 });
 
 describe("the door to the patterns", () => {
-  it("the door 'Wat je ziet in je gegevens' comes first, above the settings door, and names its own page", async () => {
+  it("the door 'Terugkijken' comes first, then 'Wat je ziet in je gegevens', above the settings door, each naming its own page", async () => {
     backend(fixture("energy-day-ok-fine"));
     const { container } = await mount();
     const links = within(container.querySelector("nav.ed-doors") as HTMLElement).getAllByRole("link");
     expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+      [e["energy.week.door"], "/energie/terugkijken"],
       [e["energy.patterns.title"], "/energie/gegevens"],
       [e["energy.settingsDoor"], "/settings/energie"],
     ]);
@@ -288,6 +290,20 @@ describe("words of the insights (ADR 0034 EB7)", () => {
       expect(keys.length).toBeGreaterThan(20);
       for (const k of keys) if (k !== "energy.patterns.note") expect(words[k], `${lang} ${k}`).not.toMatch(CAUSE);
       expect(words["energy.patterns.note"]).toMatch(lang === "nl" ? /geen oorzaken/ : /not causes/);
+    });
+
+    it(`${lang}: no word of the watch part (#353, energy.measured.*) names a cause`, () => {
+      const words = dictionaries[lang].energy.words as Record<string, string>;
+      const keys = Object.keys(words).filter((k) => k.startsWith("energy.measured."));
+      expect(keys).toHaveLength(32);
+      for (const k of keys) expect(words[k], `${lang} ${k}`).not.toMatch(CAUSE);
+    });
+
+    it(`${lang}: no word of a question (#339) names a cause`, () => {
+      const words = dictionaries[lang].energy.words as Record<string, string>;
+      const keys = Object.keys(words).filter((k) => /^energy\.(question|questions)\./.test(k) || k === "energy.chart.alt.questions" || k === "energy.explain.4");
+      expect(keys.length).toBeGreaterThan(14);
+      for (const k of keys) expect(words[k], `${lang} ${k}`).not.toMatch(CAUSE);
     });
   }
 });

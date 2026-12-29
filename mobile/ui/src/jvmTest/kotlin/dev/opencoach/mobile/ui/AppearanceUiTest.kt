@@ -423,7 +423,8 @@ class AppearanceUiTest {
     // ---- §2.5 row 15: the Kleur swatches show the hue, not the ink fill ----
 
     private fun ComposeUiTest.swatchPixel(theme: String): Color =
-        onNodeWithTag(AppearanceTags.accent(theme), useUnmergedTree = true).captureToImage().toPixelMap().let { it[22, it.height / 2] }
+        // the 28 pt dot stands above its name, centred, under 12 pt of padding
+        onNodeWithTag(AppearanceTags.accent(theme), useUnmergedTree = true).captureToImage().toPixelMap().let { it[it.width / 2, 26] }
 
     @Test
     fun `the three swatches show the hues in light and not the ink`() = runDesktopComposeUiTest(393, 1400) {

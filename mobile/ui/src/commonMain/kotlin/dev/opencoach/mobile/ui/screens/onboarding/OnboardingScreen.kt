@@ -29,8 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,6 +73,7 @@ import dev.opencoach.mobile.text.FormText
 import dev.opencoach.mobile.text.FunctionsText
 import dev.opencoach.mobile.text.NoGarminText
 import dev.opencoach.mobile.text.OnboardingText
+import dev.opencoach.mobile.text.PlanningRules
 import dev.opencoach.mobile.text.SettingsText
 import dev.opencoach.mobile.text.StripInput
 import dev.opencoach.mobile.text.StripWhere
@@ -84,6 +83,8 @@ import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.Tab
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.BreakText
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.GcToggleRow
@@ -118,6 +119,14 @@ object OnboardingTags {
     const val KEY_RESULT = "onboarding-key-result"
     const val SWITCH_PREFIX = "onboarding-fn-"
     const val DIRECTION = "onboarding-direction"
+    const val DIRECTION_GROUP = "onboarding-direction-group"
+    const val DIRECTION_LATER = "onboarding-direction-later"
+    /** ADR 0051 look (a): the question about help with planning, its answer, its line and the failed line. */
+    const val PLANNING = "onboarding-planning"
+    const val PLANNING_ANSWER = "onboarding-planning-answer"
+    const val PLANNING_LINE = "onboarding-planning-line"
+    const val PLANNING_FAILED = "onboarding-planning-failed"
+    const val PLANNING_RETRY = "onboarding-planning-retry"
     const val ENERGY_START = "onboarding-energy-start"
     const val RESULT = "onboarding-fn-result"
     const val PREVIEW = "onboarding-preview"
@@ -129,6 +138,8 @@ object OnboardingTags {
     const val WELCOME_LIST = "onboarding-welcome-list"
     const val ALWAYS = "onboarding-fn-always"
     const val ASK = "onboarding-preview-ask"
+    const val PREVIEW_FOOD = "onboarding-preview-food"
+    const val PREVIEW_WEIGHT = "onboarding-preview-weight"
 }
 
 private const val STEP_VIEWER_PREFIX = "onboarding-"
@@ -223,10 +234,10 @@ private fun FailedLine(stores: AppStores) {
 // ---- the buttons: the Primary first, then the quiet one (reading order = looks) ----
 
 @Composable
-private fun Buttons(primary: String, onPrimary: () -> Unit, quiet: String?, onQuiet: (() -> Unit)?, busy: Boolean, enabled: Boolean = true, focus: FocusRequester? = null, primaryBusy: Boolean = false) {
+private fun Buttons(primary: String, onPrimary: () -> Unit, quiet: String?, onQuiet: (() -> Unit)?, busy: Boolean, enabled: Boolean = true, focus: ClickFocus? = null, primaryBusy: Boolean = false) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
         GcButton(
-            primary, onPrimary, Modifier.testTag(OnboardingTags.PRIMARY).then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
+            primary, onPrimary, Modifier.testTag(OnboardingTags.PRIMARY).then(if (focus != null) Modifier.clickFocus(focus) else Modifier),
             kind = ActionKind.Primary, enabled = enabled && !busy, busy = primaryBusy, fill = true,
         )
         if (quiet != null && onQuiet != null) GcButton(quiet, onQuiet, Modifier.testTag(OnboardingTags.QUIET), kind = ActionKind.Plain, enabled = !busy, fill = true)
@@ -371,9 +382,9 @@ private fun Connected(stores: AppStores, busy: Boolean, savedKey: Boolean) {
     val o = lang.onboarding
     val store = stores.onboarding
     val answer by store.syncAnswer.collectAsState()
-    val focus = remember { FocusRequester() }
+    val focus = remember { ClickFocus() }
     // After an accepted key the focus moves to the new Primary (the screen's next step), as the strip and the line appear under it.
-    LaunchedEffect(savedKey) { if (savedKey) runCatching { focus.requestFocus() } }
+    LaunchedEffect(savedKey) { if (savedKey) runCatching { focus.request() } }
     ResultLine(o["garmin.ok"], Modifier.testTag(OnboardingTags.KEY_RESULT))
     answer?.let { a ->
         if (a.error?.status != 409 && a.result?.result != "STARTED") {
@@ -492,15 +503,20 @@ private fun FunctionsStep(stores: AppStores, view: FunctionsView?, state: LoadSt
                 }
             }
         }
+        // ADR 0051 look (a): the question about help with planning, only while Weekplan is on and the server knows it (an older server: none).
+        val planning = PlanningRules.planningOf(view)
+        // Both questions are a group of their own under the switches: 24 above each (the page's 16 and 8 more), clearly further than the answer line
+        // stands from its own choice (8).
+        planning?.let { PlanningTrack(functions, it, Modifier.padding(top = Gc.spacing.s8)) }
         // The direction track shows only while Eten or Gewicht is on (it speaks of the weight).
-        if (active.food || active.weight) DirectionTrack(stores)
+        if (active.food || active.weight) DirectionTrack(stores, if (planning != null) Modifier.padding(top = Gc.spacing.s8) else Modifier)
     }
     if (!wide) PhonePreview(view, active)
     Buttons(o["fn.next"], { store.go(OnboardingStep.COACH) }, null, null, busy)
 }
 
 @Composable
-private fun DirectionTrack(stores: AppStores) {
+private fun DirectionTrack(stores: AppStores, modifier: Modifier = Modifier) {
     val lang = LocalLang.current
     val o = lang.onboarding
     val store = stores.onboarding
@@ -510,14 +526,15 @@ private fun DirectionTrack(stores: AppStores) {
     val selected = chosen ?: profile?.let { FoodText.profileDirection(it) }
     val directions = listOf(WeightDirection.LOSE, WeightDirection.HOLD, WeightDirection.GAIN)
     LaunchedEffect(failed) { if (failed) Haptics.error() }
-    Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+    Column(modifier.testTag(OnboardingTags.DIRECTION_GROUP), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
         Text(o["fn.dir.title"], style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.semantics { heading() })
         GcSegmented(
             directions.map { OnboardingText.directionLabel(it, lang) }, directions.indexOf(selected).takeIf { it >= 0 },
             { i -> Haptics.selection(); store.chooseDirection(directions[i]) }, Modifier.testTag(OnboardingTags.DIRECTION),
             a11yLabel = o["fn.dir.title"], compact = true, enabled = profile != null,
         )
-        Text(o["fn.dir.later"], style = Gc.type.footnote, color = Gc.colors.ink2)
+        // The same words, size and colour as under the planning question ("Mag later." stands once in each, on one screen).
+        Text(o["fn.dir.later"], style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.testTag(OnboardingTags.DIRECTION_LATER))
         if (failed) ResultLine(o["fn.saveFailed"], rule = false, action = o["fn.retry"], onAction = { chosen?.let { store.chooseDirection(it) } })
     }
 }
@@ -607,9 +624,20 @@ private fun LivePreview(stores: AppStores, view: FunctionsView?, mode: GarminMod
                     }
                 }
             }
-            if (active.food) Text(lang.onboarding["fn.part.food"], style = Gc.type.subheadRegular, color = c.ink2)
-            if (active.weight) Text(lang.onboarding["fn.part.weight"], style = Gc.type.subheadRegular, color = c.ink2)
+            if (active.food) PreviewRow(OnboardingText.previewFood(lang), OnboardingTags.PREVIEW_FOOD)
+            if (active.weight) PreviewRow(OnboardingText.previewWeight(view, mode, lang), OnboardingTags.PREVIEW_WEIGHT)
         }
+    }
+}
+
+/** #187.2: built like the Gepland row above it: the label, and under it what Vandaag will show. */
+@Composable
+private fun PreviewRow(line: OnboardingText.PreviewLine, tag: String) {
+    val c = Gc.colors
+    Column(Modifier.testTag(tag)) {
+        Text(line.label, style = Gc.type.subhead, color = c.ink2)
+        if (line.quiet) Text(line.value, style = Gc.type.subheadRegular, color = c.ink2)
+        else Text(line.value, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
     }
 }
 
@@ -652,8 +680,8 @@ private fun CoachStep(stores: AppStores, view: FunctionsView?, mode: GarminMode,
     // Step 3 starts from the server's own answer: a coach already on shows "De coach staat aan" and Kennismaken, never the consent again.
     var justOn by remember { mutableStateOf(false) }
     val on = justOn || (view?.coach?.on ?: status?.enabled) == true
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(justOn) { if (justOn) runCatching { focus.requestFocus() } }
+    val focus = remember { ClickFocus() }
+    LaunchedEffect(justOn) { if (justOn) runCatching { focus.request() } }
     LaunchedEffect(notice) { if (notice == CoachNotice.FAILED) Haptics.error() }
     when {
         on -> {
@@ -690,8 +718,12 @@ fun OnboardingChrome(stores: AppStores) {
                     .gcClickable(role = Role.Button) { stores.onboarding.moveTo(step.shown.previous ?: OnboardingStep.WELCOME) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)
-                Text(lang.onboarding["step.back"], style = Gc.type.body, color = Gc.colors.ink)
+                // Larger than the default the arrow and the word are the one back part of the app (14f); at the usual size nothing moves.
+                if (Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) > 1f) dev.opencoach.mobile.ui.components.BackText("‹ ${lang.onboarding["step.back"]}")
+                else {
+                    Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)
+                    Text(lang.onboarding["step.back"], style = Gc.type.body, color = Gc.colors.ink)
+                }
             }
         }
         Box(Modifier.weight(1f)) { OnboardingStepScreen(stores, step) }

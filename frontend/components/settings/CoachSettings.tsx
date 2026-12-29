@@ -231,13 +231,14 @@ function WeighDaysPicker({ days, onChange, fieldRef }: { days: number[]; onChang
   );
 }
 
-function ProfileForm({ profile, goalGarmin, garminDiffers, avg7, focusPace, focusCarbs, focusWeigh, onSaved, onCancel }: { profile: CoachProfile; goalGarmin: number | null; garminDiffers: number | null; avg7: number | null; focusPace: boolean; focusCarbs: boolean; focusWeigh: boolean; onSaved: (p: CoachProfile) => void; onCancel: () => void }) {
+function ProfileForm({ profile, goalGarmin, garminDiffers, avg7, focusPace, focusCarbs, focusWeigh, focusFixed, onSaved, onCancel }: { profile: CoachProfile; goalGarmin: number | null; garminDiffers: number | null; avg7: number | null; focusPace: boolean; focusCarbs: boolean; focusWeigh: boolean; focusFixed: boolean; onSaved: (p: CoachProfile) => void; onCancel: () => void }) {
   const { w, x } = useW();
   const { f: fw } = useF();
   const { flags } = useFunctions(); // E51: the rows of an off function are not drawn (their values are kept)
   const paceRef = useRef<HTMLDivElement>(null);
   const carbRef = useRef<HTMLInputElement>(null);
   const weighRef = useRef<HTMLFieldSetElement>(null);
+  const fixedRef = useRef<HTMLDivElement>(null);
   // "Tempo aanpassen" on the Dagdoel page opens this form at the direction control (food.md 10): focus the stored choice
   useEffect(() => {
     // the direction control comes first: its stored choice, or its first option when nothing is chosen yet (F23)
@@ -247,8 +248,13 @@ function ProfileForm({ profile, goalGarmin, garminDiffers, avg7, focusPace, focu
       // D80 section 1: the Weegdagen door (Gewicht, Meldingen) opens the form at the picker, scrolled and focused
       const field = weighRef.current;
       (field?.querySelector<HTMLInputElement>("input:checked") ?? field?.querySelector<HTMLInputElement>("input"))?.focus();
+    } else if (focusFixed) {
+      // ADR 0051 section 9.2: "Kies dagen" on Vandaag opens the form at "Vaste trainingen": its add button, or the first remove button of a full list
+      const field = fixedRef.current;
+      (field?.querySelector<HTMLButtonElement>(".cs-addverb") ?? field?.querySelector<HTMLButtonElement>("button"))?.focus({ preventScroll: true });
+      field?.scrollIntoView?.({ block: "center" });
     }
-  }, [focusPace, focusCarbs, focusWeigh]);
+  }, [focusPace, focusCarbs, focusWeigh, focusFixed]);
   const [f, setF] = useState<Form>(() => toForm(profile));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
@@ -400,13 +406,13 @@ function ProfileForm({ profile, goalGarmin, garminDiffers, avg7, focusPace, focu
       {flags.week && (
         <>
       <Stepper id="cs-spw" label={w("profile.sessionsPerWeek")} value={f.sessionsPerWeek} min={1} max={14} empty onChange={(v) => set("sessionsPerWeek", v)} error={errors.sessionsPerWeek} />
-      <div className="cs-field">
+      <div className="cs-field" ref={fixedRef}>
         <span className="cs-lab">{w("profile.fixedSessions")}</span>
         <ul className="cs-fixed">
           {f.fixedSessions.map((s, i) => (
             <li key={i}>
               <span>{fixedLine(w, s)}</span>
-              <button type="button" className="wk-textbtn wk-flushr" onClick={() => set("fixedSessions", f.fixedSessions.filter((_, j) => j !== i))}>
+              <button type="button" className="wk-textbtn wk-del wk-flushr" onClick={() => set("fixedSessions", f.fixedSessions.filter((_, j) => j !== i))}>
                 {x.removeSession}
               </button>
             </li>
@@ -572,10 +578,12 @@ export function CoachSettings() {
   // ?from=gewicht: the form was opened from /gewicht; Opslaan leaves the saved state there (ADR 0028 item 17, as the app)
   // ?edit=weighDays (D80 section 1): the Weegdagen door on Gewicht and on the Meldingen T2 page; ?from=meldingen returns to Meldingen
   const openWeigh = params?.get("edit") === "weighDays";
+  // ?edit=fixed (ADR 0051 step 2): "Kies dagen" in the message about an empty week
+  const openFixed = params?.get("edit") === "fixed";
   const fromGewicht = (openPace || openWeigh) && params?.get("from") === "gewicht";
   const fromMeldingen = openWeigh && params?.get("from") === "meldingen";
   const router = useRouter();
-  const [editing, setEditing] = useState(openPace || openCarbs || openWeigh);
+  const [editing, setEditing] = useState(openPace || openCarbs || openWeigh || openFixed);
   const [modelOpen, setModelOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState(false);
@@ -689,6 +697,7 @@ export function CoachSettings() {
             focusPace={openPace}
             focusCarbs={openCarbs}
             focusWeigh={openWeigh}
+            focusFixed={openFixed}
             onCancel={() => setEditing(false)}
             onSaved={(p) => {
               setProfile(p);

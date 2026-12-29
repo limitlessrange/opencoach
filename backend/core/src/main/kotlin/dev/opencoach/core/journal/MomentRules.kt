@@ -13,6 +13,9 @@ object MomentRules {
     const val HR_MIN_USUAL_DAYS = 5
     const val HR_USUAL_DAYS = 14
 
+    /** ADR 0034 section 20.6: how long an acted moment is taken to be when its Garmin event is not stored any more. */
+    const val ACTED_MINUTES = 60L
+
     /** `momentLabelOptions` of `docs/adr/0010-journal-items.json`; a core test asserts equality. */
     val LABEL_OPTIONS: Map<MomentKind, List<JournalItem>> = mapOf(
         MomentKind.RELAXED to listOf(

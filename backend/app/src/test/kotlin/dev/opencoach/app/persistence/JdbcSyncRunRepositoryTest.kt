@@ -77,11 +77,22 @@ class JdbcSyncRunRepositoryTest @Autowired constructor(
         val stale = repository.start(testUser(), SyncTrigger.STARTUP, t0.plusSeconds(120))
         val at = t0.plusSeconds(3600)
 
-        assertThat(repository.failStaleRuns(testUser(), at, "interrupted (application stopped)")).isEqualTo(2)
+        assertThat(repository.failStaleRuns(testUser(), at, at, "interrupted (application stopped)")).isEqualTo(2)
 
         assertThat(repository.latest(testUser())).isEqualTo(
             stale.copy(status = SyncRunStatus.FAILED, finishedAt = at, error = "interrupted (application stopped)"),
         )
-        assertThat(repository.failStaleRuns(testUser(), at, "again")).isZero()
+        assertThat(repository.failStaleRuns(testUser(), at, at, "again")).isZero()
+    }
+
+    @Test
+    fun `failStaleRuns leaves a run that did not start before the given moment`() {
+        val start = t0.plusSeconds(60)
+        repository.start(testUser(), SyncTrigger.SCHEDULED, t0)
+        val own = repository.start(testUser(), SyncTrigger.SCHEDULED, start)
+
+        assertThat(repository.failStaleRuns(testUser(), start, t0.plusSeconds(90), "interrupted (application stopped)")).isEqualTo(1)
+
+        assertThat(repository.latest(testUser())).isEqualTo(own)
     }
 }

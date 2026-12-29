@@ -36,6 +36,7 @@ describe("Strength overview (ADR 0015 fixture)", () => {
       "/workouts/strength/ROW.DUMBBELL_ROW",
       "/workouts/strength/SQUAT.GOBLET_SQUAT",
       "/workouts/strength/PLANK",
+      "/workouts/strength/LUNGE.DUMBBELL_LUNGE",
     ]);
     const pinned = within(screen.getByRole("list", { name: "Pinned" })).getAllByRole("link");
     expect(pinned.map((r) => r.getAttribute("href"))).toEqual(["/workouts/strength/BENCH_PRESS.DUMBBELL_BENCH_PRESS"]);
@@ -68,7 +69,7 @@ describe("Strength overview (ADR 0015 fixture)", () => {
     );
     render(<StrengthView />);
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "Done: dumbbell bench press" }));
+    fireEvent.click(screen.getByRole("button", { name: "Updated: Kracht Blok 1 - Dag B" }));
     expect(screen.queryByText(/Update ‘Kracht Blok 1/)).toBeNull();
     expect(screen.getByText("Goblet squat 16 → 18 kg")).toBeInTheDocument();
     expect(writes(fn)).toEqual([["PUT", `/api/strength/advice/${encodeURIComponent(BENCH)}/done`, undefined]]);
@@ -92,8 +93,8 @@ describe("Strength overview (ADR 0015 fixture)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss: dumbbell bench press" }));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss: goblet squat" }));
     await screen.findByText(/No suggestion open/);
-    // With exercises but nothing open, the deck says the weights are right.
-    expect(screen.getByText("Your weights match your latest sessions.")).toBeInTheDocument();
+    // With exercises but nothing open, the deck says the weights are right (once both answers are in, #214).
+    expect(await screen.findByText("Your weights match your latest sessions.")).toBeInTheDocument();
     expect(writes(fn).map((w) => w[1])).toEqual([
       `/api/strength/advice/${encodeURIComponent(BENCH)}/dismiss`,
       `/api/strength/advice/${encodeURIComponent(GOBLET)}/dismiss`,
@@ -108,7 +109,7 @@ describe("Strength overview (ADR 0015 fixture)", () => {
     });
     render(<StrengthView />);
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "Done: dumbbell bench press" }));
+    fireEvent.click(screen.getByRole("button", { name: "Updated: Kracht Blok 1 - Dag B" }));
     const row = (await screen.findByText(/Update ‘Kracht Blok 1/)).closest("li") as HTMLElement;
     expect(row).toHaveTextContent("Not saved · Retry");
     expect(screen.getByRole("status")).toHaveTextContent("Suggestion not saved");
@@ -124,7 +125,7 @@ describe("Strength overview (ADR 0015 fixture)", () => {
     const { container } = render(<StrengthView />);
     await screen.findByText(/Sets you record on your watch show up here/);
     expect(container.querySelector("[data-state=empty]")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /Done/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Done|Updated/ })).toBeNull();
   });
 
   it("is loading first (words for assistive tech only), then ready", async () => {

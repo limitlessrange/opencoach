@@ -36,9 +36,13 @@ class OnboardingService(
         return view(userId)
     }
 
-    /** ADR 0033 section 2.1: a user `AuthBootstrap` creates never sees the flow: a completed EXISTING row and all functions on. Idempotent. */
+    /**
+     * ADR 0033 section 2.1: a user `AuthBootstrap` creates never sees the flow: a completed EXISTING row and all functions on. Idempotent, and
+     * called at every start: a user that has a row, also one halfway through the flow, keeps it as it is.
+     */
     fun markExisting(userId: UserId) {
         transactions.run {
+            if (onboarding.find(userId) != null) return@run
             functions.fixExisting(userId)
             onboarding.finish(userId, CompletedVia.EXISTING, clock.instant())
         }

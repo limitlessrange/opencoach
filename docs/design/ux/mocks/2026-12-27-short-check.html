@@ -1,0 +1,288 @@
+<!doctype html>
+<!--
+  The short check of Lichaam, Gevoel and Hoofd, and the evening reminder (issue #245): one mock for every picture. Not shipped, not binding.
+  Invented person and data. The web screens use the web's own class names and its REAL style sheets (v5 tokens); the only new rules are the
+  `br-` ones in <style data-new>. The app screens are a DRAWING (`ap-`): sizes, colours and order from mobile/ui screens/energy/BatteryCard.kt,
+  components/GcButtons.kt and theme/{Type,Colors}.kt; the bars at the top and bottom are only hinted at, and so is the lock screen.
+  Words: docs/design/ux/2026-12-27-short-check.md section 4, verbatim. The record is the PNG.
+  Serve the repo root (python3 -m http.server <port> - -bind 127.0.0.1), then /docs/design/ux/mocks/2026-12-27-short-check.html?p=<picture>
+  p = verhaal (shoot at 3380), app (3380), herinnering (2540), groot (1720), check (2540, only to look at): it draws at double size, so shoot at
+  twice the stage's width, with -wait-for '[data-ready]' (two dashes) and -schemes light.
+  `?screen=<id>` draws one screen alone at the window's width: new, one, four, done, on, notify, lock, app-new, app-one, app-four, app-done.
+  Add `&mode=dark` or `&large` ("Grote letters"). The wide dark picture is `?screen=done&mode=dark` at 1440.
+-->
+<html lang="nl" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Drie korte zinnen en één vraag</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const alone = q.get('screen');
+  if (alone) {
+    document.documentElement.setAttribute('data-screen', alone);
+    if (q.has('mode')) document.documentElement.setAttribute('data-mode', q.get('mode'));
+    if (q.has('large')) document.documentElement.setAttribute('data-display', 'large');
+    const sheets = ['app/globals.css', 'app/ui.css', 'components/v2/v2.css', 'components/energy/energy.css', 'components/energy/day.css', 'components/energy/batteries.css'];
+    if (alone === 'notify') sheets.push('components/notify/notify.css', 'components/settings/coach-settings.css', 'app/settings/settings.css');
+    for (const f of sheets) document.write(`<link rel="stylesheet" href="../../../../frontend/${f}">`);
+  }
+</script>
+<style data-new>
+  /* NEW: the question about the reminder. The last thing in the card, after a hairline: when it is answered, nothing above it moves.
+     Plain text and two text verbs, no box and no outline: every filled or outlined thing in this card belongs to the check itself */
+  .br-ask { display: grid; gap: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--hair); }
+  /* "Ja, graag" starts at the text's edge; both targets are 56 high and at least 56 wide, 8 apart, so the words stand 32 apart */
+  .br-verbs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-3)); }
+  .br-verbs .en-textbtn { margin: 0; padding: 0 var(--sp-3); min-width: var(--en-tap); justify-content: center; }
+</style>
+<style data-app>
+  /* the app, drawn: ET.text 17/24, ET.small 15/21, ET.head 20/25 680, gutter 20, panel 16 with radius 20, 8 between the card's parts */
+  .ap { min-height: 100vh; background: #F2F5F8; color: #0B0E14; font: 400 17px/24px Archivo, sans-serif; box-sizing: border-box; padding: 0 20px 106px; position: relative; }
+  .ap p, .ap h1, .ap h2 { margin: 0; }
+  .ap svg { display: block; }
+  .ap-bar { height: 56px; padding-top: 10px; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+  .ap-bar span { width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; display: grid; place-items: center; }
+  .ap-bar svg { width: 22px; height: 22px; }
+  .ap-bar h1 { grid-column: 2; font-size: 17px; line-height: 22px; font-weight: 640; text-align: center; letter-spacing: 0; }
+  .ap-small { font-size: 15px; line-height: 21px; color: #444C5C; }
+  .ap-small[data-strong] { font-weight: 560; }
+  .ap b { font-weight: 640; }
+  .ap-date { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+  .ap-verb { display: inline-flex; align-items: center; min-height: 56px; font-weight: 640; }
+  .ap-verb svg { width: 20px; height: 20px; }
+  .ap-num { display: flex; align-items: flex-end; margin: 8px 0 4px; }
+  .ap-num i { width: 15px; height: 14px; margin: 0 8px 12px 0; background: #194BCE; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .ap-num b { font-size: 64px; line-height: 58px; font-weight: 700; font-stretch: 84%; font-variant-numeric: tabular-nums; }
+  .ap-num span { margin: 0 0 8px 8px; }
+  .ap-fold { display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 15px; line-height: 21px; font-weight: 560; color: #444C5C; }
+  .ap-fold svg { width: 20px; height: 20px; }
+  .ap-card { margin-top: 12px; background: #FFFFFF; border-radius: 20px; padding: 16px; display: grid; gap: 8px; }
+  .ap-out { display: grid; place-items: center; min-height: 56px; border-radius: 28px; border: 1px solid #74808F; font-weight: 640; box-sizing: border-box; }
+  .ap-plain { display: inline-flex; align-items: center; min-height: 56px; font-weight: 640; line-height: 22px; color: #3D5C00; justify-self: start; }
+  .ap-rows { display: grid; gap: 4px; }
+  .ap-rows > div { display: grid; grid-template-columns: max-content 1fr 29px; column-gap: 8px; align-items: center; min-height: 44px; }
+  .ap-rows { grid-template-columns: max-content 1fr 29px; column-gap: 8px; }
+  .ap-rows > div { grid-column: 1 / -1; grid-template-columns: subgrid; }
+  .ap-rows u { height: 12px; border-radius: 6px; box-sizing: border-box; border: 1px solid #74808F; background: #E6EBF1; overflow: hidden; text-decoration: none; }
+  .ap-rows u i { display: block; height: 100%; background: #0B0E14; }
+  .ap-rows b { text-align: right; font-variant-numeric: tabular-nums; }
+  .ap-rule { height: 1px; background: #D5DCE5; }
+  .ap-ask { display: grid; gap: 4px; padding-top: 8px; }
+  .ap-two { display: flex; gap: 8px; margin-left: -10px; }
+  .ap-two .ap-plain { padding: 0 10px; min-width: 56px; box-sizing: border-box; justify-content: center; }
+  .ap-tabs { position: absolute; left: 20px; right: 20px; bottom: 20px; height: 62px; border-radius: 31px; background: #FFFFFF; outline: 1px solid #D5DCE5; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+  .ap-tabs span { display: grid; justify-items: center; font-size: 11px; line-height: 14px; font-weight: 560; }
+  .ap-tabs svg { width: 26px; height: 26px; }
+  .ap-tabs [data-on] { font-weight: 720; }
+  /* the check: a full screen over the day, 8 between the parts */
+  .ap[data-flow] { padding: 4px 20px 20px; display: grid; gap: 8px; align-content: start; }
+  .ap-top { display: flex; justify-content: space-between; min-height: 56px; }
+  .ap-top .ap-verb:only-child { margin-left: auto; }
+  .ap-prog { display: flex; justify-content: space-between; align-items: center; }
+  .ap-saved { display: flex; align-items: center; gap: 8px; color: #0B0E14; }
+  .ap-saved svg { width: 20px; height: 20px; }
+  .ap-tally { display: flex; gap: 8px; }
+  .ap-tally > span { display: flex; gap: 3px; }
+  .ap-tally i { width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid #444C5C; position: relative; margin-bottom: 4.5px; }
+  .ap-tally i[data-on] { background: #0B0E14; border: 0; }
+  .ap-tally i[data-here]::after { content: ""; position: absolute; left: 0; width: 12px; top: 14px; height: 2.5px; background: #0B0E14; }
+  .ap-tally i[data-here]:not([data-on])::after { left: -1.5px; top: 12.5px; }
+  .ap-say { font-size: 20px; line-height: 25px; font-weight: 680; min-height: 75px; margin-top: 4px; }
+  .ap-slot { min-height: 80px; display: flex; align-items: flex-end; }
+  .ap-ans { display: grid; gap: 8px; }
+  .ap-ans[data-two] { grid-template-columns: 1fr 1fr; }
+  .ap-ans > span { display: flex; align-items: center; min-height: 56px; padding: 0 16px; box-sizing: border-box; border-radius: 20px; background: #FFFFFF; border: 1px solid #74808F; }
+  .ap-next { justify-self: end; }
+  /* the lock screen, drawn: flat, in the app's own dark; the phone's maker decides how it really looks */
+  .lk { min-height: 100vh; box-sizing: border-box; padding: 84px 12px 0; background: #1C2230; color: #F2F5FA; font: 400 17px/24px Archivo, sans-serif; text-align: center; position: relative; }
+  .lk p { margin: 0; }
+  .lk-day { font-size: 20px; line-height: 26px; font-weight: 560; }
+  .lk-time { font-size: 92px; line-height: 96px; font-weight: 640; font-stretch: 86%; font-variant-numeric: tabular-nums; }
+  .lk-note { position: absolute; left: 12px; right: 12px; bottom: 132px; padding: 14px 16px 14px 14px; border-radius: 22px; background: #F2F5F8; color: #0B0E14; text-align: left; display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; }
+  .lk-note > svg { width: 44px; height: 44px; border-radius: 10px; }
+  .lk-app { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; color: #444C5C; }
+  .lk-note b { display: block; font-weight: 680; line-height: 22px; }
+  .lk-note span { display: block; line-height: 22px; }
+  .lk::after { content: ""; position: absolute; left: 50%; bottom: 9px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #F2F5FA; }
+</style>
+<style data-frame>
+  html[data-framed], html[data-framed] body { overflow: hidden; }
+  html[data-screen="notify"] .ui-shell, html[data-screen="notify"] body { min-height: 0; }
+  html[data-screen="notify"] .ui-main { padding: 20px; }
+  html[data-screen^="app-"] body, html[data-screen="lock"] body { margin: 0; }
+  html[data-stage] * { box-sizing: border-box; }
+  html[data-stage] body { margin: 0; background: #FFFFFF; color: #0B0E14; font: 400 16px/1.45 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { padding: 28px 20px 32px; transform: scale(2); transform-origin: 0 0; display: grid; gap: 22px 30px; align-items: start; }
+  .stage[data-cols="2"] { width: 860px; grid-template-columns: repeat(2, 390px); }
+  .stage[data-cols="3"] { width: 1270px; grid-template-columns: repeat(3, 390px); }
+  .stage[data-cols="4"] { width: 1690px; grid-template-columns: repeat(4, 390px); }
+  .stage h1 { grid-column: 1 / -1; margin: 0; font-size: 27px; line-height: 31px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; text-wrap: balance; }
+  .stage .lead { grid-column: 1 / -1; margin: -14px 0 0; color: #444C5C; }
+  .stage h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 720; font-stretch: 90%; }
+  .stage .cap { margin: 4px 0 12px; color: #444C5C; text-wrap: pretty; min-height: 47px; }
+  .stage iframe { display: block; width: 390px; border: 0; border-radius: 24px; outline: 1px solid #D5DCE5; background: #F2F5F8; }
+</style>
+</head>
+<body>
+<script>
+// ------------------------------------------------------------------ the words (new ones: section 4 of the proposal; the others as they are today)
+const W = {
+  title: 'Lichaam, gevoel en hoofd', intro: 'Drie korte zinnen en één vraag. Kies bij elke zin hoe goed hij klopt.', start: 'Beginnen', change: 'Aanpassen', what: 'Wat is dit?', over: 'Over je grens: nee',
+  of: (n) => `Vraag ${n} van 4`, saved: 'Opgeslagen.', hint: 'Kies hoe goed deze zin klopt voor vandaag.', back: 'Vorige', close: 'Sluiten', skip: 'Sla over',
+  part: 'Lichaam', say: 'Mijn lichaam had vandaag genoeg kracht voor wat ik deed.', limit: 'Ging je vandaag over je grens?',
+  answers: ['Klopt niet', 'Klopt een beetje', 'Klopt half', 'Klopt grotendeels', 'Klopt helemaal'], two: ['Ja', 'Nee'],
+  ask: 'Wil je \'s avonds een herinnering?', sub: 'Rond 20:00, alleen als je die dag nog niets hebt ingevuld.', yes: 'Ja, graag', no: 'Nee', on: 'Heb je om 20:00 nog niets ingevuld, dan krijg je een herinnering. Uitzetten kan bij Meldingen.',
+  pushTitle: 'Hoe was je dag?', pushBody: 'Drie korte zinnen staan klaar.',
+  type: 'Vragen over je dag', typeSub: 'Rond 20:00, als je die dag nog niets hebt ingevuld.',
+};
+const SCORES = [['Lichaam', 75], ['Gevoel', 50], ['Hoofd', 25]];
+
+// ------------------------------------------------------------------ parts (the web's own markup; paths from components/energy/EnergyIcons.tsx)
+const icon = (d, cls = '', w = 1.75) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  chevL: '<path d="M15 5l-7 7 7 7"/>', chevR: '<path d="M9 5l7 7-7 7"/>', check: '<path d="M5 12.5l4.5 4.500L19 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', down: '<path d="M6 9.5l6 6 6-6"/>',
+  GROCERIES: '<path d="M5 8.5h14l-1.2 11.5H6.2zM9 11V7.5a3 3 0 0 1 6 0V11"/>',
+  set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+};
+const chev = '<svg class="ui-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+const TABS = {
+  Vandaag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg>',
+  Energie: icon('<path d="M3 7c3 0 4.5 10 8.5 10S16 9 18 9"/><circle cx="20.5" cy="9" r="1.6"/>'),
+  Coach: icon('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/>'),
+  Week: icon('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  Verloop: icon('<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/>'),
+};
+const MARK = '<path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/>';
+const nav = `<nav class="ui-nav"><span class="ui-brandrow"><svg class="oc-mark" viewBox="0 0 100 100" fill="currentColor">${MARK}</svg><span class="ui-brand">OpenCoach</span></span><ul class="ui-tabs">${Object.keys(TABS).map((t) => `<li><a href="#"${t === 'Energie' ? ' aria-current="page"' : ''}>${TABS[t]}<span>${t}</span></a></li>`).join('')}</ul><a class="ui-nav-settings" href="#">${icon(I.set)}<span>Instellingen</span></a></nav>`;
+const btn = (cls, t) => `<button type="button" class="${cls}">${t}</button>`;
+const explain = `<details class="ui-explain ed-explain"><summary>${W.what}</summary></details>`;
+
+/** THE NEW PART: the question, or after "Ja, graag" what happens. */
+const remind = (on) => on
+  ? `<div class="br-ask"><p class="en-p" role="status">${W.on}</p></div>`
+  : `<div class="br-ask" role="group" aria-labelledby="br-q"><p class="en-p" id="br-q">${W.ask}</p><p class="en-p2">${W.sub}</p><div class="br-verbs">${btn('en-textbtn', W.yes)}${btn('en-textbtn', W.no)}</div></div>`;
+
+const card = (kind) => `<section class="ed-panel bt-card" data-card><h2 class="ed-h2">${W.title}</h2>${kind === 'new'
+  ? `<p class="en-p">${W.intro}</p>${btn('en-secondary en-heavy', W.start)}${explain}${remind(false)}`
+  : `<ul class="bt-rows">${SCORES.map(([n, v]) => `<li class="bt-row"><span class="bt-name">${n}</span><span class="bt-track"><i style="width:${v}%"></i></span><span class="bt-n">${v}</span></li>`).join('')}</ul>
+    <div class="bt-lines"><p class="en-p">${W.over}</p></div><div class="bt-verbs">${btn('en-textbtn', W.change)}${explain}</div>${remind(kind === 'on')}`}</section>`;
+
+// ------------------------------------------------------------------ the day around it (EnergyDayView: from 16:00 the card stands under the number, wide: first in the right column)
+const min = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const LINE = [['0:00', 37], ['1:00', 41], ['4:00', 57], ['7:00', 71], ['8:00', 69], ['10:00', 62], ['12:30', 54], ['14:15', 50], ['16:00', 43], ['17:30', 38], ['18:45', 40], ['19:40', 36]].map(([t, v]) => [(min(t) / 1440) * 100, 100 - v]);
+const at = (t) => LINE[t];
+const number = `<section class="ed-now"><div class="ed-date"><span>Dinsdag 5 januari</span><a class="ed-link" href="#">${icon(I.chevL, 'ed-ico')}Gisteren</a></div>
+  <div class="ed-read"><p class="ed-num"><b>36</b><span>van 100</span></p><p class="ed-when"><span>rond 19:40</span><span>8 min geleden</span></p></div>
+  <div class="ed-sentences"><p class="en-p">Zoals je gewoon hebt rond deze tijd (29 tot 41).</p></div>${explain}</section>`;
+const chart = `<section class="ed-panel"><p class="ed-limitkey"><svg viewBox="0 0 30 4"><line x1="0" y1="2" x2="30" y2="2"/></svg>Jouw grens 25</p>
+  <figure class="ed-chart"><svg class="ed-plot" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="ed-base" x1="0" y1="100" x2="100" y2="100"/><line class="ed-limit" x1="0" y1="75" x2="100" y2="75"/><path class="ed-line" d="M${LINE.map((p) => p.map((n) => n.toFixed(2)).join(',')).join(' L')}"/></svg>
+  <span class="ed-nowdot" style="left:${at(11)[0]}%;top:${at(11)[1]}%"></span><button type="button" class="ed-marker" style="left:${at(5)[0]}%;top:${at(5)[1]}%">${icon(I.GROCERIES)}</button></figure>
+  <div class="ed-axis"><span style="left:25%">06:00</span><span style="left:50%">12:00</span><span style="left:75%">18:00</span></div>
+  <div class="ed-done"><h2>Vandaag gedaan</h2><button type="button" class="ed-mrow"><span class="ed-ic">${icon(I.GROCERIES)}</span><span class="ed-nm"><b>Boodschappen</b><span>45 min</span></span><span class="ed-tm">10:00</span>${chev}</button></div></section>`;
+const log = `<div class="ed-log"><button type="button" class="en-primary ed-ask">${icon(I.plus)}Wat deed je?</button><p class="ed-result"></p></div>`;
+const figures = `<section class="ed-sec"><h2 class="ed-h2">Cijfers van vandaag</h2><dl class="ed-rows">${[['Energie bij opstaan', '71', ''], ['Laagste vandaag', '36', '', 'rond 19:40'], ['Slaap', '7 uur 5 min', ''], ['Stress gemiddeld', '31', 'van 100'], ['Rusthartslag', '58', 'per min'], ['HRV', '41', 'ms']].map(([a, b, u, w = 'zoals gewoonlijk']) => `<div class="ed-row"><dt>${a}</dt><dd>${b}${u ? ` <small>${u}</small>` : ''}</dd><p class="ed-w">${w}</p></div>`).join('')}</dl></section>`;
+const doors = `<nav class="ed-doors"><a class="en-door" href="#"><span>Wat je ziet in je gegevens</span>${chev}</a><a class="en-door" href="#"><span>Instellingen voor Energie</span>${chev}</a></nav>`;
+const day = (kind) => {
+  const wide = innerWidth >= 1100;
+  return `<div class="ui-shell"><div class="ui-content"><header class="ui-head"><div class="ui-head-lead"><h1>Energie</h1></div><div class="ui-actions ed-actions"><a class="ui-setbtn" href="#">${icon(I.set)}</a></div></header>
+  <main class="ui-main ed-main"><div class="ed-col">${number}${wide ? '' : card(kind)}${chart}</div><div class="ed-col">${wide ? card(kind) : ''}${log}${figures}${doors}</div></main></div>${nav}</div>`;
+};
+
+// ------------------------------------------------------------------ the check (BatteryFlow.tsx): `n` = the question, before it `n - 1` answers are stored
+const squares = (cls, n) => `<div class="${cls}" data-here>${[[1, 2, 3], [4]].map((g) => `<span>${g.map((i) => `<i${i < n ? ' data-on' : ''}${i === n ? ' data-here' : ''}></i>`).join('')}</span>`).join('')}</div>`;
+const flow = (n) => {
+  const last = n === 4;
+  return `<div class="en-scrim"><div class="en-sheet bt-sheet" role="dialog"><div class="en-sheet-in bt-in">
+    <div class="bt-bar">${n > 1 ? `<button type="button" class="en-textbtn bt-back">${icon(I.chevL)}${W.back}</button>` : ''}${btn('en-textbtn bt-close', W.close)}</div>
+    <p class="bt-progress">${n > 1 ? `<span class="bt-saved">${icon(I.check)}${W.saved}</span>` : ''}<span class="bt-of">${W.of(n)}</span></p>${squares('bt-tally', n)}
+    <div class="bt-q${last ? ' bt-ten' : ''}">${last ? `<h2 class="bt-statement">${W.limit}</h2>` : `<h2 class="bt-part">${W.part}</h2><p class="bt-statement">${W.say}</p>`}</div>
+    ${last ? '' : `<div class="bt-slot"><p class="bt-hint">${W.hint}</p></div>`}
+    <div class="ed-opts bt-answers${last ? ' ed-two' : ''}" role="radiogroup">${(last ? W.two : W.answers).map((a) => `<button type="button" role="radio" class="ed-opt" aria-checked="false">${a}</button>`).join('')}</div>
+    <div class="bt-foot"><button type="button" class="en-textbtn bt-skip">${W.skip}${icon(I.chevR)}</button></div></div></div></div>`;
+};
+
+// ------------------------------------------------------------------ Instellingen > Meldingen, the section "Soorten" only (NotificationSettings.tsx, Toggle.tsx)
+const toggle = (label, sub, on = true) => `<label class="nf-toggle"${label === W.type ? ' data-new-row' : ''}><span class="nf-toggle-text"><span class="nf-toggle-h">${label}</span><span class="nf-sub">${sub}</span></span><input type="checkbox" role="switch" class="nf-switch"${on ? ' checked' : ''}></label>`;
+const notify = () => `<div class="ui-shell"><div class="ui-content"><main class="ui-main st-main"><div class="nf-page"><section class="ui-sec"><div class="ui-sec-h"><h2>Soorten</h2></div><div class="ui-panel"><div class="nf-rows">
+  ${toggle('Training binnengekomen', 'Als er een nieuwe training binnenkomt, met de vraag hoe het ging.')}
+  ${toggle('Garmin-koppeling', 'Als er een dag geen nieuwe data binnenkomt of je sleutel niet meer werkt.')}
+  ${toggle('Je week', 'Zondagavond, als je die week getraind hebt.')}
+  ${toggle('Lage energie', 'Als je energie onder jouw grens zakt. Hooguit één keer per dag.')}
+  ${toggle(W.type, W.typeSub)}</div></div></section></div></main></div></div>`;
+
+const lock = () => `<main class="lk"><p class="lk-day">Woensdag 6 januari</p><p class="lk-time">20:00</p><div class="lk-note"><svg viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#0B0E14"/><g transform="translate(200 200) scale(6.24)" fill="#CBFF33">${MARK}</g></svg><div><p class="lk-app"><span>OpenCoach</span><span>nu</span></p><b>${W.pushTitle}</b><span>${W.pushBody}</span></div></div></main>`;
+
+// ------------------------------------------------------------------ the app, drawn (BatteryCard.kt)
+const plain = (t) => `<span class="ap-plain">${t}</span>`;
+const fold = `<div class="ap-fold"><span>${W.what}</span>${icon(I.down)}</div>`;
+const appAsk = `<div class="ap-rule"></div><div class="ap-ask"><p>${W.ask}</p><p class="ap-small">${W.sub}</p><div class="ap-two">${plain(W.yes)}${plain(W.no)}</div></div>`;
+const appDay = (kind) => `<main class="ap"><div class="ap-bar"><h1>Energie</h1><span>${icon(I.set)}</span></div>
+  <div class="ap-date"><span class="ap-small" data-strong>Dinsdag 5 januari</span><span class="ap-verb">${icon(I.chevL)}Gisteren</span></div>
+  <div class="ap-num"><i></i><b>36</b><span class="ap-small" data-strong>van 100</span></div><p class="ap-small" data-strong>rond 19:40 · 8 min geleden</p><p style="margin-top:8px">Zoals je gewoon hebt rond deze tijd (29 tot 41).</p>${fold}
+  <div class="ap-card" style="margin-top:4px"><b>${W.title}</b>${kind === 'new'
+    ? `<p>${W.intro}</p><span class="ap-out">${W.start}</span>`
+    : `<div class="ap-rows">${SCORES.map(([n, v]) => `<div><span>${n}</span><u><i style="width:${v}%"></i></u><b>${v}</b></div>`).join('')}</div><p>${W.over}</p>${plain(W.change)}`}${fold}${appAsk}</div>
+  <div class="ap-tabs">${Object.keys(TABS).map((t) => `<span${t === 'Energie' ? ' data-on' : ''}>${TABS[t]}${t}</span>`).join('')}</div></main>`;
+const appFlow = (n) => {
+  const last = n === 4;
+  return `<main class="ap" data-flow><div class="ap-top">${n > 1 ? `<span class="ap-verb">${icon(I.chevL)}${W.back}</span>` : ''}<span class="ap-verb">${W.close}</span></div>
+  <div class="ap-prog ap-small" data-strong><span>${W.of(n)}</span>${n > 1 ? `<span class="ap-saved">${icon(I.check)}${W.saved}</span>` : ''}</div>${squares('ap-tally', n)}
+  <div>${last ? '' : `<p class="ap-small" data-strong>${W.part}</p>`}<p class="ap-say"${last ? ' style="margin-top:0"' : ''}>${last ? W.limit : W.say}</p></div>
+  <div class="ap-slot">${last ? '' : `<p class="ap-small">${W.hint}</p>`}</div>
+  <div class="ap-ans"${last ? ' data-two' : ''}>${(last ? W.two : W.answers).map((a) => `<span>${a}</span>`).join('')}</div><span class="ap-verb ap-next">${W.skip}${icon(I.chevR)}</span></main>`;
+};
+
+const S = {
+  new: () => day('new'), one: () => flow(1), four: () => flow(4), done: () => day('done'), on: () => day('on'), notify, lock,
+  'app-new': () => appDay('new'), 'app-one': () => appFlow(1), 'app-four': () => appFlow(4), 'app-done': () => appDay('done'),
+};
+
+// ------------------------------------------------------------------ pictures
+const col = (h, cap, id) => `<section><h2>${h}</h2><p class="cap">${cap}</p><iframe data-src="${id}" title="${h}"></iframe></section>`;
+const four = (pre) => col('Nog niet begonnen', 'De kaart op Energie. Onderaan vraagt de app of je een herinnering wilt.', `${pre}new`) + col('De eerste zin', 'Eén zin per scherm. Eén tik is je antwoord, en de volgende zin komt vanzelf.', `${pre}one`)
+  + col('De laatste vraag', 'De drie zinnen zijn beantwoord en opgeslagen. Nu nog één vraag.', `${pre}four`) + col('Klaar', 'Je ziet je drie cijfers. De vraag over de herinnering blijft staan tot je antwoordt.', `${pre}done`);
+const P = {
+  verhaal: [4, 'Nog maar drie korte zinnen en één vraag', '<p class="lead">Zo ziet het eruit op de website, op een telefoon. De persoon en de cijfers zijn verzonnen.</p>' + four('')],
+  app: [4, 'Dezelfde vier schermen in de app', '<p class="lead">Dit is een tekening van de app, geen foto. De persoon en de cijfers zijn verzonnen.</p>' + four('app-')],
+  herinnering: [3, 'De herinnering, alleen als je ja zegt', '<p class="lead">Zeg je nee, dan komt er niets en is de vraag weg.</p>' + col('Je tikte op ‘Ja, graag’', 'Onderaan de kaart staat wat er gaat gebeuren.', 'on') + col('Een dag later, rond 20:00', 'Je vulde nog niets in. Er staat geen antwoord of cijfer in. Een tik opent de eerste zin.', 'lock') + col('Aan of uit bij Meldingen', 'De onderste rij is nieuw. Je ziet hier een stukje van het scherm Meldingen.', 'notify')],
+  groot: [2, 'Met ‘Grote letters’ aan', '<p class="lead">Dezelfde schermen op de website, op een telefoon.</p>' + col('De eerste zin', 'Alles past op één scherm.', 'one&large') + col('Klaar', 'De vraag over de herinnering staat onderaan, los van je cijfers.', 'done&large')],
+  check: [3, 'Controle', col('Donker', '', 'done&mode=dark') + col('Grote letters, nog niet begonnen', '', 'new&large') + col('Grote letters, laatste vraag', '', 'four&large')],
+};
+
+if (alone) {
+  if (window.parent !== window) document.documentElement.setAttribute('data-framed', '');
+  document.body.innerHTML = S[alone]();
+  document.fonts.ready.then(() => document.body.setAttribute('data-ready', ''));
+} else {
+  document.documentElement.setAttribute('data-stage', '');
+  const [cols, title, body] = P[q.get('p') ?? 'verhaal'];
+  document.body.innerHTML = `<main class="stage" data-cols="${cols}"><h1>${title}</h1>${body}</main>`;
+  const ready = [...document.querySelectorAll('iframe')].map((el) => new Promise((ok) => {
+    el.addEventListener('load', async () => {
+      const d = el.contentDocument;
+      await d.fonts.ready;
+      el.style.height = '844px';
+      await new Promise((r) => setTimeout(r, 80));
+      const card = d.querySelector('[data-card]'), bar = d.querySelector('.ui-nav'), main = d.querySelector('main');
+      // the day: down to the end of the card, then the tab bar; the app's day: the whole drawing; a check and the lock screen: one phone screen of 844
+      if (card) el.style.height = `${Math.ceil(card.getBoundingClientRect().bottom + 16 + (844 - bar.getBoundingClientRect().top))}px`;
+      else if (el.dataset.src === 'notify') { el.style.height = '100px'; await new Promise((r) => setTimeout(r, 40)); el.style.height = `${Math.ceil(main.getBoundingClientRect().bottom)}px`; }
+      else if (main && /^app-(new|done)/.test(el.dataset.src)) { el.style.height = '100px'; await new Promise((r) => setTimeout(r, 40)); el.style.height = `${Math.ceil(main.getBoundingClientRect().bottom)}px`; }
+      ok();
+    });
+    el.src = `?screen=${el.dataset.src}`;
+  }));
+  Promise.all([document.fonts.ready, ...ready]).then(() => {
+    document.body.style.height = `${document.querySelector('.stage').getBoundingClientRect().height}px`; // the page follows the doubled drawing
+    document.body.style.overflow = 'hidden';
+    document.body.setAttribute('data-ready', '');
+  });
+}
+</script>
+</body>
+</html>

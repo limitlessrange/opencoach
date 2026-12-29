@@ -24,6 +24,7 @@ import { notify } from "./notify";
 import { nova } from "./nova";
 import { onboarding } from "./onboarding";
 import { photo } from "./photo";
+import { planning } from "./planning";
 import { portion } from "./portion";
 import { settings } from "./settings";
 import { strength } from "./strength";
@@ -31,6 +32,7 @@ import { workouts } from "./workouts";
 import { v2 } from "./v2";
 import { status } from "./status";
 import { week } from "./week";
+import { weekmessage } from "./weekmessage";
 import { weigh } from "./weigh";
 
-export const en: Dict = { account, admin, auth, batteries, builder, calendar, coach, common, composition, cost, day, devices, energy, feedback, food, home, insights, journal, keep, micros, nogarmin, notify, nova, onboarding, photo, portion, workouts, second, settings, strength, v2, status, week, weigh };
+export const en: Dict = { account, admin, auth, batteries, builder, calendar, coach, common, composition, cost, day, devices, energy, feedback, food, home, insights, journal, keep, micros, nogarmin, notify, nova, onboarding, photo, planning, portion, workouts, second, settings, strength, v2, status, week, weekmessage, weigh };

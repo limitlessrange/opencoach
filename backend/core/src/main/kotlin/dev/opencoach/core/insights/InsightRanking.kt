@@ -19,9 +19,12 @@ internal object InsightRanking {
         return clear.sortedWith(okOrder) + small.sortedWith(okOrder) + rest.sortedWith(restOrder)
     }
 
-    /** From the ranked OK+CLEAR cards: distinct type keys first, then fill in rank order (output in rank order); at most [TOP_CARDS]. */
+    /**
+     * From the ranked OK+CLEAR cards: distinct type keys first, then fill in rank order (output in rank order); at most [TOP_CARDS]. Never a card with
+     * `fixedDays`: the dashboard has no room for its sentence, and without it the card says too much (#337).
+     */
     fun top(ranked: List<InsightCard>): List<InsightCard> {
-        val clear = ranked.filter { it.status == CardStatus.OK && it.strength == Strength.CLEAR }
+        val clear = ranked.filter { it.status == CardStatus.OK && it.strength == Strength.CLEAR && !it.fixedDays }
         val taken = mutableListOf<InsightCard>()
         val seenTypes = mutableSetOf<String>()
         for (card in clear) {

@@ -196,18 +196,18 @@ fun arrowGlyph(direction: Int): String = when {
 }
 
 /**
- * The caption line under a chart: its period ("14 nov – 20 nov", plot, 17) and its key (the legend, 24 at an accessibility size). Beside each other
- * while the text is not large; at an accessibility size the period stands above the key, because the key grew and they no longer fit one line
+ * The caption line under a chart: its period ("14 nov – 20 nov") and its key (the legend), both `chartKey`, so both 24 at an accessibility size
+ * (#330 14a). Beside each other while the text is not large; at an accessibility size the period stands above the key, because they no longer fit one line
  * (owner, 2026-12-25). [periodModifier] carries what the caller gave the period (drawn only, a tag).
  */
 @Composable
 fun PeriodAndKey(period: String, modifier: Modifier = Modifier, periodModifier: Modifier = Modifier, key: @Composable () -> Unit) {
     val c = Gc.colors
     if (Gc.a11y.accessibilitySize) Column(modifier) {
-        Text(period, style = Gc.type.chart, color = c.ink2, modifier = periodModifier)
+        Text(period, style = Gc.type.chartKey, color = c.ink2, modifier = periodModifier)
         key()
     } else Row(modifier) {
-        Text(period, style = Gc.type.chart, color = c.ink2, modifier = periodModifier.weight(1f))
+        Text(period, style = Gc.type.chartKey, color = c.ink2, modifier = periodModifier.weight(1f))
         key()
     }
 }
@@ -278,7 +278,7 @@ fun ExplainedChart(
             if (normalLabel != null && low != null && high != null) {
                 Text(normalLabel, style = Gc.type.chart, color = c.ink3, modifier = Modifier.offset(x = 4.dp, y = with(androidx.compose.ui.platform.LocalDensity.current) { y(high).toDp() + 2.dp }))
             }
-            Box(Modifier.align(Alignment.TopEnd).clip(Gc.shapes.capsule).background(c.ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
+            Box(Modifier.align(Alignment.TopEnd).clip(dev.opencoach.mobile.ui.theme.lineCapsule(Gc.type.caption, 3.dp)).background(c.ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
                 Text(todayPill, style = Gc.type.caption, color = c.surface)
             }
         }

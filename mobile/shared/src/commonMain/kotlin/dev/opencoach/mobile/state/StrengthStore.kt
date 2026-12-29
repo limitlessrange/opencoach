@@ -43,6 +43,7 @@ class StrengthStore(private val scope: CoroutineScope, private val api: OpenCoac
         _failed.value -= id
         pending += id
         overview.set(current.copy(advice = current.advice - advice).syncOpenFlags())
+        val seq = ++started
         scope.launch {
             val answer = action.run {
                 when (decision) {
@@ -51,14 +52,43 @@ class StrengthStore(private val scope: CoroutineScope, private val api: OpenCoac
                 }
             }
             pending -= id
-            if (answer != null) {
-                overview.set(answer.withoutPending())
-                details.values.forEach { it.reload() }
-            } else {
+            if (answer != null) apply(seq, answer) else {
                 _failed.value += (id to decision)
                 restore(advice, index)
             }
         }
+    }
+
+    private val _putBackFailed = MutableStateFlow<Set<String>>(emptySet())
+    /** Decided suggestions whose "Terugzetten" failed; the block stays and offers it again. */
+    val putBackFailed: StateFlow<Set<String>> = _putBackFailed.asStateFlow()
+    private val puttingBack = mutableSetOf<String>()
+
+    /** DELETE the decision (ADR 0015, amendment 2026-12-26): the suggestion is open again. [onBack] runs once the list shows it. */
+    fun putBack(id: String, onBack: () -> Unit = {}) {
+        if (!puttingBack.add(id)) return
+        _putBackFailed.value -= id
+        val seq = ++started
+        scope.launch {
+            val answer = action.run { api.strengthAdviceUndo(id) }
+            puttingBack -= id
+            if (answer != null) {
+                apply(seq, answer)
+                onBack()
+            } else _putBackFailed.value += id
+        }
+    }
+
+    private var started = 0
+    private var applied = 0
+
+    /** An answer that lands after that of a later tap is old in one of the two lists: then the server is asked how it stands now. */
+    private fun apply(seq: Int, answer: StrengthOverview) {
+        if (seq > applied) {
+            applied = seq
+            overview.set(answer.withoutPending())
+        } else overview.reload()
+        details.values.forEach { it.reload() }
     }
 
     private fun restore(advice: StrengthAdvice, index: Int) {

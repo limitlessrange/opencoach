@@ -12,13 +12,13 @@ export const insights = {
   guardrail: "Patronen in je eigen gegevens, geen bewezen oorzaak en geen medisch advies.",
   effect: {
     CLEAR: "Duidelijk effect",
-    SMALL: "Klein effect",
-    NONE: "Geen effect",
+    NOT_CLEAR: "Geen duidelijk effect",
     nRule: (min: number) => `We tonen een uitkomst vanaf ${min} sessies.`,
   },
+  fixedDays: "Dit valt bijna altijd op vaste dagen in de week. Het kan ook aan die dagen liggen.",
   explain: [
-    "We vergelijken de ochtend na een sessie met je normale ochtenden van de afgelopen weken.",
-    "Duidelijk betekent dat het verschil groter is dan je gewone schommeling en meestal dezelfde kant op ging. Klein of geen effect is ook een antwoord.",
+    "We vergelijken de ochtend na een sessie met je gewone waarden van de week ervoor, en met je andere ochtenden.",
+    "Duidelijk betekent: groter dan je gewone schommeling, en zo vaak gezien dat toeval onwaarschijnlijk is. Niet duidelijk is ook een antwoord.",
     "Het blijft een patroon in jouw gegevens, geen bewijs dat de sessie het veroorzaakte.",
   ],
   kindHeadings: {
@@ -64,12 +64,15 @@ export const insights = {
     notEnough: (subject: string, n: number, min: number) => `${subject}: nog te weinig gegevens (${n} van ${min})`,
     typeClear: (type: string, change: string) => `Na ${type}: ${change} de volgende ochtend`,
     typeUnclear: (type: string, metric: string) => `Na ${type}: ${metric} niet duidelijk anders de volgende ochtend`,
-    recovery1: (type: string) => `Na ${type}: geen dip de dag erna`,
+    recovery1: (type: string) => `Na ${type}: geen duidelijke dip de dag erna`,
     recovery2: (type: string, metric: string) => `Na ${type}: ${metric} na 2 dagen weer normaal`,
     recovery3: (type: string) => `Na ${type}: sommige waarden zijn twee dagen later nog onder je normale`,
     timeOfDay: (type: string, change: string) =>
       `${type.charAt(0).toUpperCase()}${type.slice(1)} 's avonds: ${change} de volgende ochtend, vergeleken met ochtendsessies`,
+    timeOfDayUnclear: (type: string, metric: string) =>
+      `${type.charAt(0).toUpperCase()}${type.slice(1)} 's avonds of 's ochtends: ${metric} niet duidelijk anders de volgende ochtend`,
     backToBack: (type: string, change: string) => `Twee ${type}-dagen achter elkaar: ${change} de volgende ochtend`,
+    backToBackUnclear: (type: string, metric: string) => `Twee ${type}-dagen achter elkaar: ${metric} niet duidelijk anders de volgende ochtend`,
   },
   meta: {
     timeOfDayN: (evening: number, morning: number) => `avond ${evening}, ochtend ${morning} sessies`,

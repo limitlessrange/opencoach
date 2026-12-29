@@ -20,6 +20,9 @@ object EnergyLogRules {
 
     /** A moment may lie this far in the future (clock drift of the phone). */
     val FUTURE_SLACK: Duration = Duration.ofMinutes(5)
+
+    /** ADR 0034 section 20.5: a question of at most this many days ago can still be answered, and its "nothing" undone. */
+    const val LATE_ANSWER_DAYS = 2L
 }
 
 /**
@@ -40,7 +43,10 @@ class CategoryInput(val name: Any?, val icon: Any?) {
     override fun toString(): String = "CategoryInput(redacted)"
 }
 
-/** One stored moment: exactly one of [category] and [ownCategory]. [localDate] is the sync-zone date of [at]. Redacted in [toString]. */
+/**
+ * One stored moment: exactly one of [category] and [ownCategory]. [localDate] is the sync-zone date of [at]. [question] is the Energie question this moment
+ * answers (ADR 0034 section 20.5), null for a moment the person logged by themselves. Redacted in [toString].
+ */
 data class EnergyMoment(
     val id: UUID,
     val category: FixedCategory?,
@@ -48,12 +54,16 @@ data class EnergyMoment(
     val at: Instant,
     val localDate: LocalDate,
     val minutes: Int?,
+    val question: UUID? = null,
 ) {
+    /** ADR 0034 section 20.5: the moment names a question. Such a moment was found because energy moved (section 20.7). */
+    val asked: Boolean get() = question != null
+
     override fun toString(): String = "EnergyMoment(redacted)"
 }
 
 /** The body of `PUT /api/energy/moments/{uuid}` as the client sent it (a JSON value each, null when absent); the service judges every field. */
-class MomentInput(val category: Any?, val ownCategory: Any?, val at: Any?, val minutes: Any?) {
+class MomentInput(val category: Any?, val ownCategory: Any?, val at: Any?, val minutes: Any?, val question: Any? = null) {
     override fun toString(): String = "MomentInput(redacted)"
 }
 
@@ -74,5 +84,5 @@ class CategoryExistsException : RuntimeException("An own category with this name
 /** 404 CATEGORY_NOT_FOUND: no such own category, or another person's (ADR 0019 U10). */
 class CategoryNotFoundException : RuntimeException("No such category")
 
-/** 400 MOMENT_INVALID with the [field] (`category`, `ownCategory`, `at` or `minutes`), never the value. */
+/** 400 MOMENT_INVALID with the [field] (`category`, `ownCategory`, `at`, `minutes` or `question`), never the value. */
 class InvalidMomentException(val field: String) : RuntimeException("The moment has a value that is out of range")

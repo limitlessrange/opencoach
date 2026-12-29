@@ -58,6 +58,8 @@ interface BodyCoachDict {
 
     // ---- Kracht: "Voor je lichaam" and HOLD ----
     val bodyHeading: String
+    /** The note beside [bodyHeading] (the web's `body.sub`, #201.3). */
+    val bodySub: String
     /** Line 2 of a "Voor je lichaam" row starts with it ("Rek en beweeg · 3 oefeningen"). */
     val modeWord: Map<SuggestionMode, String>
     /** "3 oefeningen" for line 2; REST has none. */
@@ -121,6 +123,7 @@ object BodyCoachNl : BodyCoachDict {
     override fun muscleLine(primary: String, secondary: String) = (primary + if (secondary.isEmpty()) "" else " · ook $secondary").replaceFirstChar { it.uppercase() }
 
     override val bodyHeading = "Voor je lichaam"
+    override val bodySub = "plekken die je meldde"
     override val modeWord = mapOf(
         SuggestionMode.STRETCH to "Rek en beweeg",
         SuggestionMode.GENTLE to "Rustig bewegen",
@@ -181,6 +184,7 @@ object BodyCoachEn : BodyCoachDict {
     override fun muscleLine(primary: String, secondary: String) = (primary + if (secondary.isEmpty()) "" else " · also $secondary").replaceFirstChar { it.uppercase() }
 
     override val bodyHeading = "For your body"
+    override val bodySub = "spots you logged"
     override val modeWord = mapOf(
         SuggestionMode.STRETCH to "Stretch and move",
         SuggestionMode.GENTLE to "Move gently",

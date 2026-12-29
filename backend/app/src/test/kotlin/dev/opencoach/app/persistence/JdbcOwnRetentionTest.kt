@@ -253,7 +253,8 @@ class JdbcOwnRetentionTest {
     private data class Spot(val column: String, val before: String, val on: String, val after: String, val cutoffSeconds: Boolean)
 
     private fun spotOf(table: OwnTable): Spot? {
-        val dayColumn = { column: String -> Spot(column, keepFrom.minusDays(1).toString(), keepFrom.toString(), keepFrom.plusDays(1).toString(), false) }
+        val step = if (table.name == "week_message") 7L else 1L // a week starts on a Monday, and so does the first day kept
+        val dayColumn = { column: String -> Spot(column, keepFrom.minusDays(step).toString(), keepFrom.toString(), keepFrom.plusDays(step).toString(), false) }
         val momentColumn = { column: String ->
             Spot(column, cutoff.minusSeconds(1).toString(), cutoff.toString(), cutoff.plusSeconds(1).toString(), true)
         }
@@ -271,7 +272,7 @@ class JdbcOwnRetentionTest {
     @Test
     fun `a row the day before the first day kept goes, a row on it and after it stays, in every table that goes by a date or a moment`() {
         val tables = OwnTables.EXPORTED.filter { spotOf(it) != null }
-        assertThat(tables.map { it.name }).describedAs("the simple tables of the History and Chats groups").hasSize(28).contains("coach_message", "sync_run", "food_entry")
+        assertThat(tables.map { it.name }).describedAs("the simple tables of the History and Chats groups").hasSize(30).contains("coach_message", "sync_run", "food_entry", "week_message", "energy_question")
         val problems = mutableListOf<String>()
         for (table in tables) {
             val spot = checkNotNull(spotOf(table))
@@ -533,13 +534,13 @@ class JdbcOwnRetentionTest {
         reseed()
         val firstKept = LocalDate.parse("2026-03-01")
         val tables = dayTables()
-        assertThat(tables.map { it.first }).describedAs("every History table by a day, from OwnTables").contains("daily_summary", "manual_weigh_in", "weight_entry", "energy_moment", "energy_battery_day", "fatigue_check", "body_log", "morning_checkin", "week_plan", "plan_override")
+        assertThat(tables.map { it.first }).describedAs("every History table by a day, from OwnTables").contains("daily_summary", "manual_weigh_in", "weight_entry", "energy_moment", "energy_question", "energy_battery_day", "fatigue_check", "body_log", "morning_checkin", "week_plan", "week_message", "plan_override")
             .doesNotContain("sync_run", "notification_sent", "activity", "manual_workout")
         assertThat(store.previewHistory(anna, firstKept, today, zone).days).describedAs("nothing seeded is older than the first day kept").isZero()
         val problems = mutableListOf<String>()
         for ((table, column) in tables) {
             val seeded = checkNotNull(jdbc.queryForObject("SELECT CAST($column AS text) FROM $table WHERE user_id = ?", String::class.java, anna))
-            move(table, column, anna, "2020-01-01")
+            move(table, column, anna, "2019-12-30") // a Monday: week_message takes no other day
             val days = store.previewHistory(anna, firstKept, today, zone).days
             if (days != 1) problems += "$table: $days days for one old row"
             if (store.previewHistory(bert, firstKept, today, zone).days != 0) problems += "$table: bert has a day"

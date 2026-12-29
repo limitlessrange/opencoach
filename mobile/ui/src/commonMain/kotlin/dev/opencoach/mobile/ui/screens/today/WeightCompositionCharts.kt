@@ -32,6 +32,7 @@ import dev.opencoach.mobile.text.ChartKey
 import dev.opencoach.mobile.text.CompChart
 import dev.opencoach.mobile.text.CompositionChart
 import dev.opencoach.mobile.text.CompositionKind
+import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcColors
@@ -80,10 +81,12 @@ internal object CompositionPlotStyle {
 @Composable
 internal fun WeightCompositionCharts(charts: List<CompChart>, key: ChartKey?, modifier: Modifier = Modifier) {
     if (charts.isEmpty()) return
+    // 360 on a wide window, as the mini above them and as on the web (#182.3).
+    val width = (if (LocalRegular.current) CompositionChart.WIDTH_WIDE else CompositionChart.WIDTH).dp
     Column(modifier.testTag(CompositionChartTags.CHARTS).clearAndSetSemantics { }) {
         charts.forEachIndexed { i, chart ->
             // D14: 12 between charts, so a header reads as its own chart's and not the previous plot's.
-            Column(Modifier.padding(top = if (i == 0) 0.dp else 12.dp).width(CompositionChart.WIDTH.dp).testTag(CompositionChartTags.of(chart.kind))) {
+            Column(Modifier.padding(top = if (i == 0) 0.dp else 12.dp).width(width).testTag(CompositionChartTags.of(chart.kind))) {
                 // E5: the title left (never wraps), the change takes the rest of the row, right-aligned, and wraps inside its own column.
                 // Name and change are in the key's role (the same 12 as `chart` up to the accessibility sizes, 24 from there, like the legend under them), and at
                 // an accessibility size the change stands under its name, left (side by side the two shared 320 pt and the change was at 17 above a legend at 24; S11).
@@ -103,7 +106,7 @@ internal fun WeightCompositionCharts(charts: List<CompChart>, key: ChartKey?, mo
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                ChartPlot(chart, Modifier.testTag(CompositionChartTags.plot(chart.kind)))
+                ChartPlot(chart, width, Modifier.testTag(CompositionChartTags.plot(chart.kind)))
             }
         }
         if (key != null) {
@@ -111,13 +114,13 @@ internal fun WeightCompositionCharts(charts: List<CompChart>, key: ChartKey?, mo
             // The legend's words are a key (24 at an accessibility size, owner 2026-12-25); the two dates are the plot's axis and stay `chart`.
             val key400 = Gc.type.chartKey.copy(fontWeight = FontWeight.Normal)
             // E7: the shared x-axis, written once, in a row as wide as the plot, one line each.
-            Row(Modifier.padding(top = 4.dp).width(CompositionChart.WIDTH.dp).testTag(CompositionChartTags.DATES), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.padding(top = 4.dp).width(width).testTag(CompositionChartTags.DATES), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(key.dateFrom, style = dates400, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
                 Text(key.dateTo, style = dates400, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
             }
             // E8: the legend; items wrap between items only; the swatches are the plot's own strokes.
             FlowRow(
-                Modifier.padding(top = 8.dp).width(CompositionChart.WIDTH.dp).testTag(CompositionChartTags.LEGEND),
+                Modifier.padding(top = 8.dp).width(width).testTag(CompositionChartTags.LEGEND),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -163,9 +166,9 @@ private fun Swatch(kind: SwatchKind) {
 private fun DrawScope.gapDash(k: Float) = PathEffect.dashPathEffect(floatArrayOf(CompositionPlotStyle.DASH_ON_DP.dp.toPx() * k, CompositionPlotStyle.DASH_OFF_DP.dp.toPx() * k))
 
 @Composable
-private fun ChartPlot(chart: CompChart, modifier: Modifier = Modifier) {
+private fun ChartPlot(chart: CompChart, width: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val c = Gc.colors
-    Canvas(modifier.width(CompositionChart.WIDTH.dp).height(CompositionChart.HEIGHT.dp)) {
+    Canvas(modifier.width(width).height(CompositionChart.HEIGHT.dp)) {
         val w = size.width.toDouble() / density
         val h = size.height.toDouble() / density
         fun at(day: Long, v: Double) = Offset((chart.x(day, w) * density).toFloat(), (chart.y(v, h) * density).toFloat())

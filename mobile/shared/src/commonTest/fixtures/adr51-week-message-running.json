@@ -1,0 +1,105 @@
+{
+  "week" : "2027-W02",
+  "from" : "2027-01-11",
+  "to" : "2027-01-17",
+  "view" : "DRAFT",
+  "accepted" : null,
+  "draft" : {
+    "id" : 412,
+    "status" : "GENERATING",
+    "source" : null,
+    "fallbackReason" : null,
+    "focus" : "",
+    "createdAt" : "2027-01-10T17:00:04Z",
+    "mealieSync" : "NONE",
+    "sunday" : true
+  },
+  "days" : [ {
+    "date" : "2027-01-11",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-12",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ {
+      "id" : -29996370,
+      "kind" : "BASKETBALL",
+      "title" : "Basketbal",
+      "intensity" : "HARD",
+      "start" : "19:30",
+      "minutes" : 90,
+      "why" : null,
+      "status" : "PLANNED",
+      "statusManual" : false,
+      "adjustedBy" : [ ],
+      "activityId" : null,
+      "fixed" : true,
+      "workoutId" : null,
+      "occurrenceId" : "fx:2027-01-12:19:30",
+      "fuel" : null
+    } ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-13",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-14",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-15",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-16",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-17",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  } ],
+  "proposals" : [ ],
+  "acceptedToday" : [ ],
+  "coach" : {
+    "available" : true,
+    "enabled" : true,
+    "providerName" : "Gemini"
+  },
+  "message" : null
+}

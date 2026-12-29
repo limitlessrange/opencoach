@@ -80,9 +80,7 @@
       }
     ],
     "basis": "GARMIN"
-  },
-  "lastWorkout": null,
-  "painPatterns": {
+  },  "painPatterns": {
     "minObservations": 5,
     "parts": []
   },

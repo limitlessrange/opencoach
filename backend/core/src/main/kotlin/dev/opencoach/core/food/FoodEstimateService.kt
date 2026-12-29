@@ -13,10 +13,12 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.CoachSwitch
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
+import java.text.Normalizer
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 
 /** The errors of `POST /api/food/estimate` (ADR 0022 section 7). [message] is fixed text; the code is the enum name. */
 enum class EstimateError(val message: String) {
@@ -60,6 +62,11 @@ data class EstimatedItem(
      * Facts products (this item first when it is one) and then the model's own estimate ([product] null). Empty when no product was found.
      */
     val options: List<EstimatedItem> = emptyList(),
+    /**
+     * ADR 0029 P7: a product was named for this item, but Open Food Facts gave no answer (down, too slow, or its limit is reached), so this is the
+     * model's own estimate. Not set when it answered that it has no such product, nor for a product that was never asked for.
+     */
+    val lookupFailed: Boolean = false,
 )
 
 data class EstimatedProduct(val code: String, val name: String, val brand: String?)
@@ -187,7 +194,7 @@ class FoodEstimateService(
                 if (name != null && droppedNames.size < MAX_DROPPED_NAMES) droppedNames += name
             } else {
                 items += item
-                hints += hint(map["product"])?.let { if (withPhoto) it else namedIn(description, it) }
+                hints += hint(map["product"])?.takeUnless { TypedKcal.says(description, item.kcal, item.count) }?.let { if (withPhoto) it else namedIn(description, it) }
             }
         }
         // The assumption belongs to the photo prompt only: a text estimate always answers null.
@@ -226,12 +233,16 @@ class FoodEstimateService(
         var stopped = false // OFF is unavailable or rate limited: no more questions this estimate
         val items = parsed.estimate.items.mapIndexed { i, item ->
             val hint = parsed.hints.getOrNull(i) ?: return@mapIndexed settle(userId, item, null)
-            if (stopped || lookups >= MAX_LOOKUPS || System.nanoTime() - deadline >= 0) return@mapIndexed settle(userId, item, null)
+            if (lookups >= MAX_LOOKUPS) return@mapIndexed settle(userId, item, null) // our own limit: nothing was asked
+            if (stopped || System.nanoTime() - deadline >= 0) return@mapIndexed settle(userId, item, null).copy(lookupFailed = true)
             lookups++
             val found = try {
                 find(userId, service, hint, item)
             } catch (e: FoodSourceException) {
-                if (e.kind == FoodSourceException.Kind.UNAVAILABLE || e.kind == FoodSourceException.Kind.RATE_LIMITED) stopped = true
+                if (e.kind == FoodSourceException.Kind.UNAVAILABLE || e.kind == FoodSourceException.Kind.RATE_LIMITED) {
+                    stopped = true
+                    return@mapIndexed settle(userId, item, null).copy(lookupFailed = true)
+                }
                 Found.NOTHING
             } catch (_: InvalidFoodQueryException) {
                 Found.NOTHING
@@ -419,6 +430,23 @@ class FoodEstimateService(
         private val CONTROL = Regex("[\\p{Cntrl}]")
         val TIMEOUT: Duration = Duration.ofSeconds(30)
         private val log = LoggerFactory.getLogger(FoodEstimateService::class.java)
+    }
+}
+
+/** ADR 0029 P5.6: the kcal the person wrote themselves ("Calvé pindakaas 90 kcal"). Such an item is never looked up, whatever the model says about a product. */
+internal object TypedKcal {
+    private const val SLACK = 1.0
+    private val AMOUNT = Regex("(\\d+(?:[.,]\\d+)*)\\s*(?:kcal|kilocalorie(?:ën|en|s)?|calorie(?:ën|en|s)?|cal)(?!\\p{L})", RegexOption.IGNORE_CASE)
+
+    /** "1.200" and "1,200" are twelve hundred, "89,5" is not. */
+    private val THOUSANDS = Regex("[.,](?=\\d{3}(?!\\d))")
+
+    /** Whether [text] states [kcal], or the kcal of one of the [count] pieces ("2 boterhammen, 90 kcal per stuk" = 180), to within 1. */
+    fun says(text: String, kcal: Double, count: Double? = null): Boolean {
+        val stated = listOfNotNull(kcal, count?.takeIf { it > 0.0 }?.let { kcal / it })
+        return AMOUNT.findAll(Normalizer.normalize(text, Normalizer.Form.NFC))
+            .mapNotNull { it.groupValues[1].replace(THOUSANDS, "").replace(',', '.').toDoubleOrNull() }
+            .any { typed -> stated.any { abs(typed - it) <= SLACK } }
     }
 }
 

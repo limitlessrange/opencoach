@@ -4,7 +4,12 @@ import dev.opencoach.mobile.api.ApiException
 import dev.opencoach.mobile.api.FunctionsView
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.api.GarminMode
+import dev.opencoach.mobile.format.deviceToday
+import dev.opencoach.mobile.settings.PlanningKept
+import dev.opencoach.mobile.settings.ShellMemory
 import dev.opencoach.mobile.text.NoGarminText
+import dev.opencoach.mobile.text.PlanningLine
+import dev.opencoach.mobile.text.PlanningRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,8 +39,9 @@ enum class FunctionKey(val path: String, val code: String) {
 
 /**
  * The value every consumer reads (ADR 0033 section 3.1 `ActiveFunctions`): which switches are on. All on is the answer to anything
- * that is not a 200 (section 9 "Compatibility"), to a server from before ADR 0033, and to "not read yet" on a first launch. Energie
- * (ADR 0034) is the exception: it is OFF for all of those, so no Energie tab appears for a server that does not know it or has not answered.
+ * that is not a 200 (section 9 "Compatibility"), to a server from before ADR 0033, and to "not read yet" on a first launch (a later one starts
+ * with the last answer, E65). Energie (ADR 0034) is the exception: it is OFF for all of those, so no Energie tab appears for a server that does
+ * not know it or has never answered.
  */
 data class ActiveFunctions(val week: Boolean = true, val food: Boolean = true, val weight: Boolean = true, val energy: Boolean = false) {
     fun on(fn: FunctionKey): Boolean = when (fn) {
@@ -69,10 +75,10 @@ data class ActiveFunctions(val week: Boolean = true, val food: Boolean = true, v
      * and no page (section 3.3 "Hidden routes"). Eten covers its pages and sheets; `today:week` (the Garmin week) is the route `today`.
      */
     fun hides(token: String): Boolean = when (token.substringBefore(':')) {
-        "food", "food-target", "food-add", "food-edit", "food-body" -> !food
+        "food", "food-day", "food-target", "food-add", "food-edit", "food-body" -> !food
         "week" -> !week
         "weight" -> !weight
-        "energy", "energy-yesterday", "energy-patterns" -> !energy
+        "energy", "energy-yesterday", "energy-patterns", "energy-week" -> !energy
         else -> false
     }
 
@@ -105,12 +111,39 @@ sealed interface FunctionsResult {
 
     /** `409 ENERGY_CONSENT_REQUIRED` on "Energie aan": the switch stays off and the consent opens again (no line of its own). */
     data object ConsentRequired : FunctionsResult
+
+    /** ADR 0051: the switch "Hulp bij plannen" was saved: `planning.done.*` ([line] says which; H12). */
+    data class PlanningDone(val on: Boolean, val line: PlanningLine) : FunctionsResult
+
+    /** ADR 0051: the switch did not save: `fn.saveFailed` with `fn.retry`, which asks for [on] again; [refused] = a demo server refused it (no retry). */
+    data class PlanningFailed(val on: Boolean, val refused: Boolean = false, /** Step 2: it was "Weer sturen"; "Opnieuw" sends that again. */ val resume: Boolean = false) : FunctionsResult
 }
 
+/** What a tap on the help question (setup, card or switch) is doing (ADR 0051 section 8.1). */
+enum class PlanningTapState { SAVING, FAILED, DONE }
+
 /**
- * `GET /api/functions` and its writes. [active] is the set the app draws: the last answered one, all on after any failed read, all on
- * before the first read of a launch (never a flash of a missing tab: while a re-read runs the last answer stays). [known] is the last
- * answered view (null after a failure and before the first answer): the consent card and the Functies rows read it.
+ * The newest tap on the answer to "Hulp bij plannen", whichever control it came from (setup, card, switch, "Opnieuw"): ADR 0051 section 8 "Owner".
+ * [n] rises with every tap; [on] is what was asked; [line] says what the saved answer means (set when [state] is DONE); [demo] = a demo server refused;
+ * [viaSwitch] = the tap came from the row in Functies, which owns the page's one result line.
+ */
+data class PlanningTap(
+    val n: Long, val on: Boolean, val state: PlanningTapState, val line: PlanningLine? = null, val demo: Boolean = false, val viaSwitch: Boolean = false,
+    /** Step 2: the tap is "Weer sturen" (a pause ends); its line is [PlanningLine.RESUMED]. */
+    val resume: Boolean = false,
+)
+
+/**
+ * The last server answer read in this run of the app and the local day it was read on (ADR 0051 H11): the card on Vandaag draws only from one of
+ * today, never from a cache, the kept tabs or a default. [seq] rises with every applied answer.
+ */
+data class LiveAnswer(val seq: Int, val day: String, val view: FunctionsView)
+
+/**
+ * `GET /api/functions` and its writes. [active] is the set the app draws: the last answered one, which [memory] keeps for the next start (ADR 0033
+ * E65: the first frame has the tabs of the answer), all on when nothing is kept and after a read the server failed. A read that got no answer at
+ * all (no connection) says nothing about the switches: the set on show stays. [known] is the last answered view (null after any failure and before
+ * the first answer): the consent card and the Functies rows read it.
  */
 class FunctionsStore(
     private val scope: CoroutineScope,
@@ -119,11 +152,23 @@ class FunctionsStore(
     private val onChanged: () -> Unit = {},
     /** ADR 0034 section 1.1: the server refused "Energie aan" with `409 ENERGY_CONSENT_REQUIRED`: the consent sheet opens (again). */
     private val onConsentRequired: () -> Unit = {},
+    private val memory: ShellMemory? = null,
+    /** The device's local date ("2026-12-26"); the JVM snapshot harness pins it. ADR 0051 H11 reads the day of every answer from it. */
+    private val todayDate: () -> String = ::deviceToday,
+    /** ADR 0051 H9: the Friday the question was on a screen, kept on the device before it is sent. Null = none kept (a test, a preview). */
+    private val kept: PlanningKept? = null,
 ) {
-    private val _active = MutableStateFlow(ActiveFunctions.ALL_ON)
+    private val _active = MutableStateFlow(memory?.functions ?: ActiveFunctions.ALL_ON)
     val active: StateFlow<ActiveFunctions> = _active.asStateFlow()
     private val _known = MutableStateFlow<FunctionsView?>(null)
     val known: StateFlow<FunctionsView?> = _known.asStateFlow()
+
+    // ADR 0051 H11: the last applied answer with the day it was read on; a failed read keeps it (an open card stays), only a new login forgets it.
+    private val _live = MutableStateFlow<LiveAnswer?>(null)
+    val live: StateFlow<LiveAnswer?> = _live.asStateFlow()
+
+    /** The device's local date, for the screens that decide by weekday. */
+    fun today(): String = todayDate()
 
     val view: Loader<FunctionsView> = Loader(scope) { read() }
 
@@ -152,18 +197,22 @@ class FunctionsStore(
         return answer.fold(
             onSuccess = { v -> latest = v; accept(v); v },
             onFailure = { e ->
-                // Any non-200 and any network failure: all on, CONNECTED, nothing hidden.
+                // Any non-200 and any network failure: CONNECTED, nothing known. The tabs: all on after an answer that is not a 200; without a
+                // connection they stay as they are (E65), so the bar does not jump at a start on a bad line.
                 latest = null
                 _known.value = null
-                _active.value = ActiveFunctions.ALL_ON
+                if ((e as? ApiException)?.kind != ApiException.Kind.NETWORK) _active.value = ActiveFunctions.ALL_ON
                 throw e
             },
         )
     }
 
     private fun accept(v: FunctionsView) {
+        val next = ActiveFunctions.of(v)
+        memory?.remember(next)
         _known.value = v
-        _active.value = ActiveFunctions.of(v)
+        _active.value = next
+        _live.value = LiveAnswer((_live.value?.seq ?: 0) + 1, todayDate(), v)
     }
 
     /** A write's 200: its body is the view (E58), unless a later write was already answered. True when applied. */
@@ -265,8 +314,93 @@ class FunctionsStore(
     fun retry() {
         when (val r = _result.value) {
             is FunctionsResult.Failed -> set(r.fn, r.on)
+            is FunctionsResult.PlanningFailed -> savePlanning(r.on, viaSwitch = true, resume = r.resume)
             FunctionsResult.AnswerFailed -> answerGarmin(lastAnswer)
             else -> Unit
+        }
+    }
+
+    // ---- ADR 0051: "Hulp bij plannen" (not a fifth switch: H3) ----
+
+    private val _planningTap = MutableStateFlow<PlanningTap?>(null)
+
+    /** The newest tap on the answer, null before the first; the setup question, the card and the row all read it (section 8 "Owner"). */
+    val planningTap: StateFlow<PlanningTap?> = _planningTap.asStateFlow()
+
+    private var planningTapSeq = 0L
+
+    /**
+     * H4/H6: the one write of the answer (setup, card, switch, "Opnieuw"): `PUT /api/functions/planning`. Sends nothing when the last answer had no
+     * `planning` (an older server refuses it). The newest tap owns [planningTap]: an older tap's late answer or failure changes nothing, and the
+     * view stays the newest answer's (E58). A failure gives the last confirmed value back and reads once (the server may have stored it).
+     * [viaSwitch]: the tap came from Functies, whose one result line (R26) it then owns.
+     */
+    fun savePlanning(on: Boolean, viaSwitch: Boolean = false, resume: Boolean = false) {
+        val base = _live.value?.view ?: return
+        if (base.planning == null) return
+        val weekWasOff = !base.week.on
+        val tap = ++tapSeq
+        val mine = ++planningTapSeq
+        _planningTap.value = PlanningTap(mine, on, PlanningTapState.SAVING, viaSwitch = viaSwitch, resume = resume)
+        if (viaSwitch) clearResult()
+        scope.launch {
+            val n = ++seq
+            lastPutSent = n
+            try {
+                val v = api.putPlanning(on)
+                applyWrite(n, v)
+                val newest = _planningTap.value?.n == mine
+                if (newest) {
+                    val answered = v.planning?.on ?: on
+                    // ADR 0051 9.2: "Weer sturen" says `planning.resumed` ("Volgende zondag"), except when the next proposal is today's (a Sunday before 18:00): tonight.
+                    val tonight = v.planning?.nextOn == todayDate()
+                    val line = if (resume && answered && !tonight) PlanningLine.RESUMED else PlanningRules.lineFor(answered, weekWasOff, v.planning?.nextOn, todayDate())
+                    _planningTap.value = PlanningTap(mine, on, PlanningTapState.DONE, line, viaSwitch = viaSwitch, resume = resume)
+                    if (viaSwitch) showDone(tap, FunctionsResult.PlanningDone(answered, line))
+                }
+                onChanged()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (_planningTap.value?.n == mine) {
+                    _planningTap.value = PlanningTap(mine, on, PlanningTapState.FAILED, demo = e.isDemoReadOnly, viaSwitch = viaSwitch, resume = resume)
+                    if (viaSwitch) showFailure(tap, FunctionsResult.PlanningFailed(on, refused = e.isDemoReadOnly, resume = resume))
+                }
+                view.reload()
+            }
+        }
+    }
+
+    /** "Opnieuw" on the question: the last tap again (nothing when the last tap did not fail). */
+    fun retryPlanning() {
+        val t = _planningTap.value ?: return
+        if (t.state == PlanningTapState.FAILED && !t.demo) savePlanning(t.on, t.viaSwitch, t.resume)
+    }
+
+    /** The Friday kept on this device (H9), null = none. */
+    fun keptFriday(): String? = kept?.friday()
+
+    /**
+     * H8/H9: the whole card has been seen for its second in the weekend whose Friday is [friday]: the Friday is kept on the device FIRST, then
+     * `PUT /api/functions/planning/asked` goes out. The answer is not applied (it changes nothing the card draws); a failure is silent: the kept
+     * Friday is what makes the next visit send it again.
+     */
+    fun reportAsked(friday: String) {
+        kept?.keep(friday)
+        sendAsked(friday)
+    }
+
+    /** H9: the same Friday again (a report of an earlier weekend was lost and the server still says never answered). Sends nothing without `planning`. */
+    fun sendAsked(friday: String) {
+        if (_live.value?.view?.planning == null) return
+        scope.launch {
+            try {
+                api.putPlanningAsked(friday)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ApiException) {
+                // lost: the Friday kept on the device sends it again at the next visit
+            }
         }
     }
 

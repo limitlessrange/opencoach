@@ -1,0 +1,21 @@
+{
+  "week": "2027-W01",
+  "from": "2027-01-04",
+  "to": "2027-01-10",
+  "view": "NONE",
+  "accepted": null,
+  "draft": null,
+  "message": null,
+  "days": [
+    { "date": "2027-01-04", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2027-01-05", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2027-01-06", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2027-01-07", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2027-01-08", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2027-01-09", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2027-01-10", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": "NORMAL" }
+  ],
+  "proposals": [],
+  "acceptedToday": [],
+  "coach": { "available": true, "enabled": true, "providerName": "Gemini" }
+}

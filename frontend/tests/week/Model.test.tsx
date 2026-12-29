@@ -342,6 +342,35 @@ describe("Taalmodel: what the coach costs (summary)", () => {
     expect(screen.queryByLabelText(WORDS["model.price.input"])).toBeNull();
   });
 
+  const RISE = "Vanaf 1 januari 2027 wordt dit model duurder: dan ongeveer € 5,34 per maand.";
+  const rise = () => adr<CoachConnection>("connection-price-rise.json");
+  const rowLines = async () => Array.from((await costRow()).querySelectorAll("p")).map((p) => plain(p.textContent));
+
+  it("a known price rise is said right after the price line (#225)", async () => {
+    serve(routes(rise()));
+    render(<CoachSettings />);
+    expect(await costRow()).toHaveTextContent("≈ € 2,67 per maand");
+    expect((await rowLines()).slice(-2)).toEqual([PRICES_LINE, RISE]);
+  });
+
+  it("the price rise in English", async () => {
+    setActiveLang("en");
+    serve(routes(rise()));
+    render(<CoachSettings />);
+    expect(await screen.findByText("This model gets more expensive on 1 January 2027: about €5.34 a month from then on.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a later LOWER price", { from: "2027-01-01", eurPerMonth: 1.2 }],
+    ["no later price", null],
+    ["an older server without the key", undefined],
+  ])("%s: no price-rise line, the rest as before (#225)", async (_, nextPrice) => {
+    serve(routes(withCost(rise(), { nextPrice })));
+    render(<CoachSettings />);
+    expect((await rowLines()).at(-1)).toBe(PRICES_LINE);
+    expect(screen.queryByText(/duurder/)).toBeNull();
+  });
+
   it("not linked: no cost row", async () => {
     serve(routes(NO_CONNECTION));
     render(<CoachSettings />);
@@ -377,6 +406,19 @@ describe("Taalmodel: the price fields", () => {
     expect(output()).toHaveAttribute("placeholder", "2,5");
     expect(within(fieldset).getByText(WORDS["model.price.hint"])).toBeInTheDocument();
     expect(input()).toHaveAccessibleDescription(WORDS["model.price.hint"]);
+  });
+
+  it("a dollar sign before each field, not part of the value; the accessible name says the whole unit (#173)", async () => {
+    await open(adr<CoachConnection>("connection-estimate.json"));
+    for (const [field, spoken, value] of [[input(), "Invoer per miljoen tokens, in dollar", "0,35"], [output(), "Uitvoer per miljoen tokens, in dollar", "2,8"]] as const) {
+      expect(field).toHaveAccessibleName(spoken);
+      // voice control: what the person reads on the screen is in the name
+      const label = document.querySelector(`label[for="${field.id}"]`)?.textContent ?? "no label";
+      expect(spoken).toContain(label);
+      expect(field).toHaveValue(value);
+      expect(field.previousElementSibling).toHaveTextContent("$");
+      expect(field.previousElementSibling).toHaveAttribute("aria-hidden", "true");
+    }
   });
 
   it("prefilled from the stored price (NL comma)", async () => {
@@ -506,6 +548,13 @@ describe("Taalmodel: the live estimate in the form", () => {
     expect(within(region).queryByText(WORDS["model.cost.measuredNote"])).toBeNull();
     expect(screen.getByRole("group", { name: WORDS["model.price.title"] }).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Model" })).toHaveFocus(); // no focus move
+  });
+
+  it("the live estimate says a known price rise too (#225)", async () => {
+    await open(NO_CONNECTION, { [ESTIMATE]: json({ cost: { ...FLASH_LITE, nextPrice: { from: "2027-01-01", eurPerMonth: 1.88 } } }) });
+    await typeModel("gemini-3.1-flash-lite");
+    await shown();
+    expect(plain(estimateRegion().textContent)).toContain("Vanaf 1 januari 2027 wordt dit model duurder: dan ongeveer € 1,88 per maand.");
   });
 
   it("the picked model's built-in price is the placeholder of the price fields", async () => {

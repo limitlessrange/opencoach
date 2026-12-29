@@ -1,0 +1,244 @@
+<!doctype html>
+<!--
+  Week planner rework (issue #246): one mock for every picture. Not shipped, not binding. Invented person and data.
+  Built from the web's own class names and its REAL style sheets (v5 tokens); the only new rules are the `wp-` ones in <style data-new>
+  and the frame around the phones. The record is the PNG: the sheets move on after this date.
+  Serve the repo root (python3 -m http.server <port> --bind 127.0.0.1), then /docs/design/ux/mocks/2026-12-26-week-planner.html?p=<picture>
+  p = a b c d e f verhaal keuze-1 keuze-2 keuze-3 keuze-4. Shoot at twice the stage's width (it draws at double size): one column 860,
+  two columns 1720. `?screen=<id>` draws one phone screen alone at the window's width; add `&mode=dark` or `&large` ("Grote letters").
+  Changed 2026-12-26 after the design review (2026-12-26-week-planner-look.md, M1 to M5): pictures a, b, c and verhaal are from after it, the
+  others (d, e, f, keuze-1 to keuze-4) from before it: they are the record of what the owner was asked, do not re-shoot them.
+-->
+<html lang="nl" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Hulp bij je week</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const alone = q.get('screen');
+  if (alone) {
+    document.documentElement.setAttribute('data-screen', alone);
+    if (q.has('mode')) document.documentElement.setAttribute('data-mode', q.get('mode'));
+    if (q.has('large')) document.documentElement.setAttribute('data-display', 'large');
+    for (const f of ['app/globals.css', 'app/ui.css', 'components/status/status.css', 'components/status/coach-note.css', 'components/week/week.css', 'components/workouts/feel.css', 'components/chat/chat.css', 'components/notify/notify.css', 'components/settings/functions.css', 'components/onboarding/onboarding.css', 'app/settings/settings.css'])
+      document.write(`<link rel="stylesheet" href="../../../../frontend/${f}">`);
+  }
+</script>
+<style data-new>
+  /* the coach's week: rows of day, time and name; two columns, the intensity line under the name (the grammar of the Week page's row) */
+  .wp-h { margin: 0; font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
+  .wp-week { list-style: none; margin: var(--sp-2) 0 var(--sp-3); padding: 0; border-top: 1px solid var(--hair); }
+  .wp-week li { display: grid; grid-template-columns: 2em 3.05em minmax(0, 1fr); column-gap: var(--sp-1); align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--hair); }
+  .wp-week li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .cn-body > .cn-eyebrow { margin: 0; }
+  /* the two answers: each as wide as its label, one row when both fit, else the second goes under the first; then the door */
+  .wp-ans { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); }
+  .wp-ans > button { white-space: nowrap; }
+  .wp-ans + .cn-reply { margin-top: calc(-1 * var(--sp-2)); }
+  .wp-ob .ob-sub { min-height: 2.8em; }
+  @media (max-width: 18rem) { .wp-week li { grid-template-columns: auto minmax(0, 1fr); } .wp-week li { column-gap: .4em; } .wp-week li > .wp-n, .wp-week li > .wk-line { grid-column: 1 / -1; } .wp-ans > button { white-space: normal; max-width: 100%; } }
+  .wp-card > .wp-week:first-child { margin-top: calc(-1 * var(--sp-2)); border-top: 0; }
+  .wp-week b { font-weight: 640; }
+  .wp-week .wp-t { font-variant-numeric: tabular-nums; }
+  .wp-week .wp-n { font-weight: 600; }
+  .wp-week .wk-line { grid-column: 2 / 4; }
+  .wp-cut { padding: 6px 6px 0; }
+  .wp-cut .wk-day:last-child { border-bottom: 0; }
+  .wp-cut .wk-bar { position: static; margin: 0 -20px -14px; padding-bottom: var(--sp-3); }
+  .wp-acts { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+  .wp-two { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+  .wp-two .ui-btn2 { flex: 1 1 40%; padding: 0 var(--sp-2); white-space: nowrap; }
+  .wp-two .ui-btn2.wp-full { flex-basis: 100%; }
+  .wp-q { margin: 0 0 var(--sp-3); font-size: var(--fs-body); line-height: 1.4; font-weight: 640; text-wrap: pretty; }
+  .cn-body + .wp-ask { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
+  .wp-foot { margin: 0 0 var(--sp-3); font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+  .wp-done { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: var(--fs-body); line-height: 1.4; font-weight: 560; }
+  .wp-done svg { width: 14px; height: 14px; flex: none; margin-top: 5px; }
+  .wp-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-4); }
+  .wp-links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 640; color: var(--accent-text); }
+  .wp-card { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4) var(--sp-4) var(--sp-1); }
+  .wp-card > .wp-h { margin-bottom: var(--sp-1); }
+  .wp-card > p.wp-body { margin: 0 0 var(--sp-3); line-height: 1.45; }
+  .wp-ob { display: grid; gap: var(--sp-3); padding-top: var(--sp-2); }
+  html[data-screen], html[data-screen] body { overflow: hidden; }
+  html[data-bare] .ui-nav, html[data-bare] .v3-top { display: none; }
+  html[data-bare] .v3-today { padding: 14px 14px 14px; min-height: 0; }
+  html[data-bare] .ui-shell, html[data-bare] body { min-height: 0; }
+  html[data-screen] .ob-flow[data-step="FUNCTIONS"] { padding-bottom: 9rem; }
+</style>
+<style data-frame>
+  html[data-stage] * { box-sizing: border-box; }
+  html[data-stage] body { margin: 0; background: #FFFFFF; color: #0B0E14; font: 400 16px/1.45 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { padding: 28px 20px 32px; transform: scale(2); transform-origin: 0 0; display: grid; gap: 22px 30px; align-items: start; }
+  .stage[data-cols="1"] { width: 430px; }
+  .stage[data-cols="2"] { width: 860px; grid-template-columns: 390px 390px; }
+  .stage h1 { grid-column: 1 / -1; margin: 0; font-size: 27px; line-height: 31px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; text-wrap: balance; }
+  .stage h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 720; font-stretch: 90%; }
+  .stage .cap { margin: 4px 0 12px; color: #444C5C; text-wrap: pretty; }
+  .stage[data-cols="2"] section > .cap { min-height: 46px; }
+  .stage .block + .block { margin-top: 24px; }
+  .stage iframe { display: block; width: 390px; border: 0; border-radius: 24px; outline: 1px solid #D5DCE5; background: #F2F5F8; }
+  .when { display: inline-block; margin-bottom: 4px; padding: 2px 10px; border-radius: 999px; background: #E6EBF1; font-size: 14px; font-weight: 640; }
+  .cost { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #D5DCE5; color: #444C5C; }
+  .cost b { color: #0B0E14; font-weight: 640; }
+  /* a plain drawing of messages on a locked phone; not an iOS copy */
+  .lock { display: grid; gap: 8px; padding: 18px 14px 20px; border-radius: 24px; background: #131822; color: #F2F5FA; }
+  .lock h3 { margin: 10px 4px 0; font-size: 14px; font-weight: 560; color: #B8C1D1; }
+  .lock h3:first-child { margin-top: 0; }
+  .msg { display: grid; grid-template-columns: 38px 1fr auto; gap: 0 10px; align-items: center; padding: 11px 12px; border-radius: 18px; background: #252C3B; }
+  .msg img { width: 38px; height: 38px; border-radius: 9px; }
+  .msg b { display: block; font-size: 15px; font-weight: 640; line-height: 1.3; }
+  .msg span { display: block; font-size: 15px; line-height: 1.3; color: #DCE2EC; }
+  .msg time { align-self: start; font-size: 13px; color: #B8C1D1; }
+  .quiet { margin: 0 4px; font-size: 15px; color: #929CAE; }
+</style>
+</head>
+<body>
+<script>
+// ------------------------------------------------------------------ parts (the clients' own markup)
+const chev = '<svg class="ui-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+const tick = '<svg class="v4-tick" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const icon = (d, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const COACH = '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/>';
+const WEEK = '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>';
+const BALL = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 2.6 3 10.2 0 12.8M18.4 5.6c-3 2.6-3 10.2 0 12.8"/>';
+const PULSE = '<path d="M3 12h4l2.2-5 4.6 10 2.2-5H21"/>';
+const full = 'M0,17 V13 H8.5 V9 H17 V5 H25.5 V1 H34 V17 Z';
+const steps = [, 'M0,17 V13 H8.5 V17 Z', 'M0,17 V13 H8.5 V9 H17 V17 Z', 'M0,17 V13 H8.5 V9 H17 V5 H25.5 V17 Z', full];
+const stair = (n, w, h) => `<svg class="v3-stair" viewBox="0 0 34 18.5" width="${w}" height="${h}"><path d="${full}" class="v3-stair-out"/><path d="${steps[n]}" class="v3-stair-on"/><line x1="0" x2="34" y1="17.75" y2="17.75" class="v3-stair-base"/></svg>`;
+const LEVEL = { Rustig: 2, Gewoon: 3, Zwaar: 4 };
+
+const TABS = {
+  Vandaag: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg>',
+  Coach: icon(COACH), Week: icon(WEEK), Verloop: icon('<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/>'),
+};
+const nav = (on, tabs = ['Vandaag', 'Coach', 'Week', 'Verloop']) => `<nav class="ui-nav"><ul class="ui-tabs">${tabs.map((t) => `<li><a href="#"${t === on ? ' aria-current="page"' : ''}>${TABS[t]}<span>${t}</span></a></li>`).join('')}</ul></nav>`;
+const actions = `<div class="ui-actions"><a class="ui-setbtn" href="#">${icon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>')}</a></div>`;
+
+const top_ = (date, at) => `<header class="v3-top"><p class="v3-date"><span class="v4-date" data-short>${date}</span><span class="v3-date-b"><span class="v3-date-sep"> · </span><button type="button" class="v4-sync"><span>Bijgewerkt ${at}</span></button></span></p>${actions}</header>`;
+const hero = (day, word, n, score, a, b) => `<section class="v3-verdict" data-day="${day}"><div class="v3-eyebrow"><span class="v3-day">${stair(n, 52, 28)}<span>${word}</span></span><a class="v3-score" href="#">Gereedheid <b class="num">${score}</b><span> ›</span></a></div><h1><span class="v4-s1">${a} </span><span class="v3-act">${b}</span></h1></section>`;
+const plan = (rows) => `<section class="v5-plan-sec"><div class="v5-sec-h"><h2>Gepland</h2><a class="v5-sec-link" href="#">Je week${chev}</a></div><div class="v5-card v5-plan">${rows.map(([t, name, lvl, rest, ball]) => `<a class="v3-fit-link v5-plan-one" href="#"><span class="v5-plan-badge">${icon(ball ? BALL : PULSE)}</span><span class="v5-plan-text"><span class="v5-plan-title"><b class="num v5-plan-time">${t}</b> ${name}</span><span class="v5-plan-sub">${stair(LEVEL[lvl], 21, 11)}<span><b>${lvl}</b> · ${rest}</span></span></span>${chev}</a>`).join('') || '<a class="v3-fit-link" href="#"><span>Geen training</span>' + chev + '</a>'}</div></section>`;
+const words = ['Leeg', 'Moe', 'Oké', 'Fris', 'Vol'];
+const pain = `<a class="v5-new" href="#"><span><b>Er doet iets pijn</b><small>Een nieuwe plek, ook stijf of met spierpijn</small></span>${chev}</a>`;
+const check = `<section class="v4-check v5-feel"><div class="v5-feel-h"><h2>Hoe voel je je?</h2><a class="v5-feel-coach" href="#">Vertel het de coach${chev}</a></div><div class="ui-track ui-track-56">${words.map((w) => `<button type="button" role="radio" aria-checked="false">${w}</button>`).join('')}</div><div class="v5-feel-foot"><p class="v5-feel-st">Telt mee in je advies</p></div>${pain}</section>`;
+const checked = `<section class="v4-check v4-check-done"><p class="v3-qs-done"><span class="v3-ok">✓</span><span><b>Meegenomen:</b> je voelt je oké.</span><button type="button" class="v3-linkbtn">Wijzig</button></p>${pain}</section>`;
+const eyebrow = (t) => `<span class="cn-eyebrow">${icon(COACH, 'cn-ic')}${t}</span>`;
+const note = (at, text, extra = '', reply = true) => `<section class="cn-card"><p class="cn-body">${eyebrow(`Van je coach · ${at}`)}<span class="cn-text">${text}</span></p>${extra}${reply ? '<a class="cn-reply" href="#">Reageer<span> ›</span></a>' : ''}</section>`;
+const two = (...b) => `<div class="wp-two">${b.map((x, i) => `<button type="button" class="ui-btn2${b.length === 3 && i === 2 ? ' wp-full' : ''}">${x}</button>`).join('')}</div>`;
+const done = (text, ...links) => `<p class="wp-done">${tick}<span>${text}</span></p><div class="wp-links">${links.map((l) => `<a href="#">${l}</a>`).join('')}</div>`;
+
+const PLAN = [['Ma', '18:00', 'Hardlopen', 'Rustig', '35 min'], ['Di', '19:30', 'Basketbal', 'Zwaar', '90 min · vaste training'], ['Wo', '18:00', 'Kracht', 'Gewoon', '45 min'], ['Za','10:00', 'Hardlopen', 'Rustig', '50 min']];
+const weekRows = (rows = PLAN) => `<ul class="wp-week">${rows.map(([d, t, n, l, r]) => `<li><b>${d}</b><span class="wp-t">${t}</span><span class="wp-n">${n}</span><span class="wk-line">${stair(LEVEL[l], 21, 11)}<span><b>${l}</b> · ${r}</span></span></li>`).join('')}</ul>`;
+const acts = `<div class="wp-acts"><button type="button" class="ui-btn">Neem dit plan</button>${two('Verander iets', 'Niet deze week')}</div>`;
+const weekText = 'Twee keer hardlopen en één keer kracht, om je basketbal heen. Donderdag, vrijdag en zondag zijn vrij.';
+const whyText = 'Je basketbal op dinsdag is het zwaarst. Daarom loop je maandag en zaterdag rustig.';
+const answers = `<div class="wp-ans"><button type="button" class="wk-primary">Neem dit plan</button><button type="button" class="ui-btn2">Niet deze week</button></div><a class="cn-reply" href="#">Verander iets<span> ›</span></a>`;
+const sunday = `<section class="cn-card"><div class="cn-body">${eyebrow('Van je coach · 18:05')}<h2 class="wp-h">Weekvoorstel, 11 – 17 januari</h2><p class="cn-text">${whyText}</p></div>${weekRows()}${answers}</section>`;
+const sundayRules = `<section class="cn-card"><p class="cn-body"><span class="cn-eyebrow">${icon(WEEK, 'cn-ic')}Weekvoorstel · 18:05</span><b class="wp-h">Je week, 11 – 17 januari</b><span class="cn-text">Je vaste trainingen, aangevuld met wat je meestal doet.</span></p>${weekRows()}${acts}<p class="wp-foot">Gemaakt zonder coach, want die staat uit.</p></section>`;
+const question = 'Kun je hulp of een duwtje gebruiken bij het plannen van je week?';
+const askOnce = `<section class="wp-card"><h2 class="wp-h">${question}</h2><p class="wp-body">Elke zondag krijg je dan een voorstel voor je week. Jij beslist of je het neemt.</p><div class="wp-ans">${['Ja, graag', 'Nee, ik plan zelf'].map((x) => `<button type="button" class="ui-btn2">${x}</button>`).join('')}</div><p class="wp-foot">Dit vragen we maar één keer.</p></section>`;
+
+const wedNote = 'Vanavond staat er kracht op je plan, 45 minuten. Je basketbal van gisteren was zwaar, maar je bent goed hersteld. Het kan dus gewoon doorgaan.';
+const move = `<div class="cn-feel">${two('Verplaats naar…', 'Sla over')}</div>`;
+const missed = `<div class="wp-ask"><p class="wp-q">Kracht van gisteren staat nog open. Wat wil je ermee?</p>${two('Zet op vrijdag', 'Sla over', 'Heb ik al gedaan')}</div>`;
+const thuNote = 'Vandaag staat er geen training op je plan. Een rustige dag past goed na basketbal van dinsdag.';
+
+const today = (date, at, body, tabs) => `<div class="ui-shell"><div class="ui-content"><main class="v3-today v5-today" data-layout="phone">${top_(date, at)}<div class="v5-stack">${body}</div></main></div>${nav('Vandaag', tabs)}</div>`;
+const card = (body) => { document.documentElement.setAttribute('data-bare', ''); return `<div class="ui-shell"><div class="ui-content"><main class="v3-today v5-today" data-layout="phone"><div class="v5-stack">${body}</div></main></div></div>`; };
+const normal = hero('gewoon', 'Gewone dag', 3, 64, 'Je bent redelijk hersteld.', 'Train zoals gepland.');
+const good = hero('goed', 'Goed om te gaan', 4, 82, 'Je lijf is hersteld.', 'Train vandaag gerust hard.');
+const page = (title, back, body, on = null) => `<div class="ui-shell"><div class="ui-content"><header class="ui-head"><div class="ui-head-lead">${back ? `<a class="ui-back" href="#"><span>‹&nbsp;</span>${back}</a>` : ''}<h1>${title}</h1></div>${back ? '' : actions}</header><main class="ui-main${back ? ' st-main' : ' ch-main'}">${body}</main></div>${nav(on)}</div>`;
+const toggle = (label, sub, on) => `<label class="nf-toggle"><span class="nf-toggle-text"><span class="nf-toggle-h">${label}</span><span class="nf-sub">${sub}</span></span><input type="checkbox" role="switch" class="nf-switch"${on ? ' checked' : ''}></label>`;
+const sec = (title, body) => `<section class="ui-sec"><div class="ui-sec-h"><h2>${title}</h2></div><div class="ui-panel">${body}</div></section>`;
+const sheet = `<div style="position:relative;height:362px;margin:-14px"><div class="wk-scrim" style="position:absolute;border-radius:0"><div class="wk-sheet"><h2 class="wk-sheet-title">Naar welke dag?</h2><ul class="wk-sheet-days">${[['Morgen', '18:00'], ['Vrijdag 15 januari', '18:00'], ['Zondag 17 januari', '18:00']].map(([d, t]) => `<li><button type="button" class="wk-sheet-day"><b>${d}</b><span>${t}</span></button></li>`).join('')}</ul><button type="button" class="wk-textbtn wk-sheet-cancel">Annuleren</button></div></div></div>`;
+const chat = `<section class="ch-root"><div class="ch-log"><h2 class="ch-day">Donderdag 7 januari</h2><div class="ch-msg ch-me"><div class="ch-bubble"><div class="ch-text"><p>Kan ik zaterdag wat langer lopen?</p></div></div></div><div class="ch-msg ch-coach"><div class="ch-bubble"><div class="ch-text"><p>Ja, tien minuten erbij kan. Hou het tempo rustig.</p></div></div></div><h2 class="ch-day">Vandaag</h2><div class="ch-msg ch-coach"><div class="ch-bubble"><div class="ch-text"><p>Dit is je week van 11 tot en met 17 januari. ${weekText}</p></div></div></div><div class="wp-card">${weekRows()}${acts}</div></div></section>`;
+const obPanel = `<div class="nf-rows fn-panel">${toggle('Weekplan', 'Je week met je vaste trainingen, op Vandaag en in de tab Week.', 1)}${toggle('Eten', 'Uit: geen tab Eten en geen +. Wat je bijhield blijft bewaard.', 0)}${toggle('Gewicht', 'Uit: geen gewicht op Vandaag en geen melding om te wegen.', 0)}${toggle('Energie', 'Uit: geen tab Energie en geen melding bij lage energie.', 0)}</div>`;
+const yesNo = (on) => `<div class="ui-track">${['Ja, graag', 'Nee, ik plan zelf'].map((w, i) => `<button type="button" role="radio" aria-checked="${i === on}">${i === on ? tick : ''}${w}</button>`).join('')}</div>`;
+const obAsk = (on) => `<section class="wp-ob"><h2 class="ob-h2">${question}</h2>${yesNo(on)}<p class="ob-sub">${['Elke zondag krijg je een voorstel voor je week. Jij beslist of je het neemt.', 'Goed, je plant zelf. Aanzetten kan altijd in Instellingen › Functies.'][on] ?? 'Mag later.'}</p></section>`;
+
+const S = {
+  setup: () => `<div class="ui-shell"><div class="ui-content ob-content"><main class="ob-flow" data-step="FUNCTIONS"><div class="ob-cols"><div class="ob-col"><button type="button" class="wk-textbtn ob-back">Terug</button><p class="ob-caption">Stap 2 van 3 · Functies</p><h1 class="ob-h1">Wat wil je gebruiken?</h1><p class="ob-lede">Wat uit staat, zie je niet en hoor je niet van de coach. We halen alles wel op, dus later aanzetten werkt meteen.</p>${obPanel}${obAsk(-1)}<div class="ob-actions"><button type="button" class="wk-primary ob-primary">Verder</button></div></div></div></main></div></div>`,
+  'setup-yes': () => { document.documentElement.setAttribute('data-bare', ''); return `<main class="ob-flow" style="padding:14px 20px">${obAsk(0)}</main>`; },
+  once: () => today('Vrijdag 8 januari', '07:12', good + plan([]) + check + askOnce),
+  'once-yes': () => card(`<section class="wp-card">${done('Op zondag rond 18:00 staat je eerste voorstel op Vandaag.', 'Maak nu een plan ›', 'Toch niet')}</section>`),
+  'once-no': () => card(`<section class="wp-card">${done('Goed, je plant zelf. Aanzetten kan altijd in Instellingen › Functies.', 'Wijzig')}</section>`),
+  sunday: () => today('Zondag 10 januari', '18:02', normal + sunday + plan([]) + checked),
+  'sunday-card': () => card(sunday),
+  'sunday-rules': () => card(sundayRules),
+  'sunday-coach': () => card(sunday),
+  'needs-coach': () => card(`<section class="wp-card"><p class="wp-done"><span>Voor een voorstel op zondag heb je de coach nodig. Die staat nu uit.</span></p><p class="wp-body" style="margin-top:8px;color:var(--ink2)">Hij krijgt dan een samenvatting van je gegevens. Wat er meegaat, lees je eerst.</p><div class="wp-acts">${two('Coach aanzetten', 'Toch niet')}</div></section>`),
+  'sunday-yes': () => card(`<section class="cn-card">${done('Je plan staat. Morgen om 18:00 begin je met hardlopen.', 'Je week ›', 'Toch niet')}</section>`),
+  'sunday-no': () => card(`<section class="cn-card">${done('Deze week geen plan. Volgende zondag komt er weer een voorstel.', 'Toch bekijken', 'Nooit meer sturen')}</section>`),
+  'sunday-edit': () => card(`<div class="wp-cut"><p class="wk-eyebrow">Voorstel voor 11 – 17 jan</p>${[['Wo 13 jan', PLAN[2], 1], ['Za 16 jan', PLAN[3], 0]].map(([d, [, t, n, l, r], open]) => `<div class="wk-day"><p class="wk-dayhead" style="margin:0"><b>${d}</b></p><div class="wk-workout"><div class="wk-wbtn"><span class="wk-time num">${t}</span><span class="wk-title">${n}</span><span class="wk-chevd">${chev}</span><span class="wk-line">${stair(LEVEL[l], 21, 11)}<span><b>${l}</b> · ${r}</span></span></div></div>${open ? `<div style="margin-top:10px">${two('Verplaats naar…', 'Haal weg')}</div>` : ''}</div>`).join('')}<div class="wk-bar"><div class="wk-barrow"><button type="button" class="wk-textbtn wk-del">Gooi weg</button><button type="button" class="wk-primary">Neem dit plan</button></div></div></div>`),
+  wed: () => today('Woensdag 13 januari', '07:12', good + plan([['18:00', 'Kracht', 'Gewoon', '45 min']]) + check + note('07:20', wedNote, move)),
+  'wed-card': () => card(note('07:20', wedNote, move)),
+  sheet: () => card(sheet),
+  'wed-moved': () => card(note('07:20', wedNote, `<div class="wp-ask">${done('Kracht staat nu op vrijdag 18:00.', 'Zet terug')}</div>`)),
+  'wed-skipped': () => card(note('07:20', wedNote, `<div class="wp-ask">${done('Kracht slaan we deze keer over.', 'Zet terug')}</div>`)),
+  thu: () => today('Donderdag 14 januari', '07:12', normal + plan([]) + check + note('07:20', thuNote, missed)),
+  'thu-card': () => card(note('07:20', thuNote, missed)),
+  'thu-moved': () => card(note('07:20', thuNote, `<div class="wp-ask">${done('Kracht staat nu op vrijdag 18:00.', 'Andere dag', 'Zet terug')}</div>`)),
+  'thu-over': () => card(note('19:10', 'Je hebt vandaag rust gehad. Morgen kun je weer gewoon trainen.')),
+  'mon-card': () => card(note('07:20', 'Je week begint met 35 minuten rustig hardlopen, vanavond om zes uur. Je bent redelijk hersteld, dus dat past goed.', move)),
+  notify: () => page('Meldingen', 'Instellingen', `<div class="nf-page"><div class="nf-status"><p class="settingsStatusLine">Aan op 1 apparaat.</p></div>${sec('Hulp bij plannen', `<div class="nf-rows">${toggle('Weekvoorstel', 'Zondag rond 18:00, als er iets te kiezen valt.', 1)}${toggle('Training van vandaag', '’s Ochtends, op dagen met een training op je plan.', 0)}${toggle('Gemiste training', 'De ochtend erna, met één vraag. Hooguit twee keer per week.', 0)}</div><p class="nf-foot">Hooguit één melding per dag over je plan. Op Vandaag staat het altijd, ook zonder melding.</p>`)}${sec('Soorten', `<div class="nf-rows">${toggle('Training binnengekomen', 'Als er een nieuwe training binnenkomt, met de vraag hoe het ging.', 1)}${toggle('Even checken', 'Als een plek die je bijhoudt weer aan de beurt is. De melding noemt de plek nooit.', 1)}${toggle('Garmin-koppeling', 'Als er een dag geen nieuwe data binnenkomt of je sleutel niet meer werkt.', 1)}${toggle('Je week', 'Zondagavond, als je die week getraind hebt.', 0)}</div>`)}</div>`),
+  'fn-help': () => { document.documentElement.setAttribute('data-bare', ''); return `<main class="ob-flow" style="padding:14px 20px"><div class="nf-rows fn-panel">${toggle('Weekplan', 'Je week met je vaste trainingen, op Vandaag en in de tab Week.', 1)}${toggle('Hulp bij plannen', 'Uit: geen voorstel op zondag en geen vragen over je plan.', 0)}</div></main>`; },
+  'fn-one': () => { document.documentElement.setAttribute('data-bare', ''); return `<main class="ob-flow" style="padding:14px 20px"><div class="nf-rows fn-panel">${toggle('Weekplan', 'Uit: geen voorstel op zondag, geen tab Week en geen plan op Vandaag.', 0)}</div></main>`; },
+  'no-one': () => today('Dinsdag 12 januari', '07:12', good + check + note('07:20', 'Je bent goed hersteld en je sliep lang genoeg. Een goede dag om hard te trainen.'), ['Vandaag', 'Coach', 'Verloop']),
+  'no-two': () => today('Dinsdag 12 januari', '07:12', good + plan([['19:30', 'Basketbal', 'Zwaar', '90 min · vaste training', 1]]) + check + note('07:20', 'Je bent goed hersteld. Vanavond heb je basketbal, dus eet op tijd en neem water mee.')),
+  chat: () => page('Coach', '', chat, 'Coach'),
+};
+
+// ------------------------------------------------------------------ pictures
+const f = (id) => `<iframe data-src="${id}" title="${id}"></iframe>`;
+const block = (h, cap, id, when = '') => `<div class="block">${when ? `<span class="when">${when}</span>` : ''}<h2>${h}</h2><p class="cap">${cap}</p>${f(id)}</div>`;
+const msg = (at, t, b) => `<div class="msg"><img src="../../../../site/assets/icon.svg" alt=""><div><b>${t}</b><span>${b}</span></div><time>${at}</time></div>`;
+const P = {
+  a: [1, 'De vraag bij het instellen', block('Eén vraag erbij in stap 2', 'Niets is al ingevuld. ‘Verder’ kan ook zonder antwoord.', 'setup') + block('Na ‘Ja, graag’', 'Er staat meteen wat je krijgt.', 'setup-yes')],
+  b: [2, 'Dezelfde vraag, één keer, voor wie nooit koos', `<section>${block('Op Vandaag, onder ‘Hoe voel je je?’', 'Van vrijdag tot en met zondag. Zonder antwoord gaat de vraag weg en blijft alles zoals het is.', 'once')}</section><section>${block('Na ‘Ja, graag’', 'Wie niet tot zondag wil wachten, vraagt nu een plan.', 'once-yes')}${block('Na ‘Nee, ik plan zelf’', 'De vraag komt niet meer terug.', 'once-no')}</section>`],
+  c: [2, 'Zondag: je week als bericht', `<section>${block('Zondag vanaf 18:00 op Vandaag', 'Je ziet de hele week en beslist met één tik.', 'sunday')}</section><section>${block('Na ‘Neem dit plan’', 'Het plan geldt. Terugdraaien kan.', 'sunday-yes')}${block('Na ‘Verander iets’', 'Je voorstel opent in Week. Elke training kan naar een andere dag of eruit. Daarna neem je het plan.', 'sunday-edit')}${block('Na ‘Niet deze week’', 'Geen vragen, een week lang.', 'sunday-no')}</section>`],
+  d: [2, 'De training van vandaag in de notitie', `<section>${block('Op een dag met een training', 'De coach zegt of het past. De knoppen eronder zijn nieuw.', 'wed')}</section><section>${block('Na ‘Verplaats naar…’', 'Alleen dagen die kunnen. Eén tik en het staat goed.', 'sheet')}${block('Verplaatst', 'Zonder extra bevestiging, met een weg terug.', 'wed-moved')}${block('Of overgeslagen', 'Geen vraag waarom.', 'wed-skipped')}</section>`],
+  e: [2, 'Eén vraag na een gemiste training', `<section>${block('De ochtend erna', 'In de notitie die er toch al staat. Eén vraag, drie antwoorden.', 'thu')}</section><section>${block('Na ‘Zet op vrijdag’', 'Het plan is aangepast. Een andere dag kan ook.', 'thu-moved')}${block('Geen antwoord?', '’s Avonds is de vraag weg. Over deze training vraagt de coach niets meer.', 'thu-over')}</section>`],
+  f: [1, 'Meldingen: elke soort zijn eigen schakelaar', block('Een eigen blok, bovenaan', 'Zo staat het na je ‘Ja’. Het blok is er alleen als de hulp aan staat.', 'notify')],
+  verhaal: [1, 'Een week met hulp, van zondag tot donderdag', block('Je krijgt je week', 'Je tikt op ‘Neem dit plan’.', 'sunday-card', 'Zondag 18:05') + block('Je plan staat', 'Meer hoef je niet te doen.', 'sunday-yes', 'Zondag 18:06') + block('De coach begint erover', 'Je doet niets en gaat hardlopen. Je horloge vinkt het af.', 'mon-card', 'Maandag 07:20') + block('Een dag met een training', 'Het past, dus je tikt niets aan. Maar het komt er niet van.', 'wed-card', 'Woensdag 07:20') + block('Eén vraag', 'Je tikt op ‘Zet op vrijdag’.', 'thu-card', 'Donderdag 07:20') + block('Klaar', 'Niet geantwoord? Dan was de vraag ’s avonds weg.', 'thu-moved', 'Donderdag 07:21')],
+  'keuze-1': [2, 'Je zegt ‘Nee’ tegen hulp. Wat blijft er over?', `<section>${block('A. Eén schakelaar', 'Weekplan gaat uit. De tab Week en je basketbal van vanavond zijn weg, ook voor de coach.', 'no-one')}${block('In Instellingen › Functies', 'Alles of niets.', 'fn-one')}</section><section>${block('B. Twee schakelaars', 'Alleen de hulp blijft uit. Je week en je vaste trainingen blijven staan.', 'no-two')}${block('In Instellingen › Functies', 'Een rij erbij.', 'fn-help')}</section>`],
+  'keuze-2': [2, 'Waar komt het bericht van zondag?', `<section>${block('A. Op Vandaag', 'Je ziet het zodra je de app opent, ook zonder melding.', 'sunday')}</section><section>${block('B. In het gesprek met je coach', 'Voelt meer als een bericht, maar je moet eerst naar de tab Coach. Zonder coach is er geen gesprek.', 'chat')}</section>`],
+  'keuze-3': [2, 'Welke meldingen gaan aan na je ‘Ja’?', `<section><h2>A. Alleen zondag</h2><p class="cap">Eén per week. De rest lees je op Vandaag. Aanzetten kan altijd.</p><div class="lock"><h3>Zondag</h3>${msg('18:05', 'Je weekvoorstel staat klaar', 'Bekijk het en kies.')}<h3>Maandag tot en met zaterdag</h3><p class="quiet">Geen meldingen over je plan</p></div></section><section><h2>B. Alle drie</h2><p class="cap">In deze week zes. Meer duwtje, maar ook sneller te veel.</p><div class="lock"><h3>Zondag</h3>${msg('18:05', 'Je weekvoorstel staat klaar', 'Bekijk het en kies.')}<h3>Maandag</h3>${msg('07:30', 'Training vandaag', 'Vanavond om 18:00.')}<h3>Dinsdag</h3>${msg('07:30', 'Training vandaag', 'Vanavond om 19:30.')}<h3>Woensdag</h3>${msg('07:30', 'Training vandaag', 'Vanavond om 18:00.')}<h3>Donderdag</h3>${msg('07:30', 'Eén vraag over je plan', 'Eén tik is genoeg.')}<h3>Zaterdag</h3>${msg('07:30', 'Training vandaag', 'Vanochtend om 10:00.')}</div></section>`],
+  'keuze-4': [2, 'Hulp bij plannen, ook als de coach uit staat?', `<section>${block('A. Ja, dan uit je vaste ritme', 'Zelfde kaart, zelfde knoppen. Er gaat niets naar buiten, en er staat bij dat het zonder coach is.', 'sunday-rules')}</section><section>${block('B. Nee, alleen met de coach', 'Wie ‘Ja’ zegt, moet eerst de coach aanzetten.', 'needs-coach')}</section>`],
+};
+
+if (alone) {
+  document.body.innerHTML = S[alone]();
+} else {
+  document.documentElement.setAttribute('data-stage', '');
+  const [cols, title, body] = P[q.get('p') ?? 'verhaal'];
+  document.body.innerHTML = `<main class="stage" data-cols="${cols}"><h1>${title}</h1>${cols === 1 ? `<section>${body}</section>` : body}</main>`;
+  const frames = [...document.querySelectorAll('iframe')];
+  const ready = frames.map((el) => new Promise((ok) => {
+    el.addEventListener('load', async () => {
+      const d = el.contentDocument;
+      await d.fonts.ready;
+      const bare = d.documentElement.hasAttribute('data-bare');
+      const main = d.querySelector('main');
+      el.style.height = '200px';
+      await new Promise((r) => setTimeout(r, 60));
+      const h = Math.ceil(main.getBoundingClientRect().bottom);
+      el.style.height = `${bare ? h : Math.max(700, h + (d.querySelector('.ui-nav') ? 72 : 0))}px`; // the whole page, nothing left behind the tab bar
+      ok();
+    });
+    el.src = `?screen=${el.dataset.src}`;
+  }));
+  Promise.all([document.fonts.ready, ...ready]).then(() => {
+    const s = document.querySelector('.stage');
+    document.body.style.height = `${s.getBoundingClientRect().height}px`; // the page's height follows the doubled drawing
+    document.body.style.overflow = 'hidden';
+    document.body.setAttribute('data-ready', '');
+  });
+}
+</script>
+</body>
+</html>

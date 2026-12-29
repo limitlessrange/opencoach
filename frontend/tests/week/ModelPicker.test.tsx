@@ -127,6 +127,36 @@ describe("Taalmodel: the model picker", () => {
     expect(fetch.calls().filter((c) => c === LIST)).toHaveLength(0);
   });
 
+  it("INVALID_FORMAT for a list asked without a typed key says to fill in the key again (#196)", async () => {
+    await open(connection(), { [LIST]: problem(400, "INVALID_FORMAT") });
+    await userEvent.click(screen.getByRole("radio", { name: "Lokaal (Ollama)" }));
+    await userEvent.click(row());
+    expect(await screen.findByText("Vul de API-sleutel opnieuw in: het adres is veranderd.")).toHaveAttribute("role", "alert");
+    expect(screen.queryByText("Het taalmodel kent deze sleutel niet.")).toBeNull();
+  });
+
+  it("a row that cannot be opened has no chevron, also while it loads; its words stay (#196)", async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((r) => (answer = r));
+    await open(NO_CONNECTION);
+    const chevrons = () => [row(), screen.getByRole("button", { name: "Reservemodel" })].map((b) => b.querySelector(".wk-chevd") !== null);
+    expect(chevrons()).toEqual([false, false]);
+    await userEvent.type(screen.getByLabelText("API-sleutel"), "k");
+    expect(chevrons()).toEqual([true, true]);
+    const served = vi.mocked(fetch);
+    const normal = served.getMockImplementation()!;
+    served.mockImplementation(async (...a) => {
+      await held;
+      return normal(...a);
+    });
+    await userEvent.click(row());
+    expect(row()).toHaveTextContent("Modellen ophalen…");
+    expect(chevrons()).toEqual([false, false]);
+    answer();
+    await screen.findByRole("listbox");
+    expect(chevrons()).toEqual([true, true]);
+  });
+
   it("Ollama loads the list without a key", async () => {
     const fetch = await open(NO_CONNECTION);
     await userEvent.click(screen.getByRole("radio", { name: "Lokaal (Ollama)" }));
@@ -146,7 +176,7 @@ describe("Taalmodel: the model picker", () => {
 
   it.each([
     [400, "INVALID_URL", "Adres", "Dit adres kan niet. Gebruik https://, of http:// voor een server thuis, zoals http://localhost:11434/v1/."],
-    [400, "INVALID_FORMAT", "API-sleutel", "Vul de API-sleutel opnieuw in: het adres is veranderd."],
+    [400, "INVALID_FORMAT", "API-sleutel", "Het taalmodel kent deze sleutel niet."], // a typed key (#196)
     [502, "COACH_UNREACHABLE", "Adres", "Niet bereikbaar op dit adres."],
     [422, "COACH_KEY_REJECTED", "API-sleutel", "Het taalmodel kent deze sleutel niet."],
   ])("%s %s: the words under the %s field, plus 'geen modellen' and the free-text field", async (status, code, field, words) => {

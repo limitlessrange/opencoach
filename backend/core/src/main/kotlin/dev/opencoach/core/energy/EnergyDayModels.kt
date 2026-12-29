@@ -84,8 +84,12 @@ sealed interface EnergyDay {
         val outlook: Outlook? = null,
         /** Section 10.3: by moment id; a moment without a point on both sides has no entry. */
         val momentEffects: Map<java.util.UUID, MomentEffect> = emptyMap(),
+        /** Section 22: when the person probably drops below the limit today; null = nothing is said (also for a past date and without a reading). */
+        val lookAhead: LookAhead? = null,
         /** ADR 0035 section 5.3: the date's nine statements; null on a date with an old check and no battery day, or a past date without one. */
         val batteries: BatteryDay? = null,
+        /** Section 20.4: the questions that are open and allowed now, by start, at most two; empty for an older date and without a Garmin. */
+        val questions: List<StoredQuestion> = emptyList(),
     ) : EnergyDay {
         override fun toString(): String = "EnergyDay.Full(redacted)"
     }
@@ -96,8 +100,14 @@ class EnergyDayDateException : RuntimeException("date must be within the last 28
 
 /** Constants of the insights of ADR 0034 section 10. */
 object EnergyInsightRules {
-    /** "Mornings like this" and the pattern days look this many days back (section 10.1, 10.2). */
+    /** "Mornings like this" look this many days back (section 10.1); `loggingDays` of the patterns keeps this meaning. */
     const val LIKE_TODAY_DAYS = 56L
+
+    /** The patterns page looks this many days back, 26 weeks (ADR 0034 section 19.3). */
+    const val PATTERN_WEEKS = 26
+
+    /** [PATTERN_WEEKS] in days. */
+    const val PATTERN_DAYS = PATTERN_WEEKS * 7L
 
     /** `likeToday` is shown with at least this many mornings of the same level. */
     const val LIKE_TODAY_MIN_DAYS = 5

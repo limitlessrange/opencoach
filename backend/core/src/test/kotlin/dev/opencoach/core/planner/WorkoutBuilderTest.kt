@@ -46,6 +46,9 @@ import dev.opencoach.core.food.FakeProductSource
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.model.UserId
+import dev.opencoach.core.notify.emptyNotificationService
+import dev.opencoach.core.builder.StepDiff
+import dev.opencoach.core.builder.WorkoutMissingException
 import dev.opencoach.core.builder.port.FocusRepository
 import dev.opencoach.core.plan.Intensity
 import dev.opencoach.core.plan.PlannedKind
@@ -373,7 +376,7 @@ class WorkoutBuilderTest {
         val service = WorkoutService(workouts, focuses, world.profiles.changes, validator, library, { world.sig.signals(it).spots }, inline, world.clock, ZONE)
         val foodRepo = FakeFoodRepository()
         val food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZONE, world.profiles)
-        val taps = CoachActionService(actions, food, world.profiles.changes, world.clock, ZONE, NestedTransaction { it() }, service, focuses)
+        val taps = CoachActionService(actions, food, world.profiles.changes, world.clock, ZONE, NestedTransaction { it() }, service, focuses, notifications = emptyNotificationService(world.profiles, world.clock))
         return Setup(world, model, chat, actions, workouts, focuses, taps, service, contexts)
     }
 
@@ -656,20 +659,20 @@ class WorkoutBuilderTest {
     fun `a step diff compares whole steps and their order, and the same exercise twice is compared by position`() {
         fun st(id: String, reps: Int = 10, rest: Int = 20, why: String = "w") = WorkoutStep(id, id, null, 3, reps, null, null, false, null, rest, null, why)
 
-        val rest = dev.opencoach.core.builder.StepDiff.of(listOf(st("A"), st("B")), listOf(st("A", rest = 45), st("B")))
+        val rest = StepDiff.of(listOf(st("A"), st("B")), listOf(st("A", rest = 45), st("B")))
         assertThat(rest.restChanged.map { it.name }).containsExactly("A")
         assertThat(rest.changed).isEmpty()
 
-        val why = dev.opencoach.core.builder.StepDiff.of(listOf(st("A")), listOf(st("A", why = "anders")))
+        val why = StepDiff.of(listOf(st("A")), listOf(st("A", why = "anders")))
         assertThat(why.changed.map { it.name }).containsExactly("A")
 
-        val order = dev.opencoach.core.builder.StepDiff.of(listOf(st("A"), st("B")), listOf(st("B"), st("A")))
+        val order = StepDiff.of(listOf(st("A"), st("B")), listOf(st("B"), st("A")))
         assertThat(order).matches { it.reordered && it.added.isEmpty() && it.removed.isEmpty() && it.changed.isEmpty() }
 
-        val twice = dev.opencoach.core.builder.StepDiff.of(listOf(st("A"), st("A", reps = 5)), listOf(st("A"), st("A", reps = 8), st("A")))
+        val twice = StepDiff.of(listOf(st("A"), st("A", reps = 5)), listOf(st("A"), st("A", reps = 8), st("A")))
         assertThat(twice.added).hasSize(1)
         assertThat(twice.changed.map { it.reps }).containsExactly(8)
-        assertThat(dev.opencoach.core.builder.StepDiff.of(listOf(st("A")), listOf(st("A"))).isEmpty).isTrue()
+        assertThat(StepDiff.of(listOf(st("A")), listOf(st("A"))).isEmpty).isTrue()
     }
 
     @Test
@@ -709,7 +712,7 @@ class WorkoutBuilderTest {
         assertThat(s.service.get(TEST_USER, theirs.id)).isNull()
         assertThat(s.service.list(TEST_USER)).isEmpty()
         assertThat(s.service.delete(TEST_USER, theirs.id)).isFalse()
-        assertThatThrownBy { s.service.edit(TEST_USER, theirs.id, "Mijn naam", null, null) }.isInstanceOf(dev.opencoach.core.builder.WorkoutMissingException::class.java)
+        assertThatThrownBy { s.service.edit(TEST_USER, theirs.id, "Mijn naam", null, null) }.isInstanceOf(WorkoutMissingException::class.java)
         assertThat(s.workouts.of(OTHER_USER).single().name).isEqualTo("Van een ander")
     }
 

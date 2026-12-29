@@ -3,6 +3,7 @@ package dev.opencoach.mobile
 import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.CoachConnection
 import dev.opencoach.mobile.api.CoachCost
+import dev.opencoach.mobile.api.CoachNextPrice
 import dev.opencoach.mobile.api.CostBasis
 import dev.opencoach.mobile.api.CostState
 import dev.opencoach.mobile.api.PriceSource
@@ -46,6 +47,28 @@ class CostTextTest {
         assertEquals(listOf(nl["model.cost.estimateNote"], prices), view(estimate).notes, "the table price says nothing about its source")
         assertEquals(listOf(nl["model.cost.estimateNote"], nl["model.cost.userPrice"], prices), view(estimate.copy(priceSource = PriceSource.USER)).notes)
         assertEquals(listOf(nl["model.cost.estimateNote"], nl["model.cost.envPrice"], prices), view(estimate.copy(priceSource = PriceSource.ENV)).notes)
+    }
+
+    @Test
+    fun `a known price rise stands right after the prices line with the date and the later amount`() {
+        val rise = base.copy(nextPrice = CoachNextPrice("2027-01-01", 5.34))
+        val line = "Vanaf 1 januari 2027 wordt dit model duurder: dan ongeveer € 5,34 per maand."
+        assertEquals(listOf(prices, line), view(rise).notes.takeLast(2))
+        assertEquals(
+            "This model gets more expensive on 1 January 2027: about €5.34 a month from then on.",
+            view(rise, Lang.EN).notes.last(),
+        )
+        assertEquals(line, view(rise, hint = false).notes.last(), "the form's live estimate says it too")
+    }
+
+    @Test
+    fun `only a later amount that is higher is said`() {
+        fun said(now: Double, later: Double) = view(base.copy(eurPerMonth = now, nextPrice = CoachNextPrice("2027-01-01", later))).notes.last() != prices
+        assertEquals(false, said(0.87, 0.87), "the same amount")
+        assertEquals(false, said(0.87, 0.40), "a lower price is no rise")
+        assertEquals(false, said(0.0, 0.0), "below a cent now and then")
+        assertEquals(true, said(0.0, 0.02), "below a cent now, two cents then")
+        assertEquals(true, said(0.87, 0.88))
     }
 
     @Test

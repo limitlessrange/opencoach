@@ -1,7 +1,6 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.core.weight.Composition
-import dev.opencoach.core.weight.TrendLine
 import dev.opencoach.core.weight.WeightPoint
 import dev.opencoach.core.weight.WeightTrendResult
 import java.math.BigDecimal
@@ -54,9 +53,6 @@ data class WeightCompositionResponse(
     val waterPct: Double?,
     /** Every composition day in the last 90 days, oldest first; never empty. */
     val points: List<WeightCompositionPointResponse>,
-    /** The 28-day trend lines; non-null exactly when the matching change value is. */
-    val fatLine: WeightTrendLineResponse?,
-    val muscleLine: WeightTrendLineResponse?,
 ) {
     override fun toString(): String = "WeightCompositionResponse(redacted)"
 }
@@ -64,11 +60,6 @@ data class WeightCompositionResponse(
 /** ADR 0037 section 3, one composition day. [toString] prints no value (ADR 0033 E28). */
 data class WeightCompositionPointResponse(val date: LocalDate, val fatKg: Double, val muscleKg: Double, val waterPct: Double?) {
     override fun toString(): String = "WeightCompositionPointResponse(redacted)"
-}
-
-/** ADR 0037 C5, a 28-day trend line. [toString] prints no value (ADR 0033 E28). */
-data class WeightTrendLineResponse(val fromDate: LocalDate, val fromKg: Double, val toDate: LocalDate, val toKg: Double) {
-    override fun toString(): String = "WeightTrendLineResponse(redacted)"
 }
 
 /** [source] `GARMIN` | `MANUAL`: the reading that stands for the day (ADR 0033 section 5.3). [toString] prints no kg. */
@@ -104,11 +95,7 @@ private fun Composition.toResponse() = WeightCompositionResponse(
     course = course?.name,
     waterPct = waterPct?.kg2(),
     points = points.map { WeightCompositionPointResponse(it.date, it.fatKg.kg2(), it.muscleKg.kg2(), it.waterPct?.kg2()) },
-    fatLine = fatLine?.toResponse(),
-    muscleLine = muscleLine?.toResponse(),
 )
-
-private fun TrendLine.toResponse() = WeightTrendLineResponse(fromDate, fromKg.kg2(), toDate, toKg.kg2())
 
 private fun WeightPoint.toResponse() = WeightPointResponse(date, kg.kg2(), avg7Kg?.kg2(), source.name)
 

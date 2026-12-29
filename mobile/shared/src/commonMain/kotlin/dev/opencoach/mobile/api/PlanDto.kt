@@ -135,16 +135,10 @@ data class WeightComposition(
     val waterPct: Double? = null,
     /** Every composition day in the last 90 days, oldest first; an older server sends none. */
     val points: List<CompositionPoint> = emptyList(),
-    /** The 28-day trend lines; non-null exactly when the matching change is stated. */
-    val fatLine: CompositionTrendLine? = null,
-    val muscleLine: CompositionTrendLine? = null,
 )
 
 @Serializable
 data class CompositionPoint(val date: String, val fatKg: Double, val muscleKg: Double, val waterPct: Double? = null)
-
-@Serializable
-data class CompositionTrendLine(val fromDate: String, val fromKg: Double, val toDate: String, val toKg: Double)
 
 // ---- Integrations (GET /api/integrations; status only, never a URL or a token) ----
 
@@ -363,7 +357,13 @@ data class CoachCost(
     val outputUsdPerMillion: Double? = null,
     val pricesAsOf: String = "",
     val usdToEur: Double = 0.0,
+    /** ADR 0043 section 5 (#225): a price change that is known already. Absent on an older server = null. */
+    val nextPrice: CoachNextPrice? = null,
 )
+
+/** ADR 0043 section 5: the date the new price applies from and the amount of a month at it. */
+@Serializable
+data class CoachNextPrice(val from: String, val eurPerMonth: Double)
 
 /** `POST /api/coach/connection/estimate` (ADR 0043 C11): never the key; the price fields null = the built-in price. */
 @Serializable
@@ -462,6 +462,8 @@ data class PlanInfo(
     val createdAt: String? = null,
     val mealieSync: MealieSync = MealieSync.NONE,
     val fallbackReason: FallbackReason? = null,
+    /** ADR 0051 section 6.3: a message row of the Sunday job points at this plan (also one that does not count). Missing = false (an older server). */
+    val sunday: Boolean = false,
 )
 
 @Serializable
@@ -519,7 +521,31 @@ data class WeekResponse(
     /** R6: the accepted plan's workouts for today, also when `view=DRAFT`. */
     val acceptedToday: List<PlannedWorkout> = emptyList(),
     val coach: WeekCoach = WeekCoach(),
+    /** ADR 0051 section 6.3: the Sunday message (or Monday's, or the pause); null on every other week and moment, and from an older server. */
+    val message: WeekMessage? = null,
 )
+
+/** ADR 0051 section 6.3: which message. A kind this app does not know (or none) is [UNKNOWN]: nothing is drawn. */
+@Serializable(with = MessageKind.S::class)
+enum class MessageKind { PROPOSAL, EMPTY, FIXED, PAUSE, UNKNOWN; object S : LenientEnumSerializer<MessageKind>("MessageKind", entries, UNKNOWN) }
+
+/** ADR 0051 section 6.3: where the message stands. A state this app does not know (or none) is [UNKNOWN]: nothing is drawn. */
+@Serializable(with = MessageState.S::class)
+enum class MessageState { OPEN, TAKEN, SKIPPED, UNKNOWN; object S : LenientEnumSerializer<MessageState>("MessageState", entries, UNKNOWN) }
+
+/** `message` of `GET /api/week` (ADR 0051 section 6.3). [planId] is set for a PROPOSAL, [fixedCount] for FIXED; [madeAt] is an instant. */
+@Serializable
+data class WeekMessage(
+    val kind: MessageKind = MessageKind.UNKNOWN,
+    val state: MessageState = MessageState.UNKNOWN,
+    val planId: Long? = null,
+    val fixedCount: Int? = null,
+    val madeAt: String? = null,
+)
+
+/** `POST /api/week/plans/{id}/reopen`: the answer the tapped line shows (`TAKEN` or `SKIPPED`), so an old tap never undoes a newer answer. */
+@Serializable
+data class ReopenInput(val answer: String)
 
 @Serializable
 data class DraftInput(val week: String, val language: String? = null)

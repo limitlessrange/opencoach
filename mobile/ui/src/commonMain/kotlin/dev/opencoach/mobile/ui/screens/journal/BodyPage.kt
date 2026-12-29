@@ -52,7 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import dev.opencoach.mobile.text.MapSwatchSize
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.key
-import androidx.compose.ui.focus.FocusRequester
+import dev.opencoach.mobile.ui.components.ClickFocus
 import dev.opencoach.mobile.i18n.askTitle
 import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.text.BodyAsk
@@ -372,7 +372,7 @@ private fun ColumnScope.FollowUps(body: BodyStore, home: Home) {
                     val selected = ANSWERS.indexOf(CheckinCard.pickedSpot(view, part, answered)).takeIf { it >= 0 }
                     val line = CheckinCard.pageSpotLine(view, part, provisional, hasAnswer = selected != null)
                     val failed = CheckinCard.failedSpot(view, part)
-                    val track = remember { FocusRequester() }
+                    val track = remember { ClickFocus() }
                     val onRetryFocus = rememberRetryFocus(view, part, track)
                     Panel(Modifier.testTag(BodyTags.FOLLOW + part)) {
                         val q = DagboekText.followQuestion(part, lang)

@@ -11,12 +11,14 @@ import dev.opencoach.mobile.api.JournalItem
 import dev.opencoach.mobile.api.EnergyMoment
 import dev.opencoach.mobile.api.EnergyOwnCategory
 import dev.opencoach.mobile.api.EnergyPoint
+import dev.opencoach.mobile.api.EnergyQuestion
 import dev.opencoach.mobile.format.CalendarDate
 import dev.opencoach.mobile.format.deviceUtcOffsetSeconds
 import dev.opencoach.mobile.format.instantEpochSeconds
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.energy
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -48,6 +50,29 @@ data class MarkerSpot(
     val dy: Double,
 )
 
+/** Where a question's dot stands: on the line (in a data gap: on the base line), one lane above it or one below it, with a stem. */
+enum class DotPlace { LINE, UP, DOWN }
+
+/** Where a question's dot goes (ADR 0034 section 20.14 "The chart"). */
+data class DotSpot(val question: EnergyQuestion, val left: Double, val top: Double, val gap: Boolean, val place: DotPlace, val dy: Double) {
+    override fun toString(): String = "DotSpot(redacted)" // [top] is the line's level at the question's time
+}
+
+/** One thing the chart draws on the line: a moment's marker or a question's dot. [epochSeconds] is the time it stands for. */
+sealed interface ChartSpot {
+    val epochSeconds: Long
+
+    data class Marker(val spot: MarkerSpot) : ChartSpot {
+        override val epochSeconds: Long get() = instantEpochSeconds(spot.moment.at) ?: 0L
+        override fun toString(): String = "Marker(redacted)" // it holds a moment
+    }
+
+    data class Dot(val spot: DotSpot) : ChartSpot {
+        override val epochSeconds: Long get() = instantEpochSeconds(spot.question.start) ?: 0L
+        override fun toString(): String = "Dot(redacted)"
+    }
+}
+
 /** An icon the day draws for a category: a fixed one or an own picture. */
 sealed interface EnergyGlyph {
     data class Fixed(val category: EnergyCategory) : EnergyGlyph
@@ -70,6 +95,15 @@ object EnergyChart {
 
     /** A marker's circle (px). */
     const val MARKER_PX = 36.0
+
+    /** A question's dot (px); it keeps this size at large text, as markers keep [MARKER_PX]. */
+    const val DOT_PX = 24.0
+
+    /** The "now" dot keeps this far from a question's dot on the line (px). */
+    const val NOW_CLEAR_PX = 28.0
+
+    /** The centre of a dot keeps this far from every other centre as drawn, whatever its place (px): a tap on the dot has to reach the dot. */
+    const val SPOT_CLEAR_PX = 40.0
 
     /** Fewer line points than this and there is no plot: the panel holds only the list (design 3.3). */
     const val MIN_PLOT_POINTS = 3
@@ -222,16 +256,26 @@ object EnergyChart {
      * lane-1 marker fold into it, and it shows their count instead of a picture.
      */
     fun markerSpots(moments: List<EnergyMoment>, runs: List<List<Pt>>, date: String, plotWidthPx: Double, plotHeightPx: Double, offset: UtcOffset = DeviceOffset): List<MarkerSpot> {
-        val sorted = moments.sortedBy { it.at }
         val items = mutableListOf<MarkerSpot>()
-        val px = mutableListOf<Double>()
+        placeMarkers(items, mutableListOf(), moments, runs, date, plotWidthPx, plotHeightPx, offset)
+        return items
+    }
+
+    /**
+     * Places [list] (by time) into [items], next to what stands there already: the shared rule of [markerSpots] and [chartSpots]. A marker with a
+     * level nearer than [NOW_CLEAR_PX] to the "now" dot ([nowX], px, null on yesterday) is placed as if a marker already stood on the line there
+     * (#355): beside the line, or folded into the lane-1 marker in reach. In a gap it rests on the base line as always.
+     */
+    private fun placeMarkers(items: MutableList<MarkerSpot>, px: MutableList<Double>, list: List<EnergyMoment>, runs: List<List<Pt>>, date: String, plotWidthPx: Double, plotHeightPx: Double, offset: UtcOffset, nowX: Double? = null) {
+        val sorted = list.sortedBy { it.at }
         for (moment in sorted) {
             val minute = min(1440.0, max(0.0, minutesOfDay(moment.at, date, offset)))
             val x = (minute / 1440) * plotWidthPx
             val level = levelAt(runs, minute)
             val gap = level == null
             fun near(lane: Int) = items.indices.firstOrNull { items[it].lane == lane && abs(px[it] - x) < MARKER_CLEAR_PX } ?: -1
-            if (near(0) < 0) {
+            val coversNow = !gap && nowX != null && abs(nowX - x) < NOW_CLEAR_PX
+            if (near(0) < 0 && !coversNow) {
                 items.add(MarkerSpot(moment, 1, (minute / 1440) * 100, if (level == null) 100.0 else 100 - level, gap, 0, 0.0))
                 px.add(x)
                 continue
@@ -249,11 +293,70 @@ object EnergyChart {
             items.add(MarkerSpot(moment, 1, (minute / 1440) * 100, if (level == null) 100.0 else 100 - level, gap, 1, if (goUp) -LANE_PX else LANE_PX))
             px.add(x)
         }
-        return items
     }
 
-    /** The chart's text alternative (design 3.3): start, wake, lowest, now, limit, moments. */
-    fun chartAlt(lang: Lang, day: EnergyDay, yesterday: Boolean, momentNames: List<String>, offset: UtcOffset = DeviceOffset): String {
+    /**
+     * Everything the chart draws on the line, in reading order (by time; a dot first when it shares the time of a marker). ADR 0034 section 20.14
+     * "The chart": the markers of the moments go as always, the ones that answered a question (`asked`) after the others by the same rule, then the
+     * dots: a dot takes the first free place, on the line, [LANE_PX] above it, [LANE_PX] below it (the dot of [DOT_PX] stays inside the plot), else it
+     * has none. Free = [MARKER_CLEAR_PX] from every marker and dot in that place (up and down counted apart), and on the line also [NOW_CLEAR_PX] from
+     * the "now" dot ([nowMinute], null on yesterday). A dot is never folded into a "+N" and never moves a marker. Port of `chartSpots` of `frontend/lib/energy.ts`.
+     */
+    fun chartSpots(
+        moments: List<EnergyMoment>,
+        questions: List<EnergyQuestion>,
+        runs: List<List<Pt>>,
+        date: String,
+        plotWidthPx: Double,
+        plotHeightPx: Double,
+        nowMinute: Double? = null,
+        offset: UtcOffset = DeviceOffset,
+    ): List<ChartSpot> {
+        val items = mutableListOf<MarkerSpot>()
+        val px = mutableListOf<Double>()
+        val nowX = nowMinute?.let { (it / 1440) * plotWidthPx }
+        placeMarkers(items, px, moments.filter { !it.asked }, runs, date, plotWidthPx, plotHeightPx, offset, nowX)
+        placeMarkers(items, px, moments.filter { it.asked }, runs, date, plotWidthPx, plotHeightPx, offset, nowX)
+        val dots = mutableListOf<DotSpot>()
+        val dotPx = mutableListOf<Double>()
+        for (question in questions.sortedBy { it.start }) {
+            val minute = min(1440.0, max(0.0, minutesOfDay(question.start, date, offset)))
+            val x = (minute / 1440) * plotWidthPx
+            val level = levelAt(runs, minute)
+            val gap = level == null
+            val centre = if (level == null) plotHeightPx - DOT_PX / 2 else ((100 - level) / 100) * plotHeightPx
+            // the centres as drawn: a falling or rising line brings a marker (or a dot) at another place to the height of this one, and a tap on the dot must reach the dot
+            fun covered(dy: Double) =
+                items.indices.any { i ->
+                    val s = items[i]
+                    hypot(px[i] - x, (if (s.gap) plotHeightPx - MARKER_PX / 2 else (s.top / 100) * plotHeightPx + s.dy) - (centre + dy)) < SPOT_CLEAR_PX
+                } || dots.indices.any { i ->
+                    val d = dots[i]
+                    hypot(dotPx[i] - x, (if (d.gap) plotHeightPx - DOT_PX / 2 else (d.top / 100) * plotHeightPx) + d.dy - (centre + dy)) < SPOT_CLEAR_PX
+                }
+            fun free(place: DotPlace) =
+                !covered(when (place) { DotPlace.UP -> -LANE_PX; DotPlace.DOWN -> LANE_PX; DotPlace.LINE -> 0.0 }) &&
+                items.indices.none { markerPlace(items[it]) == place && abs(px[it] - x) < MARKER_CLEAR_PX } &&
+                    dots.indices.none { dots[it].place == place && abs(dotPx[it] - x) < MARKER_CLEAR_PX } &&
+                    !(place == DotPlace.LINE && nowX != null && abs(nowX - x) < NOW_CLEAR_PX)
+            fun room(place: DotPlace) = when (place) {
+                DotPlace.LINE -> true
+                DotPlace.UP -> centre - LANE_PX - DOT_PX / 2 >= 0
+                DotPlace.DOWN -> centre + LANE_PX + DOT_PX / 2 <= plotHeightPx
+            }
+            val place = DotPlace.entries.firstOrNull { room(it) && free(it) } ?: continue
+            dots.add(DotSpot(question, (minute / 1440) * 100, if (level == null) 100.0 else 100 - level, gap, place, when (place) { DotPlace.UP -> -LANE_PX; DotPlace.DOWN -> LANE_PX; DotPlace.LINE -> 0.0 }))
+            dotPx.add(x)
+        }
+        val all: List<ChartSpot> = items.map { ChartSpot.Marker(it) } + dots.map { ChartSpot.Dot(it) }
+        // reading order: by time (a dot first at the same time); the sort is stable
+        return all.sortedWith(compareBy<ChartSpot> { it.epochSeconds }.thenBy { if (it is ChartSpot.Dot) 0 else 1 })
+    }
+
+    private fun markerPlace(s: MarkerSpot): DotPlace = if (s.lane == 0) DotPlace.LINE else if (s.dy < 0) DotPlace.UP else DotPlace.DOWN
+
+    /** The chart's text alternative (design 3.3): start, wake, lowest, now, limit, moments, and the times of the questions. */
+    fun chartAlt(lang: Lang, day: EnergyDay, yesterday: Boolean, momentNames: List<String>, offset: UtcOffset = DeviceOffset, questionTimes: List<String> = emptyList()): String {
         val w = lang.energy
         val parts = mutableListOf(w[if (yesterday) "energy.chart.alt.startYesterday" else "energy.chart.alt.start"])
         day.wake?.let { parts.add(w.fill("energy.chart.alt.wake", "level" to it.level.toString())) }
@@ -262,6 +365,7 @@ object EnergyChart {
         if (now != null && !yesterday) parts.add(w.fill("energy.chart.alt.now", "level" to now.level.toString(), "time" to hhmm(now.at, offset)))
         parts.add(w.fill("energy.chart.alt.limit", "n" to day.threshold.toString()))
         if (momentNames.isNotEmpty()) parts.add(w.fill("energy.chart.alt.moments", "list" to momentNames.joinToString(", ")))
+        if (questionTimes.isNotEmpty()) parts.add(w.fill("energy.chart.alt.questions", "list" to questionTimes.joinToString(", ")))
         return parts.joinToString(" ")
     }
 

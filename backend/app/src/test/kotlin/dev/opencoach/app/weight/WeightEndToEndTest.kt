@@ -9,6 +9,9 @@ import dev.opencoach.app.support.rawJson
 import dev.opencoach.app.support.testUser
 import dev.opencoach.core.model.WeightEntry
 import dev.opencoach.core.model.WeightGoal
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -66,6 +69,7 @@ class WeightEndToEndTest {
     @Autowired lateinit var postgres: TestDatabase
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var wellness: JdbcWellnessRepository
+    @Autowired lateinit var profiles: CoachProfileRepository
 
     @BeforeEach
     fun clean() {
@@ -138,7 +142,7 @@ class WeightEndToEndTest {
     }
 
     @Test
-    fun `composition days from the database carry body water, points and the 28-day lines through the real stack (ADR 0037)`() {
+    fun `composition days from the database carry body water and points through the real stack, and no trend lines (ADR 0037)`() {
         wellness.upsertWeight(
             testUser(),
             (0L..26L step 2).map { back ->
@@ -158,9 +162,29 @@ class WeightEndToEndTest {
         assertThat(JsonPath.read<Double?>(body, "$.composition.points[11].waterPct")).describedAs("2026-11-25: back 4 had no water").isNull()
         assertThat(JsonPath.read<Double>(body, "$.composition.points[0].waterPct")).isEqualTo(56.26)
         assertThat(JsonPath.read<String>(body, "$.composition.verdict")).isNotEqualTo("UNCLEAR")
-        assertThat(JsonPath.read<String>(body, "$.composition.fatLine.fromDate")).isEqualTo("2026-11-03")
-        assertThat(JsonPath.read<String>(body, "$.composition.fatLine.toDate")).isEqualTo("2026-11-29")
-        assertThat(JsonPath.read<Any?>(body, "$.composition.muscleLine")).isNotNull()
+        assertThat(JsonPath.read<Map<String, Any?>>(body, "$.composition")).doesNotContainKeys("fatLine", "muscleLine")
+    }
+
+    @Test
+    fun `the profile's direction reaches the composition course through the real wiring (ADR 0036)`() {
+        // The gain-mixed series of the ADR 0036 fixtures, moved to end today: days back, weight, fat percentage, muscle in grams.
+        wellness.upsertWeight(
+            testUser(),
+            listOf(
+                Triple(24L, 95.15, 25.3 to 37950.0), Triple(20L, 95.03, 25.3 to 38119.0), Triple(16L, 95.51, 25.3 to 38137.0),
+                Triple(12L, 95.89, 25.4 to 38156.0), Triple(8L, 95.81, 25.6 to 38324.0), Triple(4L, 95.99, 25.5 to 38343.0),
+                Triple(0L, 96.47, 25.6 to 38411.0),
+            ).map { (back, kg, body) -> entry(back, kg).copy(bodyFatPct = body.first, muscleMass = body.second) },
+        )
+        fun courseFor(direction: WeightDirection): String? {
+            profiles.save(testUser(), CoachProfile(weightDirection = direction, weightPaceKgPerWeek = 0.25), NOW)
+            val body = get()
+            assertThat(JsonPath.read<String>(body, "$.composition.verdict")).isEqualTo("GAIN_MIXED")
+            return JsonPath.read<String?>(body, "$.composition.course")
+        }
+
+        assertThat(courseFor(WeightDirection.LOSE)).isEqualTo("DIFFERS")
+        assertThat(courseFor(WeightDirection.GAIN)).isNotNull().isNotEqualTo("DIFFERS")
     }
 
     @Test

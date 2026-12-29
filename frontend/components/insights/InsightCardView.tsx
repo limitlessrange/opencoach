@@ -8,6 +8,7 @@ import {
   effectWord,
   findingText,
   findingTally,
+  fixedDaysText,
   groupLabel,
   metaText,
   MIN_SESSIONS,
@@ -17,6 +18,7 @@ import {
 import { formatWhen } from "@/lib/workouts";
 import { useT } from "@/components/i18n/LangProvider";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { FindingLine } from "./FindingLine";
 import { FindingTally } from "./FindingTally";
 import { MetricMark } from "@/components/v2/Marks";
 import { EffectStrip } from "@/components/v2/EffectStrip";
@@ -55,10 +57,10 @@ export function InsightCardView({ card, minSessions = MIN_SESSIONS }: { card: In
         tone="row"
         summary={
           <>
-            <span className="wk-finding">
+            <FindingLine note={fixedDaysText(card)}>
               {card.headline && <MetricMark metric={effectMetricId(card.headline.metric)} />}
               <span>{findingText(card, minSessions)}</span>
-            </span>
+            </FindingLine>
             {tally && (
               <span className="wk-sum-end">
                 <FindingTally on={tally.on} n={tally.n} />
@@ -69,7 +71,7 @@ export function InsightCardView({ card, minSessions = MIN_SESSIONS }: { card: In
       >
         <div className="wk-detail">
           <div className="wk-stat ui-sub">
-            {card.status === "OK" && card.headline && <SdMark effectSd={card.headline.effectSd} />}
+            {card.status === "OK" && card.strength === "CLEAR" && card.headline && <SdMark effectSd={card.headline.effectSd} />}
             <span>
               {effectWord(card) !== null && <b>{effectWord(card)} · </b>}
               {metaText(card, minSessions)}

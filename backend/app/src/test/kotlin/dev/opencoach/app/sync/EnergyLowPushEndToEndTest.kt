@@ -1,5 +1,8 @@
 package dev.opencoach.app.sync
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
@@ -176,8 +180,18 @@ class EnergyLowPushEndToEndTest {
         clock.now = Instant.parse("2026-11-16T10:20:00Z")
         summaryHas(22)
         reportHas("08:00" to 58, "09:00" to 59, "09:45" to 60, "10:15" to 23)
-        scheduler.snapshotRun()
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger("dev.opencoach") as Logger
+        logger.addAppender(appender)
+        try {
+            scheduler.snapshotRun()
+        } finally {
+            logger.detachAppender(appender)
+        }
         assertThat(fake.sent).describedAs("one T6 in the same tick").hasSize(1)
+        val lines = appender.list.map { it.formattedMessage }
+        assertThat(lines).describedAs("the neutral line is there").anyMatch { it.contains("A push sent to user") }
+        assertThat(lines).describedAs("no line says that the energy was low (ADR 0034 section 2.4)").noneMatch { it.contains("energyLow", ignoreCase = true) || it.contains("ENERGY_LOW") }
         val payload = fake.sent.single().payload
         assertThat(payload.type).isEqualTo("energyLow")
         assertThat(payload.url).isEqualTo("/energie")

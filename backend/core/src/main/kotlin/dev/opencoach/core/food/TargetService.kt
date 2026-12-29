@@ -145,6 +145,13 @@ class TargetService(
         return DayTarget(date, stored.toTarget(guideOn), weightSlope(userId, date))
     }
 
+    /**
+     * ADR 0022 F40: why the food log of [date] counts or not, the same answer as [historyWithWeeks] gives for that day. Null for today and later
+     * (a day that is not over is not asked about) and for a day without an intake. Reads only.
+     */
+    fun logStatusOf(userId: UserId, date: LocalDate): LogStatus? =
+        if (!date.isBefore(today())) null else ExpenditureEstimator.logStatus(dayFacts(userId, date, date).getValue(date))
+
     /** ADR 0031 A5: the complete log days and the weight grip of the 28 days before today; computes nothing else and stores nothing. */
     override fun learning(userId: UserId): TargetLearning {
         val today = today()

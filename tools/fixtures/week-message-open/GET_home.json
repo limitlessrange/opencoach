@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_home.json", "$merge": { "date": "2027-01-10", "lastSyncedAt": "2027-01-10T17:02:00Z" } }

@@ -1,4 +1,4 @@
-{ "date": "2026-12-01",
+{ "date": "2026-12-01", "logStatus": null,
   "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "trainingAdjustKcal": 200, "floorApplied": false, "weightGrip": { "state": "OK", "weighIns": 5 } },
   "totals": { "kcal": 1430, "proteinG": 54.5, "carbsG": 149.7, "fatG": 60.4 },
   "remaining": { "kcal": 820, "proteinG": 89.5 },

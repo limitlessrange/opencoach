@@ -29,6 +29,11 @@ class FakeNotifyServer {
     /** What PUT answers when it is not the echo (the server's effective settings may differ from what was sent). */
     var putAnswer: String? = null
     var pauseStatus = 200
+    /** `PUT /api/notifications/day-check` (ADR 0035 section 11.12): the 200 is the settings with the switch on. */
+    var dayCheckAnswer: String = Fixtures.adr35NotificationsDayCheckOn
+    var dayCheckStatus = 200
+    /** `GET /api/energy/day`: the Energie card's day, for the tests where its question and the settings meet. */
+    var energyDay: String = Fixtures.adr35BatteryAskNew
     var pauseAnswer: String? = null
     var patchStatus = 200
     var deleteStatus = 204
@@ -51,11 +56,47 @@ class FakeNotifyServer {
     var subscribeId = "13"
     /** `Authorization` header of every request, in the order of [log]. */
     val auth = ConcurrentLog<String?>()
-    /** A request of this path hangs until [release] is called (the late answers). */
-    var hangOn: String? = null
-    /** With [hangOn]: only requests of this method hang (null = every method of the path). */
-    private var hangMethod: String? = null
-    private var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private class Hold(val path: String, val method: String?, val gate: kotlinx.coroutines.CompletableDeferred<Unit> = kotlinx.coroutines.CompletableDeferred())
+    /** The requests that hang until [release] (the late answers); several paths can hang at once. */
+    private val holds = mutableListOf<Hold>()
+
+    /**
+     * The server's own rule for `types.dayCheck` (ADR 0035 section 11.7), on once [trackDayCheck] ran: `PUT /settings` without the key keeps the stored value, with it stores it
+     * (a `false` on a never chosen NULL stays NULL, which reads as off), `PUT /day-check` stores at the request and answers with the settings as they were then. A PUT answer
+     * is the stored settings with the body over them, never an echo of the body.
+     */
+    var dayCheck: Boolean? = null
+    private var tracksDayCheck = false
+
+    fun trackDayCheck() {
+        tracksDayCheck = true
+        dayCheck = (parse(settings)["types"] as? kotlinx.serialization.json.JsonObject)?.get("dayCheck")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() }
+    }
+
+    private fun parse(s: String) = kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject
+
+    /** The stored settings with the server's `dayCheck` in them (as GET and every answer show it). */
+    private fun stored(): String {
+        if (!tracksDayCheck) return settings
+        val all = parse(settings)
+        val types = (all["types"] as? kotlinx.serialization.json.JsonObject) ?: return settings
+        val now = kotlinx.serialization.json.JsonObject(types + ("dayCheck" to kotlinx.serialization.json.JsonPrimitive(dayCheck ?: false)))
+        return kotlinx.serialization.json.JsonObject(all + ("types" to now)).toString()
+    }
+
+    /** `PUT /settings` with the server's rule: the stored settings, the body over them, the switch only when the body has it. */
+    private fun putSettings(body: String): String {
+        if (!tracksDayCheck) return putAnswer ?: body
+        val sent = parse(body)
+        val sentTypes = sent["types"] as? kotlinx.serialization.json.JsonObject
+        sentTypes?.get("dayCheck")?.let { v -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()?.let { if (it || dayCheck != null) dayCheck = it } }
+        val old = parse(stored())
+        val oldTypes = old["types"] as? kotlinx.serialization.json.JsonObject ?: kotlinx.serialization.json.JsonObject(emptyMap())
+        val types = kotlinx.serialization.json.JsonObject(oldTypes + (sentTypes?.filterKeys { it != "dayCheck" } ?: emptyMap()))
+        val merged = kotlinx.serialization.json.JsonObject(old + sent.filterKeys { it != "types" && it != "dayCheckAt" && it != "reachesDevice" } + ("types" to types))
+        settings = merged.toString()
+        return stored()
+    }
 
     /** The row `POST /devices` made is added to the list the next `GET` answers (the real server's list has it); false = the list the page already holds is old. */
     var listsNewRow = true
@@ -65,15 +106,13 @@ class FakeNotifyServer {
     private var deviceReads = 0
 
     fun hold(path: String, method: String? = null) {
-        hangOn = path
-        hangMethod = method
-        gate = kotlinx.coroutines.CompletableDeferred()
+        holds += Hold(path, method)
     }
 
-    fun release() {
-        gate?.complete(Unit)
-        hangOn = null
-        hangMethod = null
+    /** Lets every held request go on; with [path] only that path's. */
+    fun release(path: String? = null) {
+        holds.filter { path == null || it.path == path }.forEach { it.gate.complete(Unit) }
+        holds.removeAll { path == null || it.path == path }
     }
 
     /** The requests of [method] to [path] (the path may be a prefix), as `METHOD path body`. */
@@ -93,16 +132,28 @@ class FakeNotifyServer {
                 log += "${req.method.value} $path $body".trimEnd()
                 auth += req.headers[HttpHeaders.Authorization]
                 if (network) error("offline")
-                if (hangOn == path && (hangMethod == null || hangMethod == req.method.value)) gate?.await()
+                // the server stores at the request, before an answer that is held can land (ADR 0035 section 11.7)
+                val dayCheckBody = if (path == "/api/notifications/day-check" && tracksDayCheck && dayCheckStatus == 200) {
+                    dayCheck = body.contains("true")
+                    stored()
+                } else null
+                // a PUT of the settings is stored at the request too; its answer is made then
+                val putBody = if (path == "/api/notifications/settings" && req.method == HttpMethod.Put && putStatus == 200 && tracksDayCheck) putSettings(body) else null
+                // a pause answers with the settings as they were at its request, however long it hangs after that (#359)
+                val pauseBody = if (path == "/api/notifications/pause") pauseAnswer ?: stored() else null
+                holds.firstOrNull { it.path == path && (it.method == null || it.method == req.method.value) }?.gate?.await()
                 val json = headersOf(HttpHeaders.ContentType, "application/json")
                 val code = if (path.endsWith("/feel")) feelCode else if (path.endsWith("/test")) testCode else "BOOM"
                 fun fail(status: Int) = respond("""{"code":"$code"}""", HttpStatusCode.fromValue(status), json)
                 when {
-                    path == "/api/notifications/settings" && req.method == HttpMethod.Get -> respond(settings, HttpStatusCode.OK, json)
+                    path == "/api/notifications/settings" && req.method == HttpMethod.Get -> respond(stored(), HttpStatusCode.OK, json)
                     path == "/api/notifications/settings" && req.method == HttpMethod.Put ->
-                        if (putStatus != 200) fail(putStatus) else respond(putAnswer ?: body, HttpStatusCode.OK, json)
+                        if (putStatus != 200) fail(putStatus) else respond(putAnswer ?: putBody ?: body, HttpStatusCode.OK, json)
+                    path == "/api/energy/day" -> respond(energyDay, HttpStatusCode.OK, json)
+                    path == "/api/notifications/day-check" ->
+                        if (dayCheckStatus != 200) fail(dayCheckStatus) else respond(dayCheckBody ?: dayCheckAnswer, HttpStatusCode.OK, json)
                     path == "/api/notifications/pause" ->
-                        if (pauseStatus != 200) fail(pauseStatus) else respond(pauseAnswer ?: settings, HttpStatusCode.OK, json)
+                        if (pauseStatus != 200) fail(pauseStatus) else respond(pauseBody ?: stored(), HttpStatusCode.OK, json)
                     path == "/api/notifications/app-push" ->
                         if (appPushStatus != 200) respond("""{"code":"NOT_FOUND"}""", HttpStatusCode.fromValue(appPushStatus), json) else respond(appPush, HttpStatusCode.OK, json)
                     path == "/api/notifications/devices" && req.method == HttpMethod.Post -> {

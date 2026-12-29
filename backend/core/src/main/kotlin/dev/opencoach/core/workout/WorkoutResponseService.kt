@@ -35,30 +35,11 @@ class WorkoutResponseService(
         )
     }
 
-    /** The newest [limit] activities as summaries, newest first; unlike [list] without the type counts (a GROUP BY). */
-    fun recentSummaries(userId: UserId, limit: Int): List<WorkoutSummary> =
-        queries.activities(userId, null, null, limit).map { it.toSummary() }
-
     fun onLocalDate(userId: UserId, date: LocalDate): List<WorkoutSummary> =
         queries.startingOnLocalDate(userId, date).map { it.toSummary() }
 
-    /**
-     * The ADR 0007 section 1 end of [id], exactly as [detail] computes it (raw duration, else the last HR sample), without
-     * the detail's other reads; null when the activity is absent.
-     */
-    fun endTime(userId: UserId, id: Long): Instant? {
-        val activity = queries.activity(userId, id) ?: return null
-        val lastHeartRate = if (activity.durationSeconds != null) null else queries.lastHeartRateTimestamps(userId, listOf(id))[id]
-        return Mornings.activityEnd(activity.startTime, activity.durationSeconds, lastHeartRate)
-    }
-
-    fun detail(userId: UserId, id: Long): WorkoutDetail? = detail(userId, id, HashMap())
-
-    /**
-     * [known] holds the dashboards of this request by date: every date the detail shows (`before`, morning 1 and 2, and the
-     * next morning of each compared session) comes from one batched read, minus those the caller (e.g. the home) has already.
-     */
-    internal fun detail(userId: UserId, id: Long, known: MutableMap<LocalDate, Dashboard>): WorkoutDetail? {
+    /** Every date the detail shows (`before`, morning 1 and 2, the next morning of each compared session) comes from one batched read. */
+    fun detail(userId: UserId, id: Long): WorkoutDetail? {
         val activity = queries.activity(userId, id) ?: return null
         val samples = queries.heartRate(userId, id)
         val end = Mornings.activityEnd(activity.startTime, activity.durationSeconds, samples.lastOrNull()?.timestamp)
@@ -75,8 +56,8 @@ class WorkoutResponseService(
         val today = LocalDate.now(clock.withZone(zone))
         val beforeDate = morning1.minusDays(1)
         val nextMornings = ends.mapValues { (_, sessionEnd) -> Mornings.firstMorning(sessionEnd, zone, sleepEnds[localDate(sessionEnd)]) }
-        val batch = (listOf(beforeDate, morning1, morning2) + nextMornings.values).filter { !it.isAfter(today) && it !in known }
-        if (batch.isNotEmpty()) known += dashboards.dashboards(userId, batch)
+        val batch = (listOf(beforeDate, morning1, morning2) + nextMornings.values).filter { !it.isAfter(today) }.distinct()
+        val known = if (batch.isEmpty()) emptyMap() else dashboards.dashboards(userId, batch)
         val dashboardOf = { date: LocalDate -> known.getValue(date) }
 
         val mornings = listOf(

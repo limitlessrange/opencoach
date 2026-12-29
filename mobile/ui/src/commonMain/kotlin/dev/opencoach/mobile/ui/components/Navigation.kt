@@ -98,8 +98,11 @@ fun GcScaffold(
     }
 }
 
-/** Space the content leaves free for the floating tab bar on iPhone. */
-val TabBarClearance = 88.dp
+/**
+ * Space the content leaves free under the Compose chrome's floating tab bar (the pictures and `-composeChrome`; the native shell gives its own,
+ * [dev.opencoach.mobile.ui.bottomClearance]). The same number as on the phone: the safe area under the system's tab bar (83) + 16 (#165).
+ */
+val TabBarClearance = 99.dp
 
 @Composable
 private fun TabBar(items: List<NavItem>, selected: String?, onSelect: (String) -> Unit, modifier: Modifier) {
@@ -120,7 +123,12 @@ private fun TabBar(items: List<NavItem>, selected: String?, onSelect: (String) -
         // word of a full tab would run into the round end, and the focus ring through its first and last letter (#295).
         val room = maxWidth.value - TAB_GAP * (items.size - 1)
         val even = needs.all { it <= room / items.size }
-        val weights = if (even) items.map { 1f } else SegmentLayout.weights(needs, room, 0f)
+        // Where the words do not even fit with that room beside them (five tabs at 320 with "Energie", #330), the room beside a word gives way: the word is whole.
+        val weights = when {
+            even -> items.map { 1f }
+            needs.sum() <= room -> SegmentLayout.weights(needs, room, 0f)
+            else -> SegmentLayout.weights(needs.map { it - 2 * TAB_SIDE }, room, 0f)
+        }
         val shape = if (even) Gc.shapes.capsule else FullTabShape
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(TAB_GAP.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEachIndexed { i, item ->

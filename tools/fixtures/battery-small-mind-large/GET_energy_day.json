@@ -1,0 +1,26 @@
+{
+  "$extends": "battery-small-offered/GET_energy_day.json",
+  "$merge": {
+    "batteries": {
+      "editable": true,
+      "items": [
+        { "key": "BODY_STRENGTH", "battery": "BODY", "anchor": true, "answer": 3 },
+        { "key": "BODY_AFTER_BREAK", "battery": "BODY", "anchor": false, "answer": 3 },
+        { "key": "BODY_PAIN", "battery": "BODY", "anchor": false, "answer": 3 },
+        { "key": "FEELING_CALM", "battery": "FEELING", "anchor": true, "answer": 3 },
+        { "key": "FEELING_COPE", "battery": "FEELING", "anchor": false, "answer": 3 },
+        { "key": "FEELING_NEEDS", "battery": "FEELING", "anchor": false, "answer": 3 },
+        { "key": "MIND_CLEAR", "battery": "MIND", "anchor": true, "answer": 1 },
+        { "key": "MIND_FOCUS", "battery": "MIND", "anchor": false, "answer": 1 },
+        { "key": "MIND_CONVERSATION", "battery": "MIND", "anchor": false, "answer": 1 }
+      ],
+      "scores": { "BODY": 75, "FEELING": 75, "MIND": 25 },
+      "overLimit": null,
+      "answered": 9,
+      "total": 10,
+      "complete": true,
+      "updatedAt": "2026-12-07T15:00:00Z",
+      "exercise": { "part": "MIND", "number": 1, "state": "OFFERED" }
+    }
+  }
+}

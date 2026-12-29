@@ -100,7 +100,10 @@ class EnergyController(
     @PutMapping("/settings")
     fun saveSettings(@RequestBody(required = false) body: Any?, request: HttpServletRequest): EnergySettingsResponse {
         val json = bodyObject(body)
-        val patch = EnergySettingsPatch(json.patch("heartRateMedication", ::asNullableBoolean), json.patch("threshold", ::asInt))
+        val patch = EnergySettingsPatch(
+            json.patch("heartRateMedication", ::asNullableBoolean), json.patch("threshold", ::asInt), json.patch("questions", ::asBoolean),
+            json.patch("exercises", ::asBoolean),
+        )
         return settings.save(request.userId(), patch).toResponse()
     }
 

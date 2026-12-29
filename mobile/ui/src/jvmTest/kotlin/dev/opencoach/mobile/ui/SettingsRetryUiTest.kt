@@ -5,6 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -15,6 +17,7 @@ import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
+import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.ui.screens.settings.CoachSettingsPage
 import dev.opencoach.mobile.ui.screens.settings.SettingsRootTags
 import dev.opencoach.mobile.ui.screens.settings.SettingsScreen
@@ -65,6 +68,30 @@ class SettingsRetryUiTest {
         onAllNodesWithTag(WorkoutSettingsTags.RETRY).onFirst().performScrollTo().performClick()
         onAllNodesWithTag(WorkoutSettingsTags.FOCUS_RETRY).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { count(seen, "/api/workouts/templates") > workouts && count(seen, "/api/coach/focus") > focus }
+    }
+
+    // #329: "Opnieuw" after a save that failed was plain text: a tap did nothing.
+    @Test
+    fun `Opnieuw after turning the coach off failed sends it again and turning it on that failed has the words alone`() = runDesktopComposeUiTest(393, 3200) {
+        val seen = mutableListOf<String>()
+        lateinit var host: AppHost
+        setContent {
+            Host(mapOf("PUT /api/coach/profile" to broken), seen) { h ->
+                host = h
+                CoachSettingsPage(h.stores.coach, h.stores.plan, { _, _ -> }, onBack = {}, builder = h.stores.builder)
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { host.stores.coach.profile.state.value is LoadState.Data && host.stores.coach.integrations.state.value is LoadState.Data }
+        fun failed() = onAllNodesWithText("Niet opgeslagen", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        fun retry() = onAllNodes(hasText("Opnieuw") and hasClickAction())
+        runOnIdle { host.stores.coach.setEnabled(false) }
+        waitUntil(timeoutMillis = 10_000) { failed() }
+        val before = count(seen, "/api/coach/profile")
+        retry().onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { count(seen, "/api/coach/profile") > before && failed() }
+        runOnIdle { host.stores.coach.setEnabled(true) }
+        waitUntil(timeoutMillis = 10_000) { failed() && retry().fetchSemanticsNodes().isEmpty() }
+        assertTrue(onAllNodesWithText("Opnieuw", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no word that promises what a tap does not do")
     }
 
     @Test

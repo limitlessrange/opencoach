@@ -16,10 +16,12 @@
 --   J1  SPORTS_MASSAGE with part lower-back: yesterday (T-1, USER, 15:10) and on D-1 of every lower-back BETTER/GONE
 --       answer of the body-log seed's H3 strength block (answers dated in [T-45, T-22], at least 5), so the lower-back
 --       pattern JOURNAL:SPORTS_MASSAGE is OK and BETTER. The T-1 entry does not touch the open RELAXED moment of J4.
---   J2  ALCOHOL (20:30) on the last 6 Saturdays up to T-1 that have a stub run AND whose Sunday HRV is >= 2 ms under the
+--   J2  ALCOHOL (20:30) on the last 9 Saturdays up to T-1 that have a stub run AND whose Sunday HRV is >= 2 ms under the
 --       mean of the 7 days before it (S2: the Sunday after a Saturday run on the weekly rhythm has an HRV dip; Saturdays
---       in the stub's scenario weeks have none), so the card is OK, CLEAR, WORSE next morning. The oldest is well over
---       30 days back, so the journal starts >= 30 days back and WITHOUT >= 5.
+--       in the stub's scenario weeks and basketball rounds have none), so the card is OK, CLEAR, WORSE next morning, and it
+--       says that it may also be the day of the week. Nine: with six the chance bar (ADR 0008 amendment #337) is out of
+--       reach. That takes about 110 days of synced history (the stub stack syncs 180). The oldest is well over 30 days
+--       back, so the journal starts >= 30 days back and WITHOUT >= 5.
 --   J3  SAUNA on 2 days (T-3, T-9): NOT_ENOUGH_DATA, "2 of 5".
 --   J5  Nothing is logged for today (the smoke logs a massage with parts for today).
 
@@ -70,7 +72,7 @@ SELECT DISTINCT b.calendar_date - 1, 'SPORTS_MASSAGE', time '18:00', ARRAY['lowe
 FROM body_log b, seed_today
 WHERE b.part = 'lower-back' AND b.answer IN ('BETTER', 'GONE') AND b.calendar_date BETWEEN today - 45 AND today - 22
 UNION ALL
--- J2: the last 6 Saturdays up to T-1 with a run followed by an HRV dip (the stub's S2)
+-- J2: the last 9 Saturdays up to T-1 with a run followed by an HRV dip (the stub's S2)
 SELECT sat.d, 'ALCOHOL', time '20:30', '{}'::text[] FROM (
     SELECT r.d
     FROM (
@@ -80,7 +82,7 @@ SELECT sat.d, 'ALCOHOL', time '20:30', '{}'::text[] FROM (
     ) r
     JOIN hrv sunday ON sunday.calendar_date = r.d + 1
     WHERE sunday.last_night_avg <= (SELECT avg(h.last_night_avg) FROM hrv h WHERE h.calendar_date BETWEEN r.d - 6 AND r.d) - 2
-    ORDER BY r.d DESC LIMIT 6
+    ORDER BY r.d DESC LIMIT 9
 ) sat
 UNION ALL
 -- J3: two sauna days

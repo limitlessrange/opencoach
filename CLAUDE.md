@@ -122,13 +122,11 @@ Details: `agent-os/standards/process/{delegation,verification,retrospective}.md`
 **Roles.** The main session is the lead: it owns ADRs, the REST contract, module boundaries and the cross-cutting files
 (`CLAUDE.md`, `agent-os/`, `.claude/`, `docker-compose.yml`, `deploy/`, `.github/`, `tools/`), writes or commissions the
 rulings (an opus `general-purpose` architect per batch, docs only), briefs and merges, rules on review findings and runs
-the retro. The three-lead teammate setup (architect + backend-lead + frontend-lead) is in `process/delegation.md`
-"Three-lead setup", for when teammates run.
-- In every setup: implementers (`backend-/frontend-/mobile-implementer`, `test-writer`) implement a brief and never change an
+the retro.
+- Implementers (`backend-/frontend-/mobile-implementer`, `test-writer`) implement a brief and never change an
   ADR or a contract on their own; they stop and report. `reviewer`, `ux-evaluator` and `agentic-specialist` are read-only.
 
-**Leads** follow `process/delegation.md` (brief template, hand-back files, parallel spawns, worktrees, review loop,
-three-lead roles). Implementers follow their agent file (incl. Hand-back).
+**Leads** follow `process/delegation.md` (brief template, hand-back files, parallel spawns, worktrees, review loop). Implementers follow their agent file (incl. Hand-back).
 
 **Machine resources (owner, 2026-12-06: "you're burning my mac"; every session and every agent).** One Mac, limited RAM
 and CPU; overload rebooted it.
@@ -138,19 +136,17 @@ and CPU; overload rebooted it.
   prints why; retros 057, 067, 069), never behind `|` or `;` (that loses the 75). `tools/verify.sh --machine` only checks (any session's heavy job, load, ≥ 15 GiB free),
   alone in its own call: the first call of every task AND every resumed round, before any edit, and before a Docker stack; the
   lead before it sends either (retro 050: two fix rounds written at 11 GiB, nothing compiled for 55 min). Busy: do something
-  light, or wait with this one line, also alone in its own call (the check skips the shell that waits; retro 054):
-  `timeout 590 bash -c 'while :; do <worktree>/tools/verify.sh --machine; rc=$?; [ $rc -eq 75 ] || exit $rc; sleep 30; done'`
-  (0 = free, 124 = still busy: repeat, at most 50 min in all, then hand back; anything else = the check itself failed; give the call itself 600000 ms), never a fixed `sleep`; the hand-back names the minutes and the job. Short of disk: prune your own build output; a builder then
-  hands back "disk <n> GiB" before writing code; the lead clears the K/N `$TMPDIR` leftovers (verification.md "Mobile")
+  light, or wait with `tools/verify.sh --machine --wait`, also alone in its own call
+  (0 = free, 75 = still busy: repeat, at most 50 min in all, then hand back; anything else = the check itself failed; give the call itself 600000 ms), never a fixed `sleep`; the hand-back names the minutes and the job. Short of disk: prune your own build output; a builder then
+  hands back "disk <n> GiB" before writing code, or halfway; the lead clears the K/N `$TMPDIR` leftovers (verification.md "Mobile")
   and, still below 15 GiB, may run `docker builder prune -f` while no image builds (build cache only, never `-a`, images, containers or volumes; owner, 2026-12-16), then asks.
   Don't edit what a running full build reads (`reads_of` in `tools/verify.sh`: the ADRs too): it means a re-run (retro 026).
-- At most two agents at once, and only one of them runs heavy verification. Reviewers and designers read code, logs,
-  test XMLs and existing PNGs; they do not rebuild. Build work that needs verification runs one after another, not in
-  parallel. Builders run only the test classes they changed (at least a test compile when even that is blocked), never
+- At most two builders at once, the web beside the app or the server, plus one agent that only reads (owner, 2026-12-27); one heavy job
+  among them all. Reviewers and designers read code, logs, test XMLs and PNGs; they do not rebuild. Builders run only the test classes they changed (at least a test compile when even that is blocked), never
   the full build; the lead runs the full verification once, serially, on the merged tree (retro 024).
 - Gradle with `--max-workers=2` (the full mobile build: 1); daemons idle out on their own (never `./gradlew --stop`, `pkill -f` or `killall`: stop your own pid; retro 050).
 - Stop what you start as soon as you're done: next/fixture servers, `docker compose` stacks, booted simulators.
-  Screenshot runs one at a time, only the widths the brief needs. At a deliverable's end the lead deletes its worktree's build output (`backend/*/build`,
+  Screenshot runs (`tools/screenshot.mjs`; the app's snapshots are Gradle, so heavy) one at a time, also beside a heavy job, only the widths the brief needs. At a deliverable's end the lead deletes its worktree's build output (`backend/*/build`,
   `mobile/*/build`, `frontend/.next`, `frontend/node_modules`) and DerivedData copies; a T3 worktree itself is T3's
   (retro 041: 19 merged worktrees held 12.9 GB).
 - Briefs name the heavy job, if any, the agent may run; every agent reads this section itself.

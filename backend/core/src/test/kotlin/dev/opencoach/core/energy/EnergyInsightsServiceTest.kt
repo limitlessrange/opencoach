@@ -8,8 +8,13 @@ import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.effect.Strength
 import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.effect.port.InsightSession
+import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
+import dev.opencoach.core.journal.JournalEntry
+import dev.opencoach.core.journal.JournalItem
+import dev.opencoach.core.journal.port.StoredBbEvent
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.FakeEnergySettingsRepository
@@ -41,7 +46,7 @@ class EnergyInsightsServiceTest {
     private val journal = FakeJournalRepository()
     private val journalQueries = FakeJournalQueries()
     private val sessions = FakeInsightsQueries()
-    private val day = EnergyDayService(settings, modes, queries, DashboardService(inputs), inputs, clock, ZoneOffset.UTC)
+    private val day = EnergyDayService(settings, modes, queries, DashboardService(inputs), inputs, questionFinder(settings, queries, inputs), clock, ZoneOffset.UTC)
     private val patterns = EnergyPatternsService(settings, queries, journal, journalQueries, sessions, inputs, clock, ZoneOffset.UTC)
 
     init {
@@ -261,7 +266,58 @@ class EnergyInsightsServiceTest {
     }
 
     @Test
-    fun `patterns read the 56 days in a fixed number of queries`() {
+    fun `patterns look 182 days back and a moment from day 57 to day 182 counts, day 183 does not, while loggingDays keeps the last 56 days`() {
+        nights(today.minusDays(84))
+        // today is day 1: -3 is day 4, -56 day 57, -181 day 182, -182 day 183
+        for (back in listOf(3L, 56L, 181L, 182L)) {
+            queries.momentRows.getOrPut(u) { mutableListOf() }.add(EnergyMoment(UUID.randomUUID(), FixedCategory.REST, null, at(today.minusDays(back), "10:00"), today.minusDays(back), null))
+        }
+
+        val result = (patterns.patterns(u) as EnergyPatternsResult.Ok).patterns
+
+        val rest = EnergyItem(ItemKind.CATEGORY, "REST", null)
+        assertThat(result.progress).describedAs("three logging days WITH REST inside the 182 days").containsExactly(PatternProgress(rest, 3))
+        assertThat(result.lookbackLoggingDays).isEqualTo(3)
+        assertThat(result.loggingDays).describedAs("only day 4 is inside the last 56 days").isEqualTo(1)
+    }
+
+    @Test
+    fun `the journal, the Garmin events, the workouts and the moment effects reach 182 days back and not to day 183`() {
+        // today is day 1: -149 is day 150, -181 day 182, -182 day 183
+        val old = listOf(149L, 160L, 181L).map { today.minusDays(it) }
+        val tooOld = today.minusDays(182)
+        for (d in old + tooOld) {
+            queries.checks[u to d] = FatigueCheck(d, 3, null, at(d, "20:00"))
+            journal.entries[d to JournalItem.SAUNA] = JournalEntry(d, JournalItem.SAUNA, null, emptyList(), EntrySource.USER, null, now, now)
+            journalQueries.events += StoredBbEvent(d, "NAP", at(d, "13:00"), 1800, null)
+            sessions.all += InsightSession(d.toEpochDay(), "running", at(d, "07:00"), null, 1800.0, null)
+        }
+        // five REST moments with points around them and the 28 days before them: a drop of 8 to 12 where the usual change is 0
+        val restDays = (177L..181L).map { today.minusDays(it) }
+        val rows = queries.report.getOrPut(u) { mutableListOf() }
+        for (back in 177L..209L) {
+            val d = today.minusDays(back)
+            val moment = d in restDays || d == tooOld
+            rows += p(d, "09:45", 60)
+            rows += p(d, "11:20", if (moment) 48 + ((back - 177L) % 5L).toInt() else 60)
+        }
+        for (d in restDays + tooOld) queries.momentRows.getOrPut(u) { mutableListOf() }.add(EnergyMoment(UUID.randomUUID(), FixedCategory.REST, null, at(d, "10:00"), d, 60))
+
+        val result = (patterns.patterns(u) as EnergyPatternsResult.Ok).patterns
+
+        fun item(code: String, kind: ItemKind) = EnergyItem(kind, code, null)
+        assertThat(result.progress).describedAs("three logging days each inside the 182 days; day 183 counts for none")
+            .contains(
+                PatternProgress(item("SAUNA", ItemKind.JOURNAL), 3),
+                PatternProgress(item("GARMIN_NAP", ItemKind.GARMIN), 3),
+                PatternProgress(item("WORKOUT", ItemKind.GARMIN), 3),
+            )
+        assertThat(result.momentEffects).describedAs("the moments of day 178 to 182 with their 28 days before; day 183 is no sixth")
+            .containsExactly(MomentEffectMean(item("REST", ItemKind.CATEGORY), -10, 5))
+    }
+
+    @Test
+    fun `patterns read the 182 days in a fixed number of queries`() {
         nights(today.minusDays(84))
 
         patterns.patterns(u)
@@ -322,6 +378,27 @@ class EnergyInsightsServiceTest {
     }
 
     @Test
+    fun `the link follows the score of the three statements, not the fixed one alone`() {
+        nights(today.minusDays(84))
+        val days = (1L..30L).map { today.minusDays(it) }
+        val visits = days.filterIndexed { i, _ -> i % 4 == 0 }
+        for (d in visits) queries.momentRows.getOrPut(u) { mutableListOf() }.add(EnergyMoment(UUID.randomUUID(), FixedCategory.VISIT, null, at(d, "10:00"), d, null))
+        for (d in days + today) {
+            val afterVisit = d.minusDays(1) in visits
+            // the anchor falls after a visit (0, else 4); the two rotating Lichaam statements do the opposite (4, else 0): the mean of the three
+            // rises after a visit, so the card is BETTER; on the anchor alone it would be WORSE
+            val own = BatteryRotation.itemsFor(d).filter { it.battery == Battery.BODY }.associateWith { if (it.anchor == afterVisit.not()) 4 else 0 }
+            queries.batteryRows[u to d] = StoredBatteryDay(null, now, own)
+        }
+
+        val result = (patterns.patterns(u) as EnergyPatternsResult.Ok).patterns
+
+        val card = checkNotNull(result.cards.singleOrNull { it.item == EnergyItem(ItemKind.CATEGORY, "VISIT", null) })
+        assertThat(card.headline.metric).isEqualTo(EnergyMetric.BODY_NEXT)
+        assertThat(card.headline.valence).describedAs("the shown score decides").isEqualTo(Valence.BETTER)
+    }
+
+    @Test
     fun `since is the first logging day ever, loggingDays only the 56 days`() {
         nights(today.minusDays(84))
         queries.checks[u to today.minusDays(200)] = FatigueCheck(today.minusDays(200), 2, null, now)
@@ -332,6 +409,61 @@ class EnergyInsightsServiceTest {
 
         assertThat(result.since).describedAs("not the first day inside the window, not another person's").isEqualTo(today.minusDays(200))
         assertThat(result.loggingDays).isEqualTo(1)
+    }
+
+    /**
+     * 60 days up to today: the night short, usual or long in turn by a fixed made-up row, the stress of the day the other way round, and Hoofd answered with
+     * the night (1, 2 or 3). Energy at waking is the same every day, the line of the day is not there.
+     */
+    private fun nightsAndAnswers(user: UserId) {
+        val r = java.util.Random(353)
+        for (d in (59L downTo 0L).map { today.minusDays(it) }) {
+            val step = r.nextInt(3) - 1
+            inputs.of(user).put(emptyDay(d).copy(sleepSeconds = 27_000 + 4_000 * step + r.nextInt(600), sleepEnd = at(d, "06:30"), stressAvg = 35 - 12 * step + r.nextInt(3)))
+            inputs.of(user).samples += BodyBatterySample(at(d, "06:30"), 70)
+            val answers = BatteryRotation.itemsFor(d).filter { it.battery == Battery.MIND }.associateWith { 2 + step }
+            queries.batteryRows[user to d] = StoredBatteryDay(null, now, answers)
+        }
+    }
+
+    @Test
+    fun `the scores are compared with the night and the stress of the same day`() {
+        nightsAndAnswers(u)
+
+        val measured = checkNotNull((patterns.patterns(u) as EnergyPatternsResult.Ok).patterns.measured)
+
+        assertThat(measured.cards.map { Triple(it.value, it.part, it.direction) }).containsExactly(
+            Triple(MeasuredValue.SLEEP, Battery.MIND, MeasuredDirection.LOWER),
+            Triple(MeasuredValue.STRESS, Battery.MIND, MeasuredDirection.LOWER),
+        )
+        assertThat(measured.unclear).describedAs("waking has its 60 days and says nothing; without a line there is no lowest").containsExactly(MeasuredValue.WAKE)
+        assertThat(measured.days).describedAs("today counts for the night").isEqualTo(60)
+        assertThat(measured.excluded).isEmpty()
+    }
+
+    @Test
+    fun `with medication the stress is left out of the comparison, without an answer to that question it is not`() {
+        nightsAndAnswers(u)
+        fun measuredWith(medication: Boolean?): MeasuredLinks {
+            settings.rows[u] = StoredEnergySettings(EnergyConsent.CURRENT_VERSION, now, medication, 25, now)
+            return checkNotNull((patterns.patterns(u) as EnergyPatternsResult.Ok).patterns.measured)
+        }
+
+        assertThat(measuredWith(true).cards.map { it.value }).containsExactly(MeasuredValue.SLEEP)
+        assertThat(measuredWith(true).excluded).containsExactly(MeasuredValue.STRESS)
+        assertThat(measuredWith(false).cards.map { it.value }).containsExactly(MeasuredValue.SLEEP, MeasuredValue.STRESS)
+        assertThat(measuredWith(null).excluded).isEmpty()
+    }
+
+    @Test
+    fun `a person without anything from a watch has no comparison, also when somebody else has one`() {
+        nightsAndAnswers(other)
+        for (d in (0L..40L).map { today.minusDays(it) }) {
+            queries.batteryRows[u to d] = StoredBatteryDay(null, now, BatteryRotation.itemsFor(d).filter { it.battery == Battery.MIND }.associateWith { 2 })
+        }
+
+        assertThat((patterns.patterns(u) as EnergyPatternsResult.Ok).patterns.measured).isNull()
+        assertThat((patterns.patterns(other) as EnergyPatternsResult.Ok).patterns.measured).isNotNull
     }
 
     @Test

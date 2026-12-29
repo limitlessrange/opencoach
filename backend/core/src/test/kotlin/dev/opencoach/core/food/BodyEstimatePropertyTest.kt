@@ -134,7 +134,7 @@ class BodyEstimatePropertyTest {
             val bmr = (1..7).mapNotNull { w.garminBmrs[it] }.takeIf { it.isNotEmpty() }?.average()
             val learns = w.line && w.intakes.size >= 14
             val reference = eg ?: eb
-            val seed = w.previousAdaptive ?: if (eg == null) eb else null
+            val seed = w.previousAdaptive ?: reference
             val measured = if (learns) w.intakes.values.average() - 7700.0 * w.kgPerDay else null
             val clamped = measured?.let { m -> reference?.let { m.coerceIn(0.75 * it, 1.25 * it) } ?: m }
             // A single weigh-in never has grip OK, in this window or in the 28 days before: nothing is learned and nothing is kept.

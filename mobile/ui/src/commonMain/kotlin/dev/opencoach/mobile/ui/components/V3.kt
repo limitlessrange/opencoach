@@ -623,7 +623,8 @@ fun BackLink(text: String, onBack: () -> Unit) {
 /** The source of a number (§7 AllNumbersRow): Garmin · onze berekening · jouw log. */
 @Composable
 fun SourcePill(text: String) {
-    Box(Modifier.clip(Gc.shapes.capsule).border(BorderStroke(1.dp, Gc.colors.hair), Gc.shapes.capsule).padding(horizontal = 8.dp, vertical = 2.dp)) {
+    val shape = dev.opencoach.mobile.ui.theme.lineCapsule(Gc.type.caption, 2.dp)
+    Box(Modifier.clip(shape).border(BorderStroke(1.dp, Gc.colors.hair), shape).padding(horizontal = 8.dp, vertical = 2.dp)) {
         Text(text, style = Gc.type.caption, color = Gc.colors.ink2)
     }
 }

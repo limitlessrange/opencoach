@@ -55,7 +55,7 @@ describe("findingText", () => {
     expect(findingText(f.cardTypeSmall)).toBe("After Cycling: sleep score not clearly different the next morning");
   });
   it("RECOVERY names the metric that recovered or is still below", () => {
-    expect(findingText(f.cardRecoveryMorning1)).toBe("After Walking: no dip the day after");
+    expect(findingText(f.cardRecoveryMorning1)).toBe("After Walking: no clear dip the day after");
     expect(findingText(f.cardRecoveryMorning2)).toBe("After Running: HRV back to your normal after 2 days");
     expect(findingText(f.cardRecoveryNotWithin2)).toBe("After Cycling: some measures still below your normal two days after");
   });
@@ -78,6 +78,18 @@ describe("findingText", () => {
       "Strength training in the evening: sleep score 6.0 points lower the next morning compared with morning sessions",
     );
     expect(findingText(f.cardBackToBack)).toBe("Two Basketball days in a row: HRV 9.5 ms lower the next morning");
+  });
+  it("a card that is not clear names no number and no direction, for every kind (also at a large shown size)", () => {
+    expect(findingText(f.cardTypeUnclearBig)).toBe("After Cycling: sleep score not clearly different the next morning");
+    expect(findingText(f.cardTimeOfDayUnclear)).toBe("Cycling in the evening or the morning: sleep score not clearly different the next morning");
+    expect(findingText(f.cardBackToBackUnclear)).toBe("Two Cycling days in a row: HRV not clearly different the next morning");
+    expect(findingText(f.cardRecoveryMorning1)).toBe("After Walking: no clear dip the day after");
+    for (const card of [f.cardTypeUnclearBig, f.cardTimeOfDayUnclear, f.cardBackToBackUnclear, f.cardRecoveryMorning1]) {
+      expect(findingText(card)).not.toMatch(/\d|higher|lower|longer|shorter/);
+    }
+  });
+  it("RECOVERY that is not clear says no clear dip, whatever recoveredBy a server would send", () => {
+    expect(findingText({ ...f.cardRecoveryMorning2, strength: "SMALL" })).toBe("After Running: no clear dip the day after");
   });
   it("NOT_ENOUGH_DATA says n of min and names the short group of two-group kinds", () => {
     expect(findingText(f.cardTypeNotEnough)).toBe("Hiking: not enough data yet (3 of 5)");
@@ -158,15 +170,30 @@ describe("anchors, grouping, sessions", () => {
 describe("effectWord", () => {
   const card = (strength: "CLEAR" | "SMALL" | null, effectSd: number, status: "OK" | "NOT_ENOUGH_DATA" = "OK") =>
     ({ status, strength, headline: status === "OK" ? { metric: "HRV", delta: 1, effectSd, valence: null } : null }) as never;
-  it("names clear, small and no effect in the active language, and nothing while data is missing", async () => {
+  it("names clear and not clear in the active language, whatever the size, and nothing while data is missing", async () => {
     const { effectWord } = await import("@/lib/insights");
     const { setActiveLang } = await import("@/lib/i18n");
     expect(effectWord(card("CLEAR", 1.1))).toBe("Clear effect");
-    expect(effectWord(card("SMALL", 0.4))).toBe("Small effect");
-    expect(effectWord(card("SMALL", 0.1))).toBe("No effect");
+    expect(effectWord(card("SMALL", 0.4))).toBe("No clear effect");
+    expect(effectWord(card("SMALL", 0.1))).toBe("No clear effect");
+    expect(effectWord(card("SMALL", 0.9))).toBe("No clear effect");
     expect(effectWord(card(null, 0, "NOT_ENOUGH_DATA"))).toBeNull();
     setActiveLang("nl");
     expect(effectWord(card("CLEAR", 1.1))).toBe("Duidelijk effect");
-    expect(effectWord(card("SMALL", 0.1))).toBe("Geen effect");
+    expect(effectWord(card("SMALL", 0.1))).toBe("Geen duidelijk effect");
+    expect(effectWord(card("SMALL", 0.9))).toBe("Geen duidelijk effect");
+  });
+});
+
+describe("fixedDaysText", () => {
+  it("is the sentence only for fixedDays true; false, missing and a waiting card say nothing", async () => {
+    const { fixedDaysText } = await import("@/lib/insights");
+    const { setActiveLang } = await import("@/lib/i18n");
+    expect(fixedDaysText({ fixedDays: true, strength: "CLEAR" })).toBe("This nearly always falls on fixed days of the week. It may also be those days.");
+    expect(fixedDaysText({ fixedDays: false, strength: "CLEAR" })).toBeNull();
+    expect(fixedDaysText({ fixedDays: true, strength: "SMALL" })).toBeNull();
+    expect(fixedDaysText(f.cardTypeClear)).toBeNull(); // an answer without the field
+    setActiveLang("nl");
+    expect(fixedDaysText({ fixedDays: true, strength: "CLEAR" })).toBe("Dit valt bijna altijd op vaste dagen in de week. Het kan ook aan die dagen liggen.");
   });
 });

@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.ItemStatus
@@ -22,7 +21,6 @@ import dev.opencoach.mobile.ui.AppHost
 import dev.opencoach.mobile.ui.PageHost
 import dev.opencoach.mobile.ui.screens.days.DayDetail
 import dev.opencoach.mobile.ui.screens.coach.ExerciseScreen
-import dev.opencoach.mobile.ui.screens.plan.CoachChatScreen
 import dev.opencoach.mobile.ui.theme.PlatformA11y
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -54,13 +52,7 @@ class LargeTextMoreScreensSnapshotTest {
         }
     })
 
-    /**
-     * Not through [Snapshots.render]: its scene runs a coroutine inside the frame that woke it, so the chat's own scroll asks for a layout during a
-     * layout, that fails, and the list is never composed again (no day headings, no card, words cut). In the app a coroutine waits for its turn.
-     */
-    @Test fun `the coach chat with a proposal`() = check(views(9_000).map { v ->
-        bare("large-text-more/chat", v) { h -> CoachChatScreen(h.stores.chat, h.stores.plan, h.stores.coach, onBack = null, onOpenSettings = {}) }
-    })
+    @Test fun `the coach chat with a proposal`() = check(Snapshots.render("large-text-more/chat", "coach", views(9_000)))
 
     @Test fun `a week that is still a proposal`() {
         val accepted = ApiJson.decodeFromString(WeekResponse.serializer(), fx("plan-week-accepted"))
@@ -92,7 +84,8 @@ class LargeTextMoreScreensSnapshotTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     private fun bare(screen: String, v: Variant, page: @Composable (AppHost) -> Unit): File {
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, screen))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             PageHost(mutableMapOf(), mutableListOf(), emptyMap(), {}, a11y = if (v.ax5) PlatformA11y.Ax5 else null, page = page)
         }
         try {

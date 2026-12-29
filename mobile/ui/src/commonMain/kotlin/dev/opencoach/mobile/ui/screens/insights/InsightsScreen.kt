@@ -67,7 +67,11 @@ private const val HOW_TO_READ_SEEN = "whatWorks.howToReadSeen"
  * Zo lees je. Data: GET /api/insights (ADR 0008, 0010) and the painPatterns of GET /api/home (ADR 0009).
  */
 @Composable
-fun InsightsScreen(store: InsightsStore, today: TodayStore, onSettings: () -> Unit) {
+fun InsightsScreen(
+    store: InsightsStore, today: TodayStore, onSettings: () -> Unit,
+    /** The id of the open evidence, held by a host that draws the bar with the title and the back link (14f): the screen then draws neither. */
+    opened: androidx.compose.runtime.MutableState<String?>? = null,
+) {
     val lang = LocalLang.current
     val d = lang.dict
     val w = lang.whatWorks
@@ -83,7 +87,8 @@ fun InsightsScreen(store: InsightsStore, today: TodayStore, onSettings: () -> Un
     var filter by rememberSaveable { mutableStateOf(0) }
     val native = dev.opencoach.mobile.ui.LocalNativeNav.current
     val initialDetail = LocalInitialDetail.current
-    var openId by rememberSaveable { mutableStateOf(initialDetail) }
+    val ownOpenId = rememberSaveable { mutableStateOf(initialDetail) }
+    var openId by opened ?: ownOpenId
     var selectedId by rememberSaveable { mutableStateOf(initialDetail) }
 
     Loaded(state, d.v2.loading, d.v2.errorTitle, onRetry = store.insights::reload) { insights ->
@@ -97,7 +102,7 @@ fun InsightsScreen(store: InsightsStore, today: TodayStore, onSettings: () -> Un
             val pushed = if (wide) null else openId?.let { id -> all.ranked.firstOrNull { it.id == id } }
             if (pushed != null) {
                 Page {
-                    dev.opencoach.mobile.ui.components.BackText(
+                    if (opened == null) dev.opencoach.mobile.ui.components.BackText(
                         "‹ ${w.back}",
                         modifier = Modifier.heightIn(min = Gc.spacing.target).padding(top = 10.dp).gcClickable(role = Role.Button) { openId = null },
                     )
@@ -108,7 +113,8 @@ fun InsightsScreen(store: InsightsStore, today: TodayStore, onSettings: () -> Un
                 Page {
                     // Redesign R3: a pushed page under the SwiftUI shell; its bar has the title and the back (no settings circle).
                     // Design pass S10: no settings circle in the Compose chrome either (it is only the snapshot host).
-                    RootTitle(w.title, w.subtitle)
+                    if (opened == null) RootTitle(w.title, w.subtitle)
+                    else Text(w.subtitle, style = Gc.type.subheadRegular, color = Gc.colors.ink2)
                     ChipFlow(Modifier.padding(top = Gc.spacing.s4, bottom = Gc.spacing.s4)) {
                         w.chips.forEachIndexed { i, label -> Chip(label, selected = i == filter, role = Role.RadioButton) { filter = i } }
                     }
@@ -160,16 +166,16 @@ private fun ColumnScope.Block(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun ColumnScope.Narrow(model: WhatWorksModel, w: WhatWorksDict, lang: Lang, firstVisit: Boolean, onOpen: (String) -> Unit) {
     Block { HowToRead(w, startOpen = firstVisit) }
-    if (model.clear.isEmpty() && model.small.isEmpty() && model.waiting.isEmpty() && model.body?.rows.isNullOrEmpty()) {
+    if (model.clear.isEmpty() && model.notClear.isEmpty() && model.waiting.isEmpty() && model.body?.rows.isNullOrEmpty()) {
         Text(w.filterEmpty, style = Gc.type.subheadRegular, color = Gc.colors.ink2)
     }
     if (model.clear.isNotEmpty()) Block {
         SectionHeader(w.clearHeading(model.clear.size))
         CardList(model.clear, lang, onOpen)
     }
-    if (model.small.isNotEmpty()) Block {
-        SectionHeader(w.smallHeading)
-        CardList(model.small, lang, onOpen)
+    if (model.notClear.isNotEmpty()) Block {
+        SectionHeader(w.notClearHeading)
+        CardList(model.notClear, lang, onOpen)
     }
     Waiting(model, w)
     BodyLog(model, w)
@@ -233,6 +239,16 @@ private fun Note(text: String, top: Boolean) {
     )
 }
 
+@Composable
+private fun RankRows(rows: List<EffectModel>, selectedId: String?, onSelect: (String) -> Unit) {
+    Panel(padding = false) {
+        rows.forEachIndexed { i, e ->
+            if (i > 0) Hairline()
+            EffectRow(e, selected = e.id == selectedId) { onSelect(e.id) }
+        }
+    }
+}
+
 /** iPad: ranking + progress + body log left; the selected card's evidence and Zo lees je (collapsed) right. */
 @Composable
 private fun Wide(model: WhatWorksModel, w: WhatWorksDict, lang: Lang, selectedId: String?, onSelect: (String) -> Unit) {
@@ -240,15 +256,16 @@ private fun Wide(model: WhatWorksModel, w: WhatWorksDict, lang: Lang, selectedId
     TwoColumns(
         true,
         left = {
-            if (model.ranked.isNotEmpty()) Block {
+            // as on the iPhone: the clear cards under the ranking heading, the not clear ones in a block of their own under "Niet duidelijk"
+            if (model.clear.isNotEmpty()) Block {
                 SectionHeader(w.rankingHeading)
-                Panel(padding = false) {
-                    model.ranked.forEachIndexed { i, e ->
-                        if (i > 0) Hairline()
-                        EffectRow(e, selected = e.id == selected?.id) { onSelect(e.id) }
-                    }
-                }
-            } else Block { Text(w.filterEmpty, style = Gc.type.subheadRegular, color = Gc.colors.ink2) }
+                RankRows(model.clear, selected?.id, onSelect)
+            }
+            if (model.notClear.isNotEmpty()) Block {
+                SectionHeader(w.notClearHeading)
+                RankRows(model.notClear, selected?.id, onSelect)
+            }
+            if (model.ranked.isEmpty()) Block { Text(w.filterEmpty, style = Gc.type.subheadRegular, color = Gc.colors.ink2) }
             Waiting(model, w)
             BodyLog(model, w)
         },
@@ -284,8 +301,8 @@ internal fun HowToRead(w: WhatWorksDict, startOpen: Boolean) {
                 Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button) { open = false }.semantics(mergeDescendants = true) { stateDescription = expanded },
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(w.collapse, style = Gc.type.footnoteStrong, color = c.ink2)
-                DisclosureArrow(open = true)
+                Text(w.collapse, style = Gc.type.footnoteStrong, color = c.accentText)
+                DisclosureArrow(open = true, tint = c.accentText)
             }
         }
         if (Gc.a11y.accessibilitySize) {

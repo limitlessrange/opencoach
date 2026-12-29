@@ -18,6 +18,7 @@ import {
 } from "@/lib/food";
 import { countBad, maxCount, portionSize } from "@/lib/portions";
 import { CountStepper } from "./CountStepper";
+import { RowNova } from "./Nova";
 import { Attribution, Field, Nums, Spinner, SlotPicker } from "./FoodBits";
 import { countOf, steppedText } from "./portionForm";
 import type { AddContext } from "./addContext";
@@ -180,6 +181,7 @@ export function ProductStep({
         {product.name}
       </h3>
       <p className="fa-foot2">{productLine(f, product)}</p>
+      <RowNova nova={product.nova} alone />
       {own && onEditOwn && (
         <span className="fa-verbs">
           <button type="button" className="wk-textbtn fa-verb" onClick={() => onEditOwn(product)}>

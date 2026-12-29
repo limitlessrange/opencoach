@@ -85,6 +85,7 @@ import dev.opencoach.mobile.state.SERVER_UPDATE_URL
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.Page
+import dev.opencoach.mobile.ui.textFocus
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.SpinnerLine
@@ -376,7 +377,7 @@ private fun Field(
                 imeAction = ime,
             ).withGcIme(),
             keyboardActions = KeyboardActions(onNext = { action() }, onDone = { action() }),
-            modifier = Modifier.fillMaxWidth().formRise(rise + 1).semantics {
+            modifier = Modifier.fillMaxWidth().formRise(rise + 1).textFocus().semantics {
                 contentDescription = label
                 if (type != null) contentType = type
             },
@@ -467,9 +468,9 @@ internal fun CheckingFrame(
                         }
                     }
                     if (tooOld != null) {
-                        // The system handler, not the native in-app Safari route: the shell's pre-login checking screen has onNavigate { _ in } (OpenCoachApp.swift Root)
-                        // and ExternalPages.hosts lacks github.com, so that route would be dropped silently (SafariLinksLintTest). BL-005 report.
-                        val open = { uri.openUri(SERVER_UPDATE_URL) }
+                        // #172: the in-app Safari sheet under the native shell (`CheckingView` in OpenCoachApp.swift), as every other link.
+                        val native = dev.opencoach.mobile.ui.LocalNativeNav.current
+                        val open = { if (native != null) native.navigate("safari", SERVER_UPDATE_URL) else uri.openUri(SERVER_UPDATE_URL) }
                         val linkStyle = SpanStyle(color = c.ink, fontWeight = FontWeight(600), textDecoration = TextDecoration.Underline)
                         val how = buildAnnotatedString {
                             withLink(LinkAnnotation.Clickable("server-update", TextLinkStyles(linkStyle)) { open() }) { append(w.serverOldHow) }

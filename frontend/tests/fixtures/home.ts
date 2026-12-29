@@ -1,5 +1,4 @@
 import type { Body, Home, OpenPart, PainPartPatterns, PainPattern, Route, RoutePoint, TodaysCall } from "@/lib/api";
-import { workoutDetail } from "./workouts";
 
 /** ADR 0009 §7 example payloads, one per nullability branch. Synthetic: the route is an arbitrary loop, not a real place. */
 
@@ -185,7 +184,6 @@ export const home: Home = {
   checkin: null,
   body,
   call: callEasy,
-  lastWorkout: { workout: workoutDetail.workout, response: workoutDetail.response, route },
   painPatterns: { minObservations: 5, parts: [painLowerBack, painCalf] },
   journal: { today: { date: "2026-11-20", entries: [] }, yesterday: { date: "2026-11-19", entries: [] }, moments: [] },
 };
@@ -197,10 +195,8 @@ export const homeEmpty: Home = {
   checkin: null,
   body: bodyEmpty,
   call: callInsufficient,
-  lastWorkout: null,
   painPatterns: { minObservations: 5, parts: [] },
   journal: { today: { date: "2026-11-20", entries: [] }, yesterday: { date: "2026-11-19", entries: [] }, moments: [] },
 };
 export const homeWithCheckin: Home = { ...home, checkin: { date: "2026-11-20", energy: 4, updatedAt: "2026-11-20T06:41:00Z" } };
-export const homeIndoorWorkout: Home = { ...home, lastWorkout: { ...home.lastWorkout!, route: null } };
 export const homeGo: Home = { ...home, call: callGo };

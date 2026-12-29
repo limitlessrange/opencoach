@@ -1,6 +1,7 @@
 package dev.opencoach.mobile.ui
 
 import dev.opencoach.mobile.i18n.Lang
+import dev.opencoach.mobile.state.ActiveFunctions
 import dev.opencoach.mobile.text.Domain
 import dev.opencoach.mobile.ui.screens.today.TodaySub
 import kotlin.test.Test
@@ -14,6 +15,19 @@ class TabTest {
         assertEquals(listOf("Vandaag", "Coach", "Eten", "Week", "Verloop", "Energie"), Tab.entries.map { it.label(Lang.NL) })
         assertEquals(listOf("Today", "Coach", "Food", "Week", "Over time", "Energy"), Tab.entries.map { it.label(Lang.EN) })
         assertEquals(listOf("today", "coach", "food", "week", "days", "energy"), Tab.entries.map { it.key })
+    }
+
+    /** #154: with everything on there are six tabs; a phone has room for five, so Week leaves; a start on Energie puts it first. */
+    @Test
+    fun `the visible tabs follow the six-tab rule the start on Energie and the window width`() {
+        val all = ActiveFunctions(week = true, food = true, weight = true, energy = true)
+        assertEquals(listOf(Tab.TODAY, Tab.ENERGY, Tab.COACH, Tab.FOOD, Tab.WEEK, Tab.DAYS), Tab.visible(all))
+        assertEquals(listOf(Tab.TODAY, Tab.ENERGY, Tab.COACH, Tab.FOOD, Tab.DAYS), Tab.visible(all, compact = true))
+        assertEquals(listOf(Tab.ENERGY, Tab.TODAY, Tab.COACH, Tab.FOOD, Tab.WEEK, Tab.DAYS), Tab.visible(all, startEnergy = true))
+        assertEquals(listOf(Tab.ENERGY, Tab.TODAY, Tab.COACH, Tab.FOOD, Tab.DAYS), Tab.visible(all, startEnergy = true, compact = true))
+        val noFood = all.copy(food = false)
+        assertEquals(listOf(Tab.TODAY, Tab.ENERGY, Tab.COACH, Tab.WEEK, Tab.DAYS), Tab.visible(noFood, compact = true), "five on: Week stays")
+        assertEquals(listOf(Tab.TODAY, Tab.COACH, Tab.FOOD, Tab.WEEK, Tab.DAYS), Tab.visible(all.copy(energy = false), startEnergy = true, compact = true))
     }
 
     @Test

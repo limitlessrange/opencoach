@@ -96,6 +96,8 @@ data class WeekPlan(
     val mealieSync: MealieSync,
     val createdAt: Instant,
     val acceptedAt: Instant?,
+    /** The last change of the plan's status; of a DISCARDED plan the moment it was discarded (ADR 0051 H25). */
+    val updatedAt: Instant,
 )
 
 /** What a finished draft stores. */
@@ -154,6 +156,12 @@ enum class PlannerError(val message: String) {
     PAST_WEEK("This week is over"),
     NOT_A_DRAFT("This plan is not a draft"),
     NOT_ACCEPTED("This plan is not accepted"),
+
+    /** ADR 0051 H25: an answer to the Sunday proposal is taken back only on the local day it was given. */
+    UNDO_OVER("This can no longer be undone"),
+
+    /** ADR 0051 H25: something happened to the plan since, and undo never throws that away. */
+    PLAN_IN_USE("The plan is already in use"),
     PLAN_NOT_FOUND("No such plan"),
     PLANNED_WORKOUT_NOT_FOUND("No such planned workout"),
     PROPOSAL_OPEN("This workout has an open proposal already"),
@@ -161,6 +169,7 @@ enum class PlannerError(val message: String) {
     PROPOSAL_NOT_FOUND("No such proposal"),
     PROPOSAL_CLOSED("This proposal is closed"),
     INVALID_STATUS("The status must be DONE, SKIPPED or PLANNED"),
+    INVALID_ANSWER("The answer must be TAKEN or SKIPPED"),
     INVALID_WEEK("The week must look like 2026-W49"),
     INVALID_LANGUAGE("The language must be nl or en"),
 }

@@ -7,7 +7,6 @@ import dev.opencoach.mobile.api.CallReasonCode
 import dev.opencoach.mobile.api.OpenPart
 import dev.opencoach.mobile.api.TodaysCall
 import dev.opencoach.mobile.i18n.Lang
-import dev.opencoach.mobile.text.CallText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -15,16 +14,13 @@ import kotlin.test.assertEquals
 class LenientDecodingTest {
 
     @Test
-    fun `an unknown call level and reason code decode to UNKNOWN and render nothing`() {
+    fun `an unknown call level and reason code decode to UNKNOWN`() {
         val call = ApiJson.decodeFromString<TodaysCall>(
             """{"status":"OK","level":"SUPER","reasons":[{"code":"MOON_PHASE","effect":"LIMITS","cap":null,"newField":1},
                {"code":"ALL_IN_LINE","effect":"SUPPORTS","cap":null}],"signs":[],"futureField":{"a":[1,2]}}""",
         )
         assertEquals(CallLevel.UNKNOWN, call.level)
         assertEquals(CallReasonCode.UNKNOWN, call.reasons[0].code)
-        assertEquals("Nog niet genoeg gegevens voor een advies.", CallText.line(call, Lang.NL))
-        assertEquals("Nog geen advies", CallText.short(call, Lang.NL))
-        assertEquals(listOf("Je herstelsignalen zijn zoals normaal"), CallText.reasons(call, "2026-11-22", Lang.NL))
     }
 
     @Test

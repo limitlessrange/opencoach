@@ -86,6 +86,7 @@ internal fun PriceGroup(form: ModelForm, opening: CoachConnection?, saving: Bool
             FormTextField(
                 lang.cost["model.price.input"], form.inPrice, form::setInPrice, enabled = !saving, keyboard = KeyboardType.Decimal,
                 placeholder = table?.inputUsdPerMillion?.let { CostText.priceText(it, lang) },
+                prefix = "$", a11yLabel = lang.cost["model.price.input.spoken"],
             )
         }
         // The form's own 12 dp gap between two fields (Page's spacedBy does not reach into this Column).
@@ -93,7 +94,7 @@ internal fun PriceGroup(form: ModelForm, opening: CoachConnection?, saving: Bool
             FormTextField(
                 lang.cost["model.price.output"], form.outPrice, form::setOutPrice, enabled = !saving, keyboard = KeyboardType.Decimal,
                 placeholder = table?.outputUsdPerMillion?.let { CostText.priceText(it, lang) },
-                ime = ImeAction.Done, onDone = onDone,
+                ime = ImeAction.Done, onDone = onDone, prefix = "$", a11yLabel = lang.cost["model.price.output.spoken"],
             )
         }
         Column(Modifier.padding(top = 4.dp).testTag(CostTags.PRICE_HINT)) { FieldHelp(lang.cost["model.price.hint"]) }

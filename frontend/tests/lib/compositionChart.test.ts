@@ -41,8 +41,6 @@ function synth(points: WeightCompositionPoint[], over: Partial<WeightComposition
       course: null,
       waterPct: null,
       points: points.map((p, i) => ({ ...p, date: date(i) })),
-      fatLine: null,
-      muscleLine: null,
       ...over,
     },
   };
@@ -306,10 +304,18 @@ describe("compositionCharts (ADR 0037 C7, C10, C11, D10)", () => {
     expect(fat.avg[1].value).toBeLessThan(19);
   });
 
-  it("C11: the domain is over the values only: the stale fatLine REST field no longer widens it", () => {
+  it("C11: the domain is over the values only: an older server's fatLine does not widen it", () => {
     const line = { fromDate: "2026-11-01", fromKg: 15, toDate: "2026-11-02", toKg: 19 };
-    const [fat] = compositionCharts(synth([pt(18, 35), pt(19, 35)], { fatLine: line }), c());
+    const older = { fatLine: line } as Partial<NonNullable<Weight["composition"]>>;
+    const [fat] = compositionCharts(synth([pt(18, 35), pt(19, 35)], older), c());
     expect(fat.domain.lo).toBeGreaterThan(15);
+  });
+
+  it("without weight points x runs over the composition days, and the dates under the chart are theirs (#156)", () => {
+    const w: Weight = { ...synth([pt(18, 35), pt(19, 35), pt(20, 35)], {}, [0, 1, 4]), points: [] };
+    const [fat] = compositionCharts(w, c());
+    expect(fat.dots.map((d) => d.x)).toEqual([5, 92.5, 355]);
+    expect(chartDates(w)).toEqual({ first: `1${NBSP}nov`, last: `5${NBSP}nov` });
   });
 
   it("x runs over the weight points' dates: the first and last composition day of the weight range sit at 5 and 355", () => {

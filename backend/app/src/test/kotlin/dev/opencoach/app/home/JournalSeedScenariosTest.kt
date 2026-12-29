@@ -69,7 +69,7 @@ private val stub: StubServer = StubServer(STUB_SEED, ZoneOffset.UTC, clock, "127
  */
 @SpringBootTest(
     properties = [
-        "garmincoach.sync.backfill-days=90",
+        "garmincoach.sync.backfill-days=130", // the whole history of the stub, as its stack has it: J2 needs nine Saturdays with a run
         "garmincoach.sync.per-day-backfill-days=90",
         "garmincoach.sync.max-activity-enrichments-per-run=1000",
         "garmincoach.sync.zone=UTC",
@@ -176,10 +176,11 @@ class JournalSeedScenariosTest {
         scenario("J2 ALCOHOL card OK, CLEAR, WORSE with the journal started >= 30 days back") {
             val card = cards.cards.firstOrNull { it.item == JournalItem.ALCOHOL }
             assertThat(card).describedAs("ALCOHOL card in ${cards.cards.map { it.id }}").isNotNull
-            assertThat(card?.days?.size).isEqualTo(6)
+            assertThat(card?.days?.size).isEqualTo(9)
             assertThat(card?.status).isEqualTo(CardStatus.OK)
             assertThat(card?.strength).describedAs("headline ${card?.headline} days=${card?.days} groups=${card?.groups?.map { g -> g.key to g.dayCount to g.effects.map { e -> "${e.metric}:${e.sampleSize}:${e.delta}:${e.effectSd}" } }}").isEqualTo(Strength.CLEAR)
             assertThat(card?.headline?.valence).describedAs("headline ${card?.headline} days=${card?.days} groups=${card?.groups?.map { g -> g.key to g.dayCount to g.effects.map { e -> "${e.metric}:${e.sampleSize}:${e.delta}:${e.effectSd}" } }}").isEqualTo(Valence.WORSE)
+            assertThat(card?.fixedDays).describedAs("only on Saturdays: it may also be the day of the week").isTrue()
             assertThat(cards.startedOn).isNotNull
             assertThat(cards.startedOn).isBeforeOrEqualTo(today.minusDays(30))
         }

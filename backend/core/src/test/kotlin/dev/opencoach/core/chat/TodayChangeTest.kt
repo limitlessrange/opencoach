@@ -7,6 +7,7 @@ import dev.opencoach.core.bodycoach.Mappings
 import dev.opencoach.core.builder.BuilderPorts
 import dev.opencoach.core.builder.WorkoutService
 import dev.opencoach.core.builder.WorkoutValidator
+import dev.opencoach.core.notify.emptyNotificationService
 import dev.opencoach.core.coach.ActionStatus
 import dev.opencoach.core.coach.CoachActionService
 import dev.opencoach.core.coach.FakeLanguageModel
@@ -75,7 +76,7 @@ class TodayChangeTest {
 
     private class Setup(
         val world: PlannerWorld, val model: FakeLanguageModel, val chat: CoachChatService, val actions: FakeCoachActions, val taps: CoachActionService,
-        val workouts: dev.opencoach.core.planner.FakeWorkouts,
+        val workouts: FakeWorkouts,
     ) {
         fun results(round: Int = 1) = model.requests[round].messages.filterIsInstance<ModelMessage.ToolResult>()
 
@@ -116,7 +117,7 @@ class TodayChangeTest {
         val food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZONE, world.profiles)
         val taps = CoachActionService(
             actions, food, world.profiles.changes, world.clock, ZONE, NestedTransaction { it() }, service, focuses, plans = world.plans, planner = world.planner,
-            occurrences = world.occurrences,
+            occurrences = world.occurrences, notifications = emptyNotificationService(world.profiles, world.clock),
         )
         return Setup(world, model, chat, actions, taps, workouts)
     }

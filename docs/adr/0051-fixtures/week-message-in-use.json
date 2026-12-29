@@ -1,0 +1,6 @@
+{
+  "detail" : "The plan is already in use",
+  "status" : 409,
+  "title" : "Conflict",
+  "code" : "PLAN_IN_USE"
+}

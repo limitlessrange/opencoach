@@ -10,6 +10,8 @@ import dev.opencoach.mobile.api.EnergyItem
 import dev.opencoach.mobile.api.EnergyMoment
 import dev.opencoach.mobile.api.EnergyMomentEffect
 import dev.opencoach.mobile.api.EnergyPatterns
+import dev.opencoach.mobile.api.EnergyQuestion
+import dev.opencoach.mobile.api.EnergyQuestionKind
 import dev.opencoach.mobile.api.EnergyState
 import dev.opencoach.mobile.api.ItemKind
 import dev.opencoach.mobile.api.MomentEffect
@@ -198,6 +200,21 @@ class EnergyChartTest {
         assertTrue(alt.contains("Bezoek, Dutje"), alt)
     }
 
+    // #373: the line is drawn from midnight, the lowest counts from 08:00 (ADR 0034 §6.1), so the sentence says so on both days
+    @Test
+    fun `the chart alternative says that the lowest counts from 8 in the morning today and yesterday`() {
+        val today = ApiJson.decodeFromString<EnergyDay>(Fixtures.adr34EnergyDayOkMixed)
+        val yesterday = ApiJson.decodeFromString<EnergyDay>(Fixtures.adr34EnergyDayYesterday)
+        for ((day, isYesterday) in listOf(today to false, yesterday to true)) {
+            val lowest = assertNotNull(day.lowest)
+            val time = EnergyChart.hhmm(lowest.at, amsterdam)
+            val nl = EnergyChart.chartAlt(Lang.NL, day, isYesterday, emptyList(), amsterdam)
+            assertTrue(nl.contains("Laagste vanaf 8 uur ’s ochtends: ${lowest.level}, rond $time."), nl)
+            val en = EnergyChart.chartAlt(Lang.EN, day, isYesterday, emptyList(), amsterdam)
+            assertTrue(en.contains("Lowest from 8 in the morning: ${lowest.level}, around $time."), en)
+        }
+    }
+
     // ---- insights ----
 
     @Test
@@ -259,12 +276,58 @@ class EnergyChartTest {
             "ok-fine" to Fixtures.adr34EnergyDayOkFine, "ok-mixed" to Fixtures.adr34EnergyDayOkMixed, "stale" to Fixtures.adr34EnergyDayStale,
             "learning" to Fixtures.adr34EnergyDayLearning, "no-data-yet" to Fixtures.adr34EnergyDayNoDataYet, "no-garmin" to Fixtures.adr34EnergyDayNoGarmin,
             "consent-missing" to Fixtures.adr34EnergyDayConsentMissing, "yesterday" to Fixtures.adr34EnergyDayYesterday,
+            "questions" to Fixtures.adr34EnergyDayQuestions, "ahead" to Fixtures.adr34EnergyDayAhead,
+            "ahead-soon" to Fixtures.adr34EnergyDayAheadSoon, "ahead-waiting" to Fixtures.adr34EnergyDayAheadWaiting,
         )) {
             val d = ApiJson.decodeFromString<EnergyDay>(json)
             assertTrue(d.state != EnergyState.UNKNOWN, name)
             // the contract check proper: a key the app does not know fails here, for EVERY fixture
             strict.decodeFromString(EnergyDay.serializer(), json)
         }
+    }
+
+    private val weekFixtures = mapOf(
+        "ok" to Fixtures.adr34EnergyWeekOk, "earlier" to Fixtures.adr34EnergyWeekEarlier, "little" to Fixtures.adr34EnergyWeekLittle,
+        "no-garmin" to Fixtures.adr34EnergyWeekNoGarmin, "empty" to Fixtures.adr34EnergyWeekEmpty, "quiet" to Fixtures.adr34EnergyWeekQuiet,
+        "clock" to Fixtures.adr34EnergyWeekClock, "consent-missing" to Fixtures.adr34EnergyWeekConsentMissing,
+    )
+
+    @Test
+    fun `every ADR 0034 week fixture decodes without an unknown key`() {
+        for ((name, json) in weekFixtures) {
+            val w = ApiJson.decodeFromString<dev.opencoach.mobile.api.EnergyWeek>(json)
+            assertTrue(w.state != dev.opencoach.mobile.api.WeekState.UNKNOWN, name)
+            // the contract check proper: a key the app does not know fails here, for EVERY fixture
+            val s = strict.decodeFromString(dev.opencoach.mobile.api.EnergyWeek.serializer(), json)
+            if (s.state == dev.opencoach.mobile.api.WeekState.OK) {
+                assertEquals(7, s.days.size, name)
+                assertEquals(4, s.weeks?.series?.size, name)
+                assertEquals(3, s.weeks?.blocks?.size, name)
+                assertTrue(s.days.none { it.measured == dev.opencoach.mobile.api.DayMeasured.UNKNOWN }, name)
+            }
+        }
+        assertEquals("EnergyWeek(redacted)", ApiJson.decodeFromString<dev.opencoach.mobile.api.EnergyWeek>(Fixtures.adr34EnergyWeekOk).toString())
+    }
+
+    @Test
+    fun `a week of a newer server is read with what the app knows`() {
+        val w = ApiJson.decodeFromString<dev.opencoach.mobile.api.EnergyWeek>("""{"state":"NEW","days":[{"date":"2026-12-09","start":"2026-12-08T23:00:00Z","end":"2026-12-09T23:00:00Z","measured":"SOMETHING","extra":1}]}""")
+        assertEquals(dev.opencoach.mobile.api.WeekState.UNKNOWN, w.state)
+        assertEquals(dev.opencoach.mobile.api.DayMeasured.UNKNOWN, w.days.single().measured)
+        assertEquals(emptyList(), w.days.single().curve.points)
+        assertNull(w.days.single().scores)
+    }
+
+    @Test
+    fun `the questions of the day and an asked moment arrive as the contract says`() {
+        val d = ApiJson.decodeFromString<EnergyDay>(Fixtures.adr34EnergyDayQuestions)
+        assertEquals(listOf(EnergyQuestionKind.NAP, EnergyQuestionKind.DOWN), d.questions?.map { it.kind })
+        assertEquals(listOf(null to null, 52 to 43), d.questions?.map { it.before to it.after })
+        assertEquals(listOf(true), d.moments.map { it.asked })
+        // a kind of a newer server is not a broken day, and a server from before the questions has none
+        assertEquals(EnergyQuestionKind.UNKNOWN, ApiJson.decodeFromString<EnergyQuestion>("""{"id":"q","kind":"NEW","start":"a","end":"b"}""").kind)
+        assertNull(ApiJson.decodeFromString<EnergyDay>("""{"date":"2026-12-07","state":"OK"}""").questions)
+        assertEquals(emptyList(), ApiJson.decodeFromString<EnergyDay>("""{"date":"2026-12-07","state":"OK","questions":[]}""").questions)
     }
 
     @Test
@@ -293,9 +356,17 @@ class EnergyChartTest {
         assertEquals(6, ApiJson.decodeFromString<EnergyCategories>(Fixtures.adr34EnergyCategories).fixed.size)
         assertTrue(ApiJson.decodeFromString<EnergyPatterns>(Fixtures.adr34EnergyPatternsOk).cards.isNotEmpty())
         strict.decodeFromString(EnergyCategories.serializer(), Fixtures.adr34EnergyCategories)
-        for (json in listOf(Fixtures.adr34EnergyPatternsOk, Fixtures.adr34EnergyPatternsLearning, Fixtures.adr34EnergyPatternsConsentMissing)) {
+        for (json in listOf(Fixtures.adr34EnergyPatternsOk, Fixtures.adr34EnergyPatternsLearning, Fixtures.adr34EnergyPatternsConsentMissing, Fixtures.adr34EnergyPatternsUnclear)) {
             strict.decodeFromString(EnergyPatterns.serializer(), json)
         }
+        val unclear = strict.decodeFromString(EnergyPatterns.serializer(), Fixtures.adr34EnergyPatternsUnclear)
+        assertEquals(26, unclear.lookback?.weeks)
+        assertEquals(59, unclear.lookback?.loggingDays)
+        assertEquals(listOf("GROCERIES", null, "GARMIN_NAP"), unclear.unclear.map { it.item.code })
+        assertEquals("Hardlopen", unclear.unclear[1].item.name)
+        // the ok body now also carries its own category "Lezen" that is not clear (ADR 0034 amendment of #337); the empty list keeps its case in the learning body
+        assertEquals(listOf("Lezen"), ApiJson.decodeFromString<EnergyPatterns>(Fixtures.adr34EnergyPatternsOk).unclear.map { it.item.name }, "the ok body names the one that is not clear")
+        assertEquals(emptyList(), ApiJson.decodeFromString<EnergyPatterns>(Fixtures.adr34EnergyPatternsLearning).unclear, "the learning body has an empty list")
     }
 
     @Test

@@ -8,7 +8,6 @@ import dev.opencoach.mobile.api.RangeStatus
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.text.BandPlace
 import dev.opencoach.mobile.text.TodayText
-import dev.opencoach.mobile.text.V2Reason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -20,19 +19,6 @@ class TodayTextTest {
     @Test
     fun `the call sits on the word scale`() {
         assertEquals(1, TodayText.step(home.call, Lang.NL)) // EASY = Rustige dag, step 2 of 4
-    }
-
-    @Test
-    fun `reasons lead with the fact in bold and the band in words`() {
-        assertEquals(
-            listOf(
-                V2Reason(null, true, "Linkerknie", " doet pijn (sinds vandaag)"),
-                V2Reason(FactorKey.HRV, false, "HRV 41 ms", ", onder normaal (52–75)"),
-                V2Reason(null, false, "", "Gereedheid is matig (57)"),
-            ),
-            TodayText.reasons(home.call, home.ranges, home.date, Lang.NL),
-        )
-        assertEquals(V2Reason(FactorKey.HRV, false, "HRV 41 ms", ", below usual (52–75)"), TodayText.reasons(home.call, home.ranges, home.date, Lang.EN)[1])
     }
 
     @Test

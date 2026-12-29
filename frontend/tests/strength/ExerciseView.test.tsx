@@ -38,6 +38,35 @@ describe("Exercise page (ADR 0015 fixture)", () => {
     expect(screen.getByText("648 kg")).toBeInTheDocument();
   });
 
+  it("sessions that start after the asked range say since when; a full range says from and to (#202)", async () => {
+    stubFetch(() => json(fixtures.exercise));
+    const view = render(<ExerciseView exerciseKey={KEY} />);
+    await ready();
+    expect(screen.getAllByText(/^Since 26 Sept?$/)).toHaveLength(2);
+    // The label stands under the left edge, so the first session does too.
+    expect(document.querySelector(".kr-bar")?.getAttribute("x")).toBe("4");
+    expect(document.querySelector(".kr-dot")?.getAttribute("cx")).toBe("4");
+    view.unmount();
+    stubFetch(() => json({ ...fixtures.exercise, from: fixtures.exercise.sessions[0].date }));
+    render(<ExerciseView exerciseKey={KEY} />);
+    await ready();
+    expect(screen.queryByText(/^Since /)).toBeNull();
+    expect(document.querySelectorAll(".kr-capt")).toHaveLength(2);
+    expect(document.querySelector(".kr-capt")?.textContent).toContain("–");
+  });
+
+  it("the top-weight line says where it starts, without the unit, and only when that differs from the end (#202)", async () => {
+    stubFetch(() => json(fixtures.exercise));
+    const view = render(<ExerciseView exerciseKey={KEY} />);
+    await ready();
+    expect(document.querySelector(".kr-startlab")?.textContent).toBe("16");
+    view.unmount();
+    stubFetch(() => json({ ...fixtures.exercise, sessions: fixtures.exercise.sessions.map((s) => ({ ...s, topKg: 16 })) }));
+    render(<ExerciseView exerciseKey={KEY} />);
+    await ready();
+    expect(document.querySelector(".kr-startlab")).toBeNull();
+  });
+
   it("no chart below 3 sessions: a short text instead", async () => {
     stubFetch(() => json({ ...fixtures.exercise, sessions: fixtures.exercise.sessions.slice(-2) }));
     render(<ExerciseView exerciseKey={KEY} />);
@@ -102,7 +131,8 @@ describe("Exercise page (ADR 0015 fixture)", () => {
     await ready();
     expect(screen.getByText("Update ‘Kracht Blok 1 - Dag B’")).toBeInTheDocument();
     expect(screen.getByText("Dumbbell bench press 18 → 20 kg")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Done: dumbbell bench press" })).toBeInTheDocument();
+    // #202: a change to a workout in Garmin Connect is "Updated", named after the workout
+    expect(screen.getByRole("button", { name: "Updated: Kracht Blok 1 - Dag B" })).toHaveTextContent("Updated");
   });
 });
 

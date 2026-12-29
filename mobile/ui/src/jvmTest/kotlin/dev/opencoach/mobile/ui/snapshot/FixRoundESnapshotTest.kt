@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -62,7 +61,8 @@ class FixRoundESnapshotTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     private fun bare(screen: String, v: Variant, content: @androidx.compose.runtime.Composable () -> Unit): File {
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, screen))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             GcTheme(regular = false, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else null) {
                 CompositionLocalProvider(LocalLang provides lang, LocalRegular provides false) {
                     Box(Modifier.fillMaxSize().background(Gc.colors.bg)) { Column(Modifier.padding(16.dp)) { content() } }

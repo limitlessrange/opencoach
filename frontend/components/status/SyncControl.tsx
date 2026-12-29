@@ -5,6 +5,7 @@ import { GlobalActions } from "@/components/ui/GlobalActions";
 import type { Status } from "@/lib/api";
 import { localToday } from "@/lib/dates";
 import { nb } from "@/lib/food";
+import { noBreak } from "@/lib/planWeek";
 import { localTime, longDate } from "@/lib/status";
 import { useRefresh } from "./useRefresh";
 import "@/components/nogarmin/nogarmin.css";
@@ -93,7 +94,7 @@ export function TopLine({
       <p className="v3-date">
         {/* one of the two is drawn (status.css): on a phone the month is short, so "Bijgewerkt" stays on the line (#175) */}
         {withDate && <span className="v4-date">{longDate(s.date)}</span>}
-        {withDate && <span className="v4-date" data-short="">{longDate(s.date, "short")}</span>}
+        {withDate && <span className="v4-date" data-short="">{noBreak(longDate(s.date, "short"))}</span>}
         {dateOnly ? null : (
           <span className="v3-date-b">
             {withDate && (

@@ -102,9 +102,14 @@ class CoachContext(
     /** The off functions in the fixed order WEEK, FOOD, WEIGHT. */
     val functionsOff: List<FunctionName> get() = FunctionName.COACH_SCOPED.filter { !functions.isOn(it) }
 
-    fun toJson(): String = MiniJson.write(toMap())
+    /**
+     * [maxRecipes]: a request that plans no meals sends only some and says how many it left out as `recipesNotListed` (issue 226: 150 recipes
+     * are the largest part of a chat's input, and the chat has search_recipes). The list is in name order, so they are spread over it: not the
+     * twenty that start with an A. The planner sends them all: it picks a recipe by its id.
+     */
+    fun toJson(maxRecipes: Int = Int.MAX_VALUE): String = MiniJson.write(toMap(maxRecipes))
 
-    private fun toMap(): Map<String, Any?> {
+    private fun toMap(maxRecipes: Int): Map<String, Any?> {
         val s = signals
         val map = linkedMapOf<String, Any?>(
             "today" to mapOf("date" to s.today.toString(), "weekday" to s.today.dayOfWeek.name, "relative" to "today"),
@@ -161,9 +166,10 @@ class CoachContext(
                 val b = rules.busyOn(d)
                 DayWords.fields(d, s.today) + mapOf("allDayBusy" to b.allDay, "busy" to b.spans.map(::busySpan))
             },
-            "recipes" to recipes.map { mapOf("id" to it.id, "name" to it.name, "tags" to it.tags, "kcalPerServing" to it.kcalPerServing) },
+            "recipes" to spread(recipes, maxRecipes).map { mapOf("id" to it.id, "name" to it.name, "tags" to it.tags, "kcalPerServing" to it.kcalPerServing) },
             "rules" to PlannerPrompts.rules(rules),
         )
+        if (recipes.size > maxRecipes) map["recipesNotListed"] = recipes.size - maxRecipes
         val refKg = weight.goalKg ?: weight.avg7Kg ?: weight.latestKg
         sessions?.let {
             map["sessionsThisWeek"] = it.map { w ->
@@ -187,7 +193,7 @@ class CoachContext(
             WEEK_PROFILE_KEYS.forEach { profile?.remove(it) }
         }
         if (!functions.food) {
-            listOf("nutrition", "recipes").forEach { map.remove(it) }
+            listOf("nutrition", "recipes", "recipesNotListed").forEach { map.remove(it) }
             FOOD_PROFILE_KEYS.forEach { profile?.remove(it) }
         }
         if (!functions.weight) {
@@ -241,6 +247,12 @@ class CoachContext(
 
     companion object {
         private const val MAX_FOCUS = 10
+
+        /** [max] of [items] at even steps, in their order; all of them when there are no more. */
+        private fun <T> spread(items: List<T>, max: Int): List<T> = if (items.size <= max) items else List(max) { items[it * items.size / max] }
+
+        /** What the chat and the daily note send of the recipes, see [toJson]. */
+        const val TALK_RECIPES = 20
 
         /** ADR 0033 section 3.3: the profile keys each function owns (`CoachContext.profileMap`). */
         val WEEK_PROFILE_KEYS = listOf("sessionsPerWeek", "fixedSessions", "earliest", "latestEnd", "bufferMinutes")

@@ -12,6 +12,9 @@ import dev.opencoach.core.onboarding.port.FunctionsRepository
 import dev.opencoach.core.onboarding.port.OnboardingRepository
 import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Why a switch shows as it does (ADR 0033 section 3.6); [n] is the count of the codes that carry one. */
 enum class WhyCode { NO_KEY, FOOD_DAYS, WEIGH_INS, FOUND, FOOD_NONE, WEIGHT_NONE, WAITING }
@@ -40,7 +43,15 @@ data class FunctionsView(
     val energy: FunctionState,
     val energyConsent: ConsentState,
     val onCountAll: Int,
+    val planning: PlanningState,
 )
+
+/**
+ * The `planning` key of `GET /api/functions` (ADR 0051 section 6.1). [on] is the stored answer, also while Weekplan is off; [chosen] = answered at
+ * least once; [ask] = the question comes once on Vandaag (H7); [nextOn] = the date of the next Sunday 18:00 local; [paused] = the answer is yes, but the job
+ * stopped sending after three ignored proposals (H20). It is no function: no part of the counts (H3).
+ */
+data class PlanningState(val on: Boolean, val chosen: Boolean, val ask: Boolean, val nextOn: LocalDate, val paused: Boolean = false)
 
 /**
  * The ONLY writer of `user_functions` (ADR 0033 section 3.1, invariant I3): [fix] inserts the defaults once, [set] changes one switch.
@@ -55,6 +66,10 @@ class FunctionsService(
     private val defaults: FunctionDefaults,
     private val transactions: TransactionRunner,
     private val clock: Clock,
+    /** Calendar days of the question (H7) and `nextOn` are local to this zone (`garmincoach.sync.zone`). */
+    private val zone: ZoneId,
+    /** ADR 0051 H7.6: in demo mode its PUTs are refused, so the question is never asked. */
+    private val demo: Boolean,
 ) {
     private val reader = ActiveFunctionsReader(functions, defaults)
 
@@ -95,6 +110,41 @@ class FunctionsService(
         }
     }
 
+    /**
+     * ADR 0051 H4, the one writer of the answer to "Hulp bij plannen": fixes the defaults first (like [set]), then in the same transaction stores
+     * the answer and `planning_chosen_at = now`, also when the value stays the same. **On while Weekplan is off** also turns Weekplan on and marks it
+     * chosen; off changes nothing else. On also ends a pause ("Weer sturen", H20).
+     */
+    fun setPlanning(userId: UserId, on: Boolean) {
+        transactions.run {
+            fix(userId)
+            val now = clock.instant()
+            val weekOn = functions.find(userId)?.active?.week ?: error("no user_functions row after fix")
+            if (on && !weekOn) check(functions.set(userId, FunctionName.WEEK, true, now)) { "no user_functions row after fix" }
+            check(functions.setPlanning(userId, on, now)) { "no user_functions row after fix" }
+        }
+    }
+
+    /**
+     * ADR 0051 H20: the Sunday job stops sending. [answeredAt] is the answer it judged by: when the person has answered again meanwhile, that answer wins
+     * and nothing changes. True when the pause was set.
+     */
+    fun pausePlanning(userId: UserId, answeredAt: Instant, at: Instant): Boolean = functions.pausePlanning(userId, answeredAt, at)
+
+    /**
+     * ADR 0051 H8: the question was on a screen in the weekend of [friday]. Stores it where [PlanningAsk.reportable] says so; any other call
+     * changes nothing (and still succeeds: the caller answers 200).
+     */
+    fun reportAsked(userId: UserId, friday: LocalDate) {
+        transactions.run {
+            // Nothing to store: no row is made then (fix would freeze the live defaults, ADR 0033 I3).
+            if (onboarding.find(userId)?.completed != true) return@run
+            if (!PlanningAsk.reportable(functions.find(userId), friday, clock.instant(), zone)) return@run
+            fix(userId)
+            functions.reportAsked(userId, friday)
+        }
+    }
+
     /** Stores the answer to "Heb je een Garmin?". [GarminConnectedException] while a key is stored. */
     fun setGarminAnswer(userId: UserId, answer: GarminAnswer) {
         requireNoKey(userId)
@@ -114,6 +164,8 @@ class FunctionsService(
         val from = stored?.defaultsFrom ?: live.from
         val coachOn = coach.coachOn(userId)
         val week = FunctionState(active.week, null)
+        val onboardingRow = onboarding.find(userId)
+        val now = clock.instant()
         val food = FunctionState(
             active.food,
             why(active.food, stored?.foodChosen ?: false, live.mode, from, live.food, FOOD_KIND),
@@ -124,7 +176,7 @@ class FunctionsService(
         )
         return FunctionsView(
             garmin = live.mode,
-            garminAnswer = onboarding.find(userId)?.garminAnswer,
+            garminAnswer = onboardingRow?.garminAnswer,
             fixed = stored != null,
             week = week,
             food = food,
@@ -136,6 +188,13 @@ class FunctionsService(
             energy = FunctionState(active.energy, null),
             energyConsent = EnergyConsent.state(energySettings.find(userId)?.consentVersion),
             onCountAll = listOf(week.on, food.on, weight.on, coachOn, active.energy).count { it },
+            planning = PlanningState(
+                on = stored?.planningOn ?: false,
+                chosen = stored?.planningChosenAt != null,
+                ask = PlanningAsk.of(stored, active.week, onboardingRow, now, zone, demo),
+                nextOn = PlanningHelp.nextOn(now, zone),
+                paused = stored?.planningOn == true && stored.planningPausedAt != null,
+            ),
         )
     }
 

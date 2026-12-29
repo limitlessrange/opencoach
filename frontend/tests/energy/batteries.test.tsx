@@ -405,6 +405,15 @@ describe("a date error and a refused consent (ADR 0035 2.4, ADR 0034)", () => {
     expect(screen.getByRole("heading", { name: b["battery.title"] })).toHaveFocus(); // not <body>: the dialog he was in is gone
   });
 
+  it("leaving the page with the flow open hands no focus to the next visit (#185)", async () => {
+    backend(fixture35("battery-day-new"));
+    const first = await mount();
+    await open(b["battery.card.start"]);
+    first.unmount();
+    await mount();
+    expect(screen.getByRole("heading", { name: b["battery.title"] })).not.toHaveFocus();
+  });
+
   it("an open flow closes when the date passes: a wake read after the phone was locked overnight", async () => {
     const day = fixture35("battery-day-new");
     let next = false;
@@ -487,7 +496,7 @@ describe("the three rows, the old days (ADR 0035 3)", () => {
     const none = container.querySelectorAll(".bt-row .bt-none");
     expect(none).toHaveLength(2); // Feeling has none, Mind one: fewer than two of three answered (ADR 0035 1.5)
     expect(none[0]).toHaveTextContent(b["battery.score.none"]);
-    expect(screen.getByText(/Feeling: too few answers/)).toBeInTheDocument();
+    expect(screen.getByText(b["battery.score.noneAlt"].replace("{part}", b["battery.name.FEELING"]))).toBeInTheDocument(); // "Feeling: too few answers"
     expect(container.querySelectorAll(".bt-row .bt-track")).toHaveLength(1); // Body has a score: only its bar is drawn
     expect(screen.queryByRole("button", { name: b["battery.card.change"] })).not.toBeInTheDocument(); // a past date has no verb
   });

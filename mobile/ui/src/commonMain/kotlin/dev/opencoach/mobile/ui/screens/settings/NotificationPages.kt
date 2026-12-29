@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.NotificationDevice
 import dev.opencoach.mobile.api.NotificationSettings
 import dev.opencoach.mobile.api.WeighCadence
+import dev.opencoach.mobile.i18n.batteries
 import dev.opencoach.mobile.i18n.energy
 import dev.opencoach.mobile.i18n.notify
 import dev.opencoach.mobile.i18n.onboarding
@@ -51,6 +52,7 @@ import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.NotificationStore
 import dev.opencoach.mobile.state.NotifySection
+import dev.opencoach.mobile.text.BatteryRemind
 import dev.opencoach.mobile.text.FunctionsText
 import dev.opencoach.mobile.text.NotifyText
 import dev.opencoach.mobile.text.StatusAction
@@ -259,7 +261,10 @@ private fun NotificationsBody(
 
     // 2.2 Apparaten: this phone's row first (and Uit while iOS refuses).
     Column {
-        GcSectionHeader(w["notify.devices.title"])
+        GcSectionHeader(
+            w["notify.devices.title"],
+            Modifier.savedFocus(FocusKeys.NOTIFY_DEVICES, present = devices?.map { FocusKeys.notifyDevice(it.id) }.orEmpty(), own = true),
+        )
         when {
             devicesState is LoadState.Error -> LoadFailed { store.devices.reload() }
             devices != null -> {
@@ -270,7 +275,7 @@ private fun NotificationsBody(
                     shownDevices(devices, ps).forEach { d ->
                         val mine = PushRules.isThisPhone(d.id, ps?.deviceId)
                         GcListItem(
-                            d.label, Modifier.testTag(NotifyTags.DEVICE_PREFIX + d.id),
+                            d.label, Modifier.savedFocus(FocusKeys.notifyDevice(d.id)).testTag(NotifyTags.DEVICE_PREFIX + d.id),
                             supporting = if (mine) PushRules.thisPhoneSupporting(NotifyText.failing(d), lang) else NotifyText.deviceSupporting(d, lang),
                             value = if (d.enabled) w["notify.on"] else w["notify.off"],
                             onClick = { open("notifications-device", d.id) },
@@ -297,6 +302,14 @@ private fun NotificationsBody(
                 shownRows++
                 Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(NotifyTags.TYPE_PREFIX + "T6")) {
                     GcToggleRow(eWords["notify.type.energyLow"], s.types.energyLow, { store.setEnergyLow(it) }, supporting = eWords["notify.type.energyLow.sub"])
+                }
+            }
+            // ADR 0035 section 11.8 (T7): directly under "Lage energie", only when the server sent `dayCheckAt` and `hidden` does not hold `dayCheck`.
+            BatteryRemind.meldingenTime(s)?.let { time ->
+                val bWords = lang.batteries
+                if (shownRows++ > 0) Hairline(Modifier.padding(horizontal = LocalListInset.current))
+                Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(NotifyTags.TYPE_PREFIX + "T7")) {
+                    GcToggleRow(bWords["notify.type.dayCheck"], BatteryRemind.meldingenOn(s), { store.setDayCheck(it) }, supporting = bWords.fill("notify.type.dayCheck.sub", "time" to time))
                 }
             }
             if ("workout" !in s.hidden) TypeRow("T1", s.types.workout, first = shownRows++ == 0) { store.setWorkout(it) }
@@ -449,8 +462,12 @@ internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack
         if (device != null) {
             val body = if (mine) w["notify.app.removeBody"] else w["notify.device.removeBody"]
             confirmer.ask(w.w("notify.device.removeTitle", "label" to device.label), w["notify.device.remove"], body) {
+                // #145: the next device's row, else the previous one, else the list's heading.
+                val listed = (devicesState as? LoadState.Data)?.value.orEmpty()
+                val wish = FocusKeys.afterRemoval(listed, device, { FocusKeys.notifyDevice(it.id) }, FocusKeys.NOTIFY_DEVICES)
                 store.removeDevice(device.id) {
                     if (mine) push.removedHere()
+                    SavedFocus.wanted.value = wish
                     onBack()
                 }
             }
@@ -545,7 +562,8 @@ internal fun NotificationWeighPage(store: NotificationStore, open: (String, Stri
             // The door: the same profile form, scrolled to Weegdagen; Opslaan there comes back to this page.
             GcListSection {
                 GcListItem(
-                    lang.weigh["profile.weighDays"], Modifier.testTag(NotifyTags.WEIGH_DAYS), value = WeighText.value(s.weighDays, lang),
+                    // #145: the profile form opened from here says PROFILE when it saves.
+                    lang.weigh["profile.weighDays"], Modifier.savedFocus(FocusKeys.PROFILE).testTag(NotifyTags.WEIGH_DAYS), value = WeighText.value(s.weighDays, lang),
                     onClick = { open("coach-edit", PROFILE_FOCUS_WEIGH) },
                 )
             }

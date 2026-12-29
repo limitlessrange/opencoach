@@ -90,14 +90,14 @@ class ExpenditureEstimatorBodyTest {
     }
 
     @Test
-    fun `with E_g the clamp follows E_g and E_b is never the seed`() {
+    fun `with E_g the clamp and the seed follow E_g and E_b is never the seed`() {
         val facts = days(1..28) { day(it, garmin = if (it <= 7) 2800.0 else null, intake = if (it <= 20) 4000.0 else null) }
 
         val e = ExpenditureEstimator.estimate(today, facts, flat, null, eb)
 
-        // clamped to 1.25 * 2800 = 3500 and not smoothed (no stored E_a, and E_b seeds only while E_g is null)
+        // clamped to 1.25 * 2800 = 3500, then seeded from E_g: 0.8 * 2800 + 0.2 * 3500 = 2940 (from E_b it would be 2300)
         assertThat(e.source).isEqualTo(ExpenditureSource.ADAPTIVE)
-        assertThat(e.adaptiveKcal).isCloseTo(3500.0, within(1e-9))
+        assertThat(e.adaptiveKcal).isCloseTo(2940.0, within(1e-9))
     }
 
     @Test

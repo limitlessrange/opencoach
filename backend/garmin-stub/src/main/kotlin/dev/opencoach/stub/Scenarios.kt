@@ -1,5 +1,6 @@
 package dev.opencoach.stub
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
@@ -68,12 +69,65 @@ internal object Scenarios {
 
     // ADR 0008 section 5 (S2, S3, S5, S6). Every rule that decides WHICH days is here; Days applies it.
 
-    /** S2: after a Saturday run (rhythm days only) the Sunday's HRV is [RUN_DIP_HRV] ms and its resting HR [RUN_DIP_RESTING_HR] bpm off normal; Monday is normal. */
-    const val RUN_DIP_HRV = 8
-    const val RUN_DIP_RESTING_HR = 3
+    /**
+     * S1 to S4 (ADR 0008 amendment #337 point 8): the nights that a session decides, as the shift from an ordinary night. Such a night is never a scattered
+     * poor one and has a smaller noise ([Days]), so that the card is clear after a few months of them; the morning after it is ordinary again.
+     */
+    enum class SessionNight(val hrv: Int = 0, val restingHr: Int = 0, val sleepScore: Int = 0) {
+        /** S2: the Saturday run. */
+        RUN(hrv = -12, restingHr = 7),
 
-    /** S3: the Wednesday after the Tuesday evening strength session has a sleep score this much below normal. */
-    const val STRENGTH_SLEEP_DIP = 6
+        /**
+         * The night of yesterday's run, with yesterday evening's basketball after it: today then shows a recovery that is BEHIND (ADR 0014 S8c). The resting HR
+         * moves less than after [RUN], or this one morning after a single day of basketball would hide S4 on Sundays.
+         */
+        RUN_AND_BASKETBALL(hrv = -12, restingHr = 2),
+
+        /** S3: strength on Tuesday evening costs sleep, strength on Thursday morning gives some. */
+        EVENING_STRENGTH(sleepScore = -6),
+        MORNING_STRENGTH(sleepScore = 6),
+
+        /** S1: yoga helps. */
+        YOGA(hrv = 16),
+
+        /** S1 and S4: one day of basketball costs a little, the second in a row a lot. */
+        BASKETBALL(hrv = -3),
+        SECOND_BASKETBALL(hrv = -17, restingHr = 6),
+    }
+
+    /** The session of [rel] whose night is the one before the next day, or null when that night is ordinary or belongs to one of the two scenario weeks. */
+    fun nightAfter(rel: Long, weekday: DayOfWeek): SessionNight? {
+        if (!rhythmDay(rel) || !rhythmDay(rel + 1)) return null
+        return when (roundDay(rel, weekday)) {
+            RoundDay.FIRST_BASKETBALL -> SessionNight.BASKETBALL
+            RoundDay.SECOND_BASKETBALL -> SessionNight.SECOND_BASKETBALL
+            RoundDay.YOGA -> SessionNight.YOGA
+            null -> when (weekday) {
+                DayOfWeek.TUESDAY -> SessionNight.EVENING_STRENGTH
+                DayOfWeek.SATURDAY -> if (eveningYesterday(rel)) SessionNight.RUN_AND_BASKETBALL else SessionNight.RUN
+                // Yesterday evening's basketball comes after the morning's strength, so today's night does not gain from it.
+                DayOfWeek.THURSDAY -> SessionNight.MORNING_STRENGTH.takeUnless { eveningYesterday(rel) }
+                else -> null
+            }
+        }
+    }
+
+    enum class RoundDay { FIRST_BASKETBALL, SECOND_BASKETBALL, YOGA }
+
+    private const val ROUND_DAYS = 8L
+    private val rounds = -115L..-60L
+    private val yogaWeekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+
+    /**
+     * S1 and S4: one yoga week and one basketball streak are one coincidence each, so before the gap week both sports come back in rounds of [ROUND_DAYS]
+     * days, each round one weekday later than the one before. They replace the weekly session of that day; yoga leaves the sessions of S2 and S3 alone.
+     */
+    fun roundDay(rel: Long, weekday: DayOfWeek): RoundDay? = if (rel !in rounds) null else when ((rel - rounds.first) % ROUND_DAYS) {
+        0L -> RoundDay.FIRST_BASKETBALL
+        1L -> RoundDay.SECOND_BASKETBALL
+        in 3L..7L -> RoundDay.YOGA.takeIf { weekday in yogaWeekdays }
+        else -> null
+    }
 
     /** S5: exactly this many "Stub hike" Fridays. */
     const val HIKE_COUNT = 3

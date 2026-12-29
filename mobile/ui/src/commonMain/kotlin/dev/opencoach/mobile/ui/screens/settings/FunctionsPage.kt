@@ -3,8 +3,12 @@ package dev.opencoach.mobile.ui.screens.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import dev.opencoach.mobile.i18n.weekMessage
 import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,8 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +34,10 @@ import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.state.ActiveFunctions
 import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.i18n.plan
+import dev.opencoach.mobile.i18n.planning
 import dev.opencoach.mobile.i18n.v4
+import dev.opencoach.mobile.state.PlanningTapState
+import dev.opencoach.mobile.text.PlanningRules
 import dev.opencoach.mobile.state.AppStores
 import dev.opencoach.mobile.state.FunctionKey
 import dev.opencoach.mobile.state.FunctionsResult
@@ -44,6 +49,8 @@ import dev.opencoach.mobile.ui.LocalNoGarmin
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.BreakText
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcListItem
 import dev.opencoach.mobile.ui.components.GcListSection
@@ -69,6 +76,9 @@ object FunctionsTags {
     const val GARMIN_ANSWER = "fn-garmin-answer"
     const val RETRY = "fn-load-retry"
     const val ENERGY_START = "fn-energy-start"
+    /** ADR 0051 look (g): the row "Hulp bij plannen" under Weekplan. */
+    const val PLANNING = "fn-planning"
+    const val RESUME = "fn-planning-resume"
 }
 
 /**
@@ -131,6 +141,7 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
     val pending by store.pending.collectAsState()
     val result by store.result.collectAsState()
     val answering by store.answering.collectAsState()
+    val planningTap by store.planningTap.collectAsState()
     val bodyRow = (app.manual.body.state.collectAsState().value as? LoadState.Data)?.value?.body != null
     val mode = NoGarminText.mode(LoadState.Data(view))
     val env = LocalNoGarmin.current
@@ -149,15 +160,15 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
             val sw = FunctionsText.switch(view, fn)
             val checked = pending[fn] ?: sw.on
             if (i > 0) Hairline(Modifier.padding(horizontal = LocalListInset.current))
-            val requester = remember { FocusRequester() }
-            if (focusRow == fn) LaunchedEffect(focusRow) { requester.requestFocus(); focused() }
+            val rowFocus = remember { ClickFocus() }
+            if (focusRow == fn) LaunchedEffect(focusRow) { rowFocus.request(); focused() }
             Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(FunctionsTags.ROW_PREFIX + fn.path)) {
                 // A8: a row being saved is never disabled-looking (the store ignores a second tap on a switch that is pending).
                 // B15: its old reason line goes at the tap: the answer will say what is true now.
                 GcToggleRow(
                     // ADR 0034 section 1.1: switching Energie ON goes through the consent first (and the medication question after it).
                     FunctionsText.name(fn, lang), checked, { on -> Haptics.selection(); if (fn == FunctionKey.ENERGY && on) app.energy.requestOn() else store.set(fn, on) },
-                    Modifier.focusRequester(requester),
+                    Modifier.clickFocus(rowFocus),
                     supporting = FunctionsText.consequence(fn, true, mode, lang),
                     supportingOff = FunctionsText.consequence(fn, false, mode, lang),
                     reason = if (fn in pending) null else FunctionsText.reason(fn, sw.why, lang),
@@ -188,6 +199,29 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
                 else -> false
             }
             if (forRow && r != null) ResultRow(r, { askFocus(fn); store.retry() }, sixTabs)
+            // ADR 0051 look (g): "Hulp bij plannen" directly under Weekplan; hidden while Weekplan is off or an older server sends no `planning`.
+            if (fn == FunctionKey.WEEK) {
+                PlanningRules.planningOf(view)?.let { planning ->
+                    Hairline(Modifier.padding(horizontal = LocalListInset.current))
+                    val planningFocus = remember { ClickFocus() }
+                    Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(FunctionsTags.PLANNING)) {
+                        GcToggleRow(
+                            lang.planning["planning.name"], planningTap?.takeIf { it.state == PlanningTapState.SAVING }?.on ?: planning.on,
+                            { on -> Haptics.selection(); store.savePlanning(on, viaSwitch = true) },
+                            Modifier.clickFocus(planningFocus),
+                            // ADR 0051 8.2: paused = switch on with `planning.paused` as its one line (instead of `planning.on`, which VoiceOver reads as
+                            // the switch's description); "Weer sturen" stands outside the label. After it `planning.on` is back, with the result line.
+                            supporting = if (planning.on && planning.paused) lang.weekMessage["planning.paused"] else lang.planning["planning.on"],
+                            supportingOff = lang.planning["planning.off"],
+                        )
+                    }
+                    // Step 2 (ADR 0051 8.2, look (g)): a pause. "Weer sturen" stands outside the switch's label. Saving it says `planning.resumed`;
+                    // a failed save leaves the pause line (the view is not changed).
+                    if (planning.on && planning.paused) PauseRow(onResume = { Haptics.selection(); store.savePlanning(true, viaSwitch = true, resume = true) })
+                    // "Opnieuw" goes as the retry starts: the focus goes to the switch it belongs to (the other rows do the same through askFocus).
+                    if (r is FunctionsResult.PlanningDone || r is FunctionsResult.PlanningFailed) ResultRow(r, { planningFocus.request(); store.retry() }, sixTabs)
+                }
+            }
         }
         GcListItem(
             lang.onboarding["coach.name"], Modifier.testTag(FunctionsTags.COACH), value = FunctionsText.coachValue(view, lang),
@@ -225,13 +259,23 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
     BreakText(lang.onboarding["fn.settings.notify"], style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = inset))
 }
 
+/** ADR 0051 step 2: "Weer sturen" (its own 44 pt target) under the switch; the pause line itself is the switch's own line (`planning.paused`). */
+@Composable
+private fun PauseRow(onResume: () -> Unit) {
+    val lang = LocalLang.current
+    Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4)) {
+        GcButton(lang.weekMessage["planning.resume"], onResume, Modifier.testTag(FunctionsTags.RESUME), kind = ActionKind.Plain, flush = true)
+    }
+}
+
 /** The one line under a saved or failed row: no rule, polite; `fn.retry` as its action when the save can be asked again. */
 @Composable
 private fun ResultRow(r: FunctionsResult, retry: () -> Unit, sixTabs: Boolean = false) {
     val lang = LocalLang.current
     Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(FunctionsTags.RESULT)) {
         ResultLine(
-            FunctionsText.result(r, lang, sixTabs), rule = false,
+            // At an accessibility size the plain space stands in "rond 18:00" (the no-break one broke inside the time at 320 wide); TextFit binds the phrase.
+            FunctionsText.result(r, lang, sixTabs, plain = Gc.a11y.accessibilitySize), rule = false,
             action = if (FunctionsText.retryable(r)) lang.onboarding["fn.retry"] else null,
             onAction = if (FunctionsText.retryable(r)) retry else null,
         )

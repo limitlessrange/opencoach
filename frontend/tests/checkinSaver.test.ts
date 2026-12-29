@@ -279,6 +279,18 @@ describe("CheckinSaver (v5 §13.5 Saving, both clients)", () => {
     expect(t.view().tracks.energy).toBeUndefined();
   });
 
+  it("a read that started before a send left changes nothing for it, also when that send failed: it may have landed (#164)", async () => {
+    const t = setup({ energy: 2 });
+    const early = readStarted(); // the status read starts ...
+    t.saver.tap("energy", 3); // ... the send leaves ...
+    await t.fail(0); // ... and gets no good answer
+    t.saver.serve({ energy: 4 }, early);
+    expect(t.view().picked.energy).toBe(2);
+    expect(t.view().tracks.energy).toMatchObject({ kind: "failed", value: 3 });
+    t.saver.serve({ energy: 4 }, readStarted()); // a read that started after the send counts
+    expect(t.view().picked.energy).toBe(4);
+  });
+
   it("an older read never overwrites what a newer read already served, whatever order they land in", () => {
     const t = setup();
     const a = readStarted();

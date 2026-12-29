@@ -3,6 +3,7 @@ package dev.opencoach.app.web
 import dev.opencoach.app.auth.ClientType
 import dev.opencoach.app.push.PushRelay
 import dev.opencoach.app.push.VapidKeyStore
+import dev.opencoach.core.model.UserId
 import dev.opencoach.core.notify.CallerSession
 import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.notify.InvalidFeelException
@@ -47,7 +48,21 @@ class NotificationController(private val service: NotificationService, private v
     fun vapidKey(): VapidKeyResponse = VapidKeyResponse((vapid.keys() ?: throw PushUnavailableException()).publicKeyBase64Url)
 
     @GetMapping("/settings")
-    fun settings(http: HttpServletRequest): NotificationSettingsResponse = service.settings(http.userId()).toResponse(service.hidden(http.userId()))
+    fun settings(http: HttpServletRequest): NotificationSettingsResponse = respond(http.userId(), service.settings(http.userId()))
+
+    /** The settings response with what the page does not show (`hidden`) and whether a reminder reaches a device (`reachesDevice`), ADR 0035 section 11.7. */
+    private fun respond(userId: UserId, settings: NotificationSettings) = settings.toResponse(service.hidden(userId), service.reachesDevice(userId, settings))
+
+    /**
+     * ADR 0035 section 11.7: the answer to "an evening reminder?". Writes only its own column, also for a person without a settings row; no consent
+     * check (a preference, not a health answer). 400 INVALID_PARAMETER when the body is not an object, 400 INVALID_NOTIFICATION_SETTINGS `field: on`
+     * when `on` is absent, null or not a boolean.
+     */
+    @PutMapping("/day-check")
+    fun saveDayCheck(@RequestBody(required = false) body: Any?, http: HttpServletRequest): NotificationSettingsResponse {
+        val on = bodyObject(body)["on"] as? Boolean ?: throw InvalidNotificationSettingsException("on")
+        return respond(http.userId(), service.saveDayCheck(http.userId(), on))
+    }
 
     /**
      * A1: every value is required; `types.weighIn` is ignored (the cadence decides) and so is `pausedUntil` (A3.5: a pause changes
@@ -66,8 +81,10 @@ class NotificationController(private val service: NotificationService, private v
                 bodyCheck = required(types.bodyCheck, "types.bodyCheck"),
                 garmin = required(types.garmin, "types.garmin"),
                 week = required(types.week, "types.week"),
-                // ADR 0034 section 7.1: an older client does not send it; the stored (or default) switch then stays as it is.
-                energyLow = types.energyLow ?: service.settings(http.userId()).types.energyLow,
+                // The two below are passed to the service as SENT (null = absent); the one upsert decides, so nothing is read here (a yes given
+                // in between cannot be written over).
+                energyLow = types.energyLow ?: true,
+                dayCheck = types.dayCheck,
             ),
             weighCadence = WeighCadence.entries.firstOrNull { it.name == body.weighCadence } ?: throw InvalidNotificationSettingsException("weighCadence"),
             quietFrom = time(body.quietFrom, "quietFrom"),
@@ -77,7 +94,8 @@ class NotificationController(private val service: NotificationService, private v
             pausedUntil = null,
             language = required(body.language, "language"),
         )
-        return service.saveSettings(http.userId(), settings).toResponse(service.hidden(http.userId()))
+        // ADR 0034 section 7.1 and ADR 0035 section 11.7: absent = unchanged; a dayCheck false never turns NULL (never asked) into an answer.
+        return respond(http.userId(), service.saveSettings(http.userId(), settings, energyLow = types.energyLow, dayCheck = types.dayCheck))
     }
 
     @PostMapping("/pause")
@@ -88,7 +106,7 @@ class NotificationController(private val service: NotificationService, private v
             "7d" -> PauseUntil.SEVEN_DAYS
             else -> throw InvalidNotificationSettingsException("until")
         }
-        return service.pause(http.userId(), until).toResponse(service.hidden(http.userId()))
+        return respond(http.userId(), service.pause(http.userId(), until))
     }
 
     @GetMapping("/devices")

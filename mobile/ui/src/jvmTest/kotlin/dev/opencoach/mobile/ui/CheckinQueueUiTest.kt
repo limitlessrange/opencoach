@@ -67,6 +67,31 @@ class CheckinQueueUiTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodes(spotWord(spotA, "Slechter") and selectedNode).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** #164: "Meegenomen" asks about the questions on the card NOW, so a spot that joins during the visit (its save failed) holds it back. */
+    @Test
+    fun `Meegenomen waits for a spot added during the visit`() = runDesktopComposeUiTest(393, 3000) {
+        val writes = mutableListOf<String>()
+        val seen = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        var host: AppHost? = null
+        val routes = mutableMapOf(put to checkinOk, followUp to """500 {"code":"INTERNAL"}""")
+        setContent { CheckinHarness.Today(noSpots(read("status")), routes, writes, gates = mapOf("/api/checkin/today" to gate), seen = seen, onHost = { host = it }) }
+        ready()
+        val reads = seen.count("/api/status")
+        tap(energyWord("Moe")) // slow
+        host?.stores?.today?.answerSpot(spotA, BodyAnswer.WORSE) // from the spot page: fails, and stands on the card
+        waitUntil(timeoutMillis = 10_000) { writes.count(followUp) == 1 }
+        waitForIdle()
+        gate.complete(Unit)
+        waitUntil(timeoutMillis = 10_000) { seen.count("/api/status") > reads }
+        Thread.sleep(1000)
+        waitForIdle()
+        assertTrue(textOf(TodayTags.CHECK_STATUS)?.startsWith("Meegenomen") == false, "not while the added spot is not stored: ${textOf(TodayTags.CHECK_STATUS)}")
+        routes[followUp] = followOk
+        host?.stores?.today?.answerSpot(spotA, BodyAnswer.WORSE)
+        waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_STATUS)?.startsWith("Meegenomen") == true }
+    }
+
     @Test
     fun `a check-in made elsewhere shows as stored when the status is read again`() = runDesktopComposeUiTest(393, 2400) {
         val writes = mutableListOf<String>()

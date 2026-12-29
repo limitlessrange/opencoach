@@ -22,9 +22,10 @@
 /api/display 3
 /api/energy/categories 2
 /api/energy/consent 2
-/api/energy/day 18  # a fixed number of reads (settings, moments, batteries, Garmin history, the day's dashboard); 5 moments became 8 with the same count
-/api/energy/patterns 15  # a fixed number of reads over the last 56 days; 5 moments became 8 with the same count
+/api/energy/day 21  # a fixed number of reads (settings, moments, batteries, Garmin history, the day's dashboard); 5 moments became 8 with the same count; one is the stored questions of the day (ADR 0034 section 20); one is the stored reminder answer for askReminderAt (ADR 0035 section 11.7); one is the offered exercise with the switch in ONE statement, run only on a complete day with a low part, which the seed is (ADR 0035 section 12.5; a day without one runs 20)
+/api/energy/patterns 15  # a fixed number of reads over the last 26 weeks (ADR 0034 section 19); 5 moments became 8 with the same count
 /api/energy/settings 2
+/api/energy/week 10  # a fixed number of reads over the 84 days (ADR 0034 section 23): the user or session read, settings, the connection, line points, own samples, moments, checks, battery days (two statements), own categories = 10; 5 moments stay the same count
 /api/exercises/{id} 1
 /api/exercises/{id}/photos/{n} 1
 /api/feedback 1
@@ -40,13 +41,13 @@
 /api/garmin/connection 3
 /api/healing/{part} 9
 /api/history 6
-/api/home 42
+/api/home 33  # one is the closed questions of Energie, which close the diary moment they lie in (ADR 0034 section 20.6)
 /api/insights 8
 /api/integrations 7
-/api/journal 6
+/api/journal 7  # one is the closed questions of Energie, which close the diary moment they lie in (ADR 0034 section 20.6)
 /api/notifications/app-push 1
 /api/notifications/devices 2
-/api/notifications/settings 7
+/api/notifications/settings 8  # the eighth is the devices list for reachesDevice (ADR 0035 section 11.7)
 /api/notifications/vapid-key 1
 /api/onboarding 2
 /api/setup 11
@@ -54,7 +55,7 @@
 /api/strength 15
 /api/strength/exercises/{key} 15
 /api/sync/status 9
-/api/week 39
+/api/week 40  # one of them is the week's Sunday message (ADR 0051); its other reads only run for the week it can be about
 /api/weight 7
 /api/workouts 3
 /api/workouts/manual 2

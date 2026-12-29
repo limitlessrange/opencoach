@@ -24,13 +24,18 @@ class JdbcProgressSnapshotRepository(private val jdbc: NamedParameterJdbcTemplat
             bodyBatteryCharged = rs.intOrNull("body_battery_charged"),
             bodyBatteryDrained = rs.intOrNull("body_battery_drained"),
             bodyBatteryLatest = rs.intOrNull("body_battery_latest"),
+            stressRestSeconds = rs.intOrNull("stress_rest_seconds"),
+            stressLowSeconds = rs.intOrNull("stress_low_seconds"),
+            stressMediumSeconds = rs.intOrNull("stress_medium_seconds"),
+            stressHighSeconds = rs.intOrNull("stress_high_seconds"),
         )
     }
 
     override fun latest(userId: UserId, date: LocalDate): ProgressSnapshot? = jdbc.query(
         """
         SELECT calendar_date, observed_at, steps, intensity_moderate, intensity_vigorous,
-               stress_avg, body_battery_charged, body_battery_drained, body_battery_latest
+               stress_avg, body_battery_charged, body_battery_drained, body_battery_latest,
+               stress_rest_seconds, stress_low_seconds, stress_medium_seconds, stress_high_seconds
         FROM daily_progress WHERE user_id = :userId AND calendar_date = :date ORDER BY observed_at DESC LIMIT 1
         """.trimIndent(),
         mapOf("userId" to userId.value, "date" to date),
@@ -42,10 +47,12 @@ class JdbcProgressSnapshotRepository(private val jdbc: NamedParameterJdbcTemplat
             """
             INSERT INTO daily_progress (
                 user_id, calendar_date, observed_at, steps, intensity_moderate, intensity_vigorous,
-                stress_avg, body_battery_charged, body_battery_drained, body_battery_latest)
+                stress_avg, body_battery_charged, body_battery_drained, body_battery_latest,
+                stress_rest_seconds, stress_low_seconds, stress_medium_seconds, stress_high_seconds)
             VALUES (
                 :userId, :date, :observedAt, :steps, :intensityModerate, :intensityVigorous,
-                :stressAvg, :bbCharged, :bbDrained, :bbLatest)
+                :stressAvg, :bbCharged, :bbDrained, :bbLatest,
+                :stressRest, :stressLow, :stressMedium, :stressHigh)
             ON CONFLICT (user_id, calendar_date, observed_at) DO NOTHING
             """.trimIndent(),
             MapSqlParameterSource()
@@ -58,6 +65,10 @@ class JdbcProgressSnapshotRepository(private val jdbc: NamedParameterJdbcTemplat
                 .addValue("stressAvg", snapshot.stressAvg)
                 .addValue("bbCharged", snapshot.bodyBatteryCharged)
                 .addValue("bbDrained", snapshot.bodyBatteryDrained)
-                .addValue("bbLatest", snapshot.bodyBatteryLatest),
+                .addValue("bbLatest", snapshot.bodyBatteryLatest)
+                .addValue("stressRest", snapshot.stressRestSeconds)
+                .addValue("stressLow", snapshot.stressLowSeconds)
+                .addValue("stressMedium", snapshot.stressMediumSeconds)
+                .addValue("stressHigh", snapshot.stressHighSeconds),
         ) == 1
 }

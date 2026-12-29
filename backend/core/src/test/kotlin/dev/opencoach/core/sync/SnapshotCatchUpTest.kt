@@ -37,6 +37,12 @@ class SnapshotCatchUpTest {
     private fun snapshotAt(observedAt: Instant, date: LocalDate = LocalDate.parse("2026-11-18")) =
         ProgressSnapshot(date, observedAt, 100, 1, 1, 30, 70, 60)
 
+    /** Every value [FakeGarminDataSource] returns, so the next attempt is Unchanged. */
+    private fun asTheSourceSays(date: LocalDate, observedAt: Instant) = ProgressSnapshot(
+        date, observedAt, 8000, 10, 5, 30, 70, 60,
+        stressRestSeconds = 30000, stressLowSeconds = 12000, stressMediumSeconds = 4000, stressHighSeconds = 900,
+    )
+
     private fun existing(age: Duration, date: LocalDate = LocalDate.parse("2026-11-18")) {
         repo.rows += snapshotAt(now - age, date)
     }
@@ -101,7 +107,7 @@ class SnapshotCatchUpTest {
         existing(Duration.ofMinutes(70), LocalDate.parse("2026-11-18"))
         repo.rows.clear()
         // Same values as the fake source returns, so the attempt is Unchanged and observed_at does not advance.
-        repo.rows += ProgressSnapshot(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70), 8000, 10, 5, 30, 70, 60)
+        repo.rows += asTheSourceSays(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70))
         val service = service()
 
         assertThat(service.snapshotIfDue(TEST_USER, maxAge, backoff)).isEqualTo(SnapshotOutcome.Unchanged)
@@ -197,7 +203,7 @@ class SnapshotCatchUpTest {
 
     @Test
     fun `a non-failed attempt still blocks for maxAge, not just the back-off`() {
-        repo.rows += ProgressSnapshot(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70), 8000, 10, 5, 30, 70, 60)
+        repo.rows += asTheSourceSays(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70))
         val service = service()
         assertThat(service.snapshotIfDue(TEST_USER, maxAge, backoff)).isEqualTo(SnapshotOutcome.Unchanged)
 
@@ -209,7 +215,7 @@ class SnapshotCatchUpTest {
 
     @Test
     fun `a Failed attempt followed by an Unchanged one switches back to the maxAge block`() {
-        repo.rows += ProgressSnapshot(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70), 8000, 10, 5, 30, 70, 60)
+        repo.rows += asTheSourceSays(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70))
         failing()
         val service = service()
         assertThat(service.snapshotIfDue(TEST_USER, maxAge, backoff)).isInstanceOf(SnapshotOutcome.Failed::class.java)
@@ -228,7 +234,7 @@ class SnapshotCatchUpTest {
     fun `an attempt only counts for its own calendar date in the sync zone`() {
         val zone = ZoneOffset.ofHours(1)
         now = Instant.parse("2026-11-18T22:40:00Z") // 23:40 on the 18th local
-        repo.rows += ProgressSnapshot(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70), 8000, 10, 5, 30, 70, 60)
+        repo.rows += asTheSourceSays(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70))
         val service = service(zone)
         assertThat(service.snapshotIfDue(TEST_USER, maxAge, backoff)).isEqualTo(SnapshotOutcome.Unchanged)
 
@@ -243,7 +249,7 @@ class SnapshotCatchUpTest {
         // The stored row is stale (70 min) and carries the fake source's values: the watch has not synced, so every
         // fetch is Unchanged and the stale row never advances. Clause (a) is therefore always true here; only the
         // attempt clause can keep ticks from calling Garmin.
-        repo.rows += ProgressSnapshot(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70), 8000, 10, 5, 30, 70, 60)
+        repo.rows += asTheSourceSays(LocalDate.parse("2026-11-18"), now - Duration.ofMinutes(70))
         val start = now
         val service = service()
         assertThat(service.snapshotIfDue(TEST_USER, maxAge, backoff)).isEqualTo(SnapshotOutcome.Unchanged)

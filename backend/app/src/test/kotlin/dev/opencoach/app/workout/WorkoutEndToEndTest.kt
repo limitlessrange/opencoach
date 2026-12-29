@@ -366,7 +366,28 @@ class WorkoutEndToEndTest {
         assertThat(keys(body, "$.response.mornings[0].readiness")).isEqualTo(setOf("status", "score", "band"))
         assertThat(keys(body, "$.response.mornings[0].hrvBand")).isEqualTo(setOf("lowUpper", "balancedLow", "balancedUpper"))
         assertThat(keys(body, "$.response.mornings[0].overlaps[0]")).isEqualTo(OVERLAP_KEYS)
-        assertThat(JsonPath.read<String>(body, "$.response.mornings[0].readiness.status")).isIn("OK", "INSUFFICIENT_DATA")
+        // Every seeded day is the same good day (sleep 80, HRV 55 in the balanced band, resting HR at its baseline), so all three read alike.
+        for (path in listOf("$.response.before.readiness", "$.response.mornings[0].readiness", "$.response.mornings[1].readiness")) {
+            assertThat(JsonPath.read<Map<String, Any?>>(body, path)).describedAs(path).isEqualTo(mapOf("status" to "OK", "score" to 92, "band" to "READY"))
+        }
+    }
+
+    @Test
+    fun `the heart rate of a long activity comes back reduced to 300 points, each the mean of its time bucket`() {
+        // 1000 samples, one a second: the first 4 (the first bucket) ramp 100 to 103, the rest are 120.
+        val bpms = IntArray(1000) { if (it < 4) 100 + it else 120 }
+        activities.saveFile(testUser(), activityFile(101, *bpms, start = Instant.parse("2026-11-19T07:00:00Z")))
+
+        mvc.get("/api/workouts/101").andExpect {
+            status { isOk() }
+            jsonPath("$.heartRate.sampleCount") { value(1000) }
+            jsonPath("$.heartRate.points.length()") { value(300) }
+            jsonPath("$.heartRate.points[0].t") { value(0) }
+            jsonPath("$.heartRate.points[0].bpm") { value(102) }
+            jsonPath("$.heartRate.points[1].t") { value(4) }
+            jsonPath("$.heartRate.points[1].bpm") { value(120) }
+            jsonPath("$.heartRate.points[299].t") { value(996) }
+        }
     }
 
     @Test

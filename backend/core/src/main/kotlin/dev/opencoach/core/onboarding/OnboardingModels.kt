@@ -1,6 +1,7 @@
 package dev.opencoach.core.onboarding
 
 import java.time.Instant
+import java.time.LocalDate
 
 /** The answer to "Heb je een Garmin?" (`user_onboarding.garmin_answer`, ADR 0033 section 8). Null = not answered. */
 enum class GarminAnswer { YES, NO }
@@ -56,6 +57,14 @@ data class StoredFunctions(
     val updatedAt: Instant,
     /** ADR 0034 section 1.1: the person touched the Energie switch (V50). */
     val energyChosen: Boolean = false,
+    /** ADR 0051 H1 (V70): the answer to "Hulp bij plannen". Not a [FunctionName]: it is no switch of [active] and no count (H3). */
+    val planningOn: Boolean = false,
+    /** When the person last answered; null = never answered. */
+    val planningChosenAt: Instant? = null,
+    /** The Friday of the one weekend in which the question was on a screen (H1, H8). */
+    val planningAskedOn: LocalDate? = null,
+    /** ADR 0051 H20 (V71): since when the job sends no proposals, because three in a row were ignored; null = not paused. */
+    val planningPausedAt: Instant? = null,
 )
 
 /** The step the person is on (ADR 0033 section 2). Declared in the flow's order. */

@@ -1,6 +1,7 @@
 package dev.opencoach.mobile
 
 import dev.opencoach.mobile.api.AdviceKind
+import dev.opencoach.mobile.api.AdviceState
 import dev.opencoach.mobile.api.StrengthExerciseDetail
 import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.OpenCoachApi
@@ -36,6 +37,8 @@ class StrengthStoreTest {
     /** Statuses the next writes answer with; empty = 200 with the overview minus the decided advice. */
     private val writeStatuses = ArrayDeque<HttpStatusCode>()
     private val decided = mutableSetOf<String>()
+    /** Milliseconds the next writes take before they answer; empty = at once. */
+    private val writeDelays = ArrayDeque<Long>()
 
     private val benchId = "UPDATE_WORKOUT:BENCH_PRESS.DUMBBELL_BENCH_PRESS:24801123073"
     private val squatId = "ADD_WEIGHT:SQUAT.GOBLET_SQUAT:24781100000"
@@ -57,8 +60,10 @@ class StrengthStoreTest {
                 req.method == HttpMethod.Get -> respond(Fixtures.adrStrengthExercise, HttpStatusCode.OK, json)
                 req.url.encodedPath.startsWith("/api/strength/advice/") -> {
                     val status = writeStatuses.removeFirstOrNull() ?: HttpStatusCode.OK
+                    writeDelays.removeFirstOrNull()?.let { kotlinx.coroutines.delay(it) }
                     if (status == HttpStatusCode.OK) {
-                        decided += listOf(benchId, squatId).first { req.url.encodedPath.contains(it.substringAfter(':').substringBefore(':')) }
+                        val id = listOf(benchId, squatId).first { req.url.encodedPath.contains(it.substringAfter(':').substringBefore(':')) }
+                        if (req.method == HttpMethod.Delete) decided -= id else decided += id
                         respond(overviewAfterDecisions(), status, json)
                     } else {
                         respond("""{"code":"BOOM"}""", status, json)
@@ -135,6 +140,61 @@ class StrengthStoreTest {
         store.dismiss(squatId)
         assertEquals(emptyList(), store.advice())
         advanceUntilIdle()
+        assertEquals(emptyList(), store.advice())
+    }
+
+    @Test
+    fun `the decided suggestions of the overview decode with their button`() {
+        val o = ApiJson.decodeFromString<StrengthOverview>(Fixtures.adrStrengthOverview)
+        assertEquals(listOf(AdviceState.DISMISSED), o.decided.map { it.decision })
+    }
+
+    @Test
+    fun `put back deletes the decision opens the suggestion again and says so once`() = runTest {
+        val store = StrengthStore(this, api())
+        store.overview.reload()
+        advanceUntilIdle()
+        store.done(benchId)
+        advanceUntilIdle()
+        var back = 0
+        store.putBack(benchId) { back++ }
+        store.putBack(benchId) { back++ }
+        advanceUntilIdle()
+        assertEquals(1, back)
+        assertTrue(benchId in store.advice())
+        assertEquals(1, calls.count { it.startsWith("DELETE /api/strength/advice/") })
+    }
+
+    @Test
+    fun `a failed put back is marked and saves on the next try`() = runTest {
+        val store = StrengthStore(this, api())
+        store.overview.reload()
+        advanceUntilIdle()
+        store.done(benchId)
+        advanceUntilIdle()
+        writeStatuses += HttpStatusCode.InternalServerError
+        var back = 0
+        store.putBack(benchId) { back++ }
+        advanceUntilIdle()
+        assertEquals(setOf(benchId), store.putBackFailed.value)
+        assertEquals(0, back)
+        assertTrue(benchId !in store.advice())
+        store.putBack(benchId) { back++ }
+        advanceUntilIdle()
+        assertTrue(store.putBackFailed.value.isEmpty())
+        assertEquals(1, back)
+    }
+
+    @Test
+    fun `an answer that lands after that of a later tap is read again`() = runTest {
+        val store = StrengthStore(this, api())
+        store.overview.reload()
+        advanceUntilIdle()
+        writeDelays += 1_000L
+        store.done(benchId)
+        store.dismiss(squatId)
+        advanceUntilIdle()
+        assertEquals(2, calls.count { it == "GET /api/strength" }, "the first answer came last: the server is asked how it stands now")
         assertEquals(emptyList(), store.advice())
     }
 

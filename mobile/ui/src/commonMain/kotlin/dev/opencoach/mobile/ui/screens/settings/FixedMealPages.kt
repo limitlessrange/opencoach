@@ -80,7 +80,8 @@ object FixedMealTags {
 @Composable
 internal fun ColumnScope.FixedMealsGroup(profile: CoachProfile, open: (String, String) -> Unit) {
     val lang = LocalLang.current
-    Group(lang.fixedMeal["fixedMeal.title"]) {
+    val shownMeals = profile.fixedMeals.map { FocusKeys.meal(it.id) }
+    Group(lang.fixedMeal["fixedMeal.title"], Modifier.savedFocus(FocusKeys.MEALS, present = shownMeals, own = true)) {
         Panel(Modifier.testTag(FixedMealTags.GROUP), padding = false) {
             if (profile.fixedMeals.isEmpty()) {
                 Text(
@@ -92,7 +93,7 @@ internal fun ColumnScope.FixedMealsGroup(profile: CoachProfile, open: (String, S
                 if (i > 0) Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                 val line = FixedMealText.line(m, lang)
                 GcListItem(
-                    line, Modifier.padding(horizontal = Gc.spacing.panel).testTag(FixedMealTags.ROW_PREFIX + m.id),
+                    line, Modifier.savedFocus(FocusKeys.meal(m.id)).padding(horizontal = Gc.spacing.panel).testTag(FixedMealTags.ROW_PREFIX + m.id),
                     onClick = { m.id?.let { open("fixed-meal", it) } }, spoken = line,
                 )
             }
@@ -117,7 +118,7 @@ internal fun FixedMealPage(coach: CoachStore, id: String, onBack: () -> Unit, de
         return
     }
     val scope = rememberCoroutineScope()
-    val form = remember(id) { FixedMealForm(scope, coach, meal, { lang }) }
+    val form = remember(id) { FixedMealForm(scope, coach, meal, { lang }).apply { focusOnSaved { FocusKeys.meal(id) } } }
     val rows by form.items.collectAsState()
     // The editor closed (Annuleren, Opslaan, back): an estimate still running is dropped (F34.6d).
     androidx.compose.runtime.DisposableEffect(form) { onDispose { form.cancelEstimate() } }
@@ -147,7 +148,11 @@ internal fun FixedMealPage(coach: CoachStore, id: String, onBack: () -> Unit, de
         FixedItemsSection(form, rows, saving, autoFill = debug == "fill")
         ConfirmCard(confirmer)
         SetApartAction(lang.fixedMeal["fixedMeal.remove"], null, {
-            confirmer.ask(lang.fixedMeal["fixedMeal.remove"], lang.fixedMeal["fixedMeal.remove"]) { coach.removeFixedMeal(id); onBack() }
+            confirmer.ask(lang.fixedMeal["fixedMeal.remove"], lang.fixedMeal["fixedMeal.remove"]) {
+                SavedFocus.wanted.value = FocusKeys.afterRemoval(state.value.fixedMeals, meal, { FocusKeys.meal(it.id) }, FocusKeys.MEALS)
+                coach.removeFixedMeal(id)
+                onBack()
+            }
         }, Modifier.testTag(FixedMealTags.REMOVE))
     }
 }

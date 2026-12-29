@@ -39,6 +39,8 @@ object SoftHyphens {
         "onbe·werkt", "ultra·bewerkt", "ultra·bewerkte", "keuken·ingre·diënt", "keuken·ingre·diënten",
         // ADR 0022 F38: the new sentence on Dagdoel ("target.learn.complete") broke inside this word at AX5 on 320 pt.
         "op·ge·schreven",
+        // #340 (ADR 0034 section 22): "energy.explain.ahead" says "een verwachting" / "an expectation"; broke inside its word at AX5.
+        "ver·wach·ting", "expec·tation",
         // #77: every part fits a 303 pt column at AX5 with its "-" (the dictionary-wide measure of p1-app-rulings.md); the test
         // `SoftHyphenFitTest` keeps this table from falling behind the words of the app.
         "aandoe·ning", "aange·geven", "aange·maakt", "abdom·inals", "acclima·tization", "adduc·toren", "admin·istrator", "agenda·links", "agenda·titels", "ant·woorden",
@@ -53,11 +55,13 @@ object SoftHyphens {
         "onder·armen", "onder·benen", "onder·broken", "onder·delen", "onder·houden", "ont·koppelen", "ont·spannen", "onzicht·baar", "on·boarding", "on·onder·broken",
         "op·gebouwd", "op·gehaalde", "op·gehoogd", "op·genomen", "op·geslagen", "over·reaching", "pannen·koek", "perfor·mance", "phos·phorus", "photo·graph",
         "prescrip·tion", "procent·punt", "reserve·model", "richt·waarde", "samen·hang", "samen·hangen", "sand·wiches", "sauna·dagen", "schat·tingen", "scherm·gebruik",
-        "schom·me·ling", "schouder·blad", "server·adres", "sport·massage·dagen", "start·com·mando", "stretch·dagen", "stuur·tekens", "sugges·tions", "terug·kijken",
+        "schom·me·ling", "schouder·blad", "server·adres", "sport·massage·dagen", "start·com·mando", "stretch·dagen", "stuur·tekens", "sugges·tions", "terug·kijken", "midder·nacht",
         "terug·zetten", "test·melding", "toe·gevoegd", "toe·gevoegde", "toe·stemming", "tussen·door", "uit·schakelen", "unbal·anced", "uninter·rupted", "unpro·cessed",
         "unreach·able", "van·ochtend", "veran·derde", "veran·deren", "verloop·datum", "verplaat·sen", "verschij·nen", "verscho·ven", "versleu·telde", "verwij·deren",
         "ver·brandde", "voor·gekomen", "wacht·woord", "weeg·dagen", "weeg·schaal", "week·oordeel", "wegge·laten", "zoek·woorden", "zondag·avond",
         "rotator·cuff", "knie·holte", "voet·zool", "boven·rug", "onder·rug",
+        // #337: the explain sentence of a card that is not clear ("... toeval onwaarschijnlijk is") broke inside the word at AX5.
+        "on·waar·schijn·lijk",
         // ADR 0046 (#41): routes.note, "De kaart van je buitentrainingen", is too wide whole at AX5.
         "buiten·trainingen",
         // Found by `SoftHyphenFitTest` when it was written (weight 750 and the example domain's placeholders).
@@ -76,6 +80,8 @@ object SoftHyphens {
         // #323, the pages first photographed at the largest size: an evening in the coach's own words ("Woensdaga-vond"), and the names on an exercise page.
         "maandag·avond", "dinsdag·avond", "woensdag·avond", "donder·dag·avond", "vrijdag·avond", "zater·dag·avond",
         "boven·been", "onder·been", "binnen·kant", "buiten·kant", "oefe·ning",
+        // ADR 0051 step 2 (week.msg.undo.over, "Terugdraaien kan niet meer.") was 328 pt whole at AX5.
+        "terug·draaien",
     )
 
     /** #87: the sides of a body part are joined to it ("Linkerheupbuiger", `BodyParts`): a point after the prefix, then those of the rest. */

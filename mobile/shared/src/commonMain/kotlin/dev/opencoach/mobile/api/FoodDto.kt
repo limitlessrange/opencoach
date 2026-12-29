@@ -267,7 +267,7 @@ data class PlannedMealItem(
     val kcalPerServing: Double? = null,
     val proteinPerServingG: Double? = null,
     val logged: Boolean = false,
-    /** ADR 0022 F35: marked "Niet gegeten" for this day (true only while not logged); absent = false (an older server). */
+    /** ADR 0022 F35: marked "Niet gegeten" for this day (true only while not logged); the server always sends it (F35.3). */
     val skipped: Boolean = false,
 ) {
     /** One identity for both kinds: the busy and failed sets and the match with a logged entry ([FoodEntry.plannedKey]). */
@@ -303,6 +303,8 @@ data class FoodDay(
     val micros: MicroDayDto? = null,
     /** ADR 0042 section 7: the day's ultra-processed share; null = no block (GARMIN or NONE intake, a stub scenario or an older server). */
     val nova: NovaDayDto? = null,
+    /** ADR 0022 F40: the state of the day's log; null for today and later, without an intake, or from an older server. */
+    val logStatus: LogStatus? = null,
 )
 
 /** An Open Food Facts product (barcode lookup and search). */
@@ -321,6 +323,8 @@ data class FoodProduct(
     /** ADR 0022 F28.3: `OFF` (absent reads as OFF) or `OWN`; an own product's `code` is its barcode, else `own:<id>` (a client key). */
     val source: FoodSource = FoodSource.OFF,
     val ownProductId: Long? = null,
+    /** ADR 0042, amendment 2026-12-26: the group of an Open Food Facts product; null for an own product, and from an older server. */
+    val nova: NovaDto? = null,
 ) {
     val own: Boolean get() = source == FoodSource.OWN && ownProductId != null
 }
@@ -507,6 +511,8 @@ data class EstimateItem(
     val nova: NovaDto? = null,
     /** ADR 0029 P6: what the person can choose instead, whole items for the same amount: products, then the model's own estimate ([product] null). Empty = no choice. */
     val options: List<EstimateItem> = emptyList(),
+    /** ADR 0029 P7: a product was named but Open Food Facts gave no answer; absent otherwise and on an older server. */
+    val lookupFailed: Boolean = false,
 )
 
 /** [assumption]: the model's one clause (at most 160 characters), e.g. "ongeveer 1 bord, ~450 g"; null when it said none. */

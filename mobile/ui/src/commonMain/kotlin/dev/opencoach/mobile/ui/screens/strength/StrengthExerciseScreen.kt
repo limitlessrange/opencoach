@@ -27,6 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -145,6 +149,7 @@ const val PIN_FAILED_TAG = "strength.pin.failed"
 const val E1RM_EXPLAIN_TAG = "strength.e1rm.explain"
 const val STRENGTH_LINE_CHART_TAG = "strength.chart.top"
 const val STRENGTH_LINE_END_TAG = "strength.chart.top.end"
+const val STRENGTH_LINE_START_TAG = "strength.chart.top.start"
 const val STRENGTH_BAR_CHART_TAG = "strength.chart.volume"
 const val STRENGTH_BAR_END_TAG = "strength.chart.volume.end"
 
@@ -181,10 +186,13 @@ private fun TopCard(d: StrengthExerciseDetail) {
             Text(StrengthText.topTakeaway(chart, lang), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
             val end = t.kg(StrengthText.kg(chart.last, lang))
             // Drawn only (#304): the sentence above it says both weights, the list below it each session.
-            Box(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
-                LineChart(chart, end)
+            val start = StrengthText.startLabel(chart, lang)
+            // A start label of a high first point stands above the plot (#202.2): where the 14 dp over the plot are not enough, the plot moves down.
+            val startRoom = start?.let { startLabelHeight(it) + START_LABEL_GAP - TOP_PLOT * TopScale(chart).frac(chart.first) } ?: 0.dp
+            Box(Modifier.padding(top = maxOf(14.dp, startRoom)).clearAndSetSemantics { }) {
+                LineChart(chart, end, start)
             }
-            PeriodAndKey(rangeCaption(d, lang), Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            PeriodAndKey(StrengthText.periodLabel(d, lang), Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 if (chart.planned.isNotEmpty()) Text(if (StrengthText.plannedSame(d)) t.plannedSameKey else t.plannedKey, style = Gc.type.chartKey, color = c.ink2)
             }
         }
@@ -208,12 +216,22 @@ private fun VolumeCard(d: StrengthExerciseDetail) {
             Box(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
                 BarChart(chart, t.kg(last))
             }
-            Text(rangeCaption(d, lang), style = Gc.type.chart, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
+            Text(StrengthText.periodLabel(d, lang), style = Gc.type.chart, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
 
-private fun rangeCaption(d: StrengthExerciseDetail, lang: dev.opencoach.mobile.i18n.Lang) = "${formatDayShort(d.from, lang)} – ${formatDayShort(d.to, lang)}"
+/** The height of the top-weight plot, and the air between a point and its start label. */
+private val TOP_PLOT = 96.dp
+private val START_LABEL_GAP = 4.dp
+
+@Composable
+private fun startLabelHeight(label: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = Gc.type.chart
+    return remember(label, style, density) { with(density) { measurer.measure(label, style, softWrap = false).size.height.toDp() } }
+}
 
 /** The scale of the top-weight chart, y = union(data, planned) ± 12 %: the plot and the end label read the same [lo] and [hi]. */
 internal class TopScale(chart: StrengthChart) {
@@ -235,12 +253,12 @@ private fun volumeMax(chart: StrengthChart): Double = (chart.points.maxOf { it.v
 
 /** Top weight: a 2 pt ink line, "now" as a ringed dot, the planned weight dashed; y = union(data, planned) ± 12 %. */
 @Composable
-private fun LineChart(chart: StrengthChart, endLabel: String) {
+private fun LineChart(chart: StrengthChart, endLabel: String, startLabel: String?) {
     val c = Gc.colors
     val scale = TopScale(chart)
     val lo = scale.lo
     val hi = scale.hi
-    val height = 96.dp
+    val height = TOP_PLOT
     // The end label sits ON the last value (v4 section 6 rule 9), not mid-height; its room follows the label at large text (#283, `rememberEndLabel`).
     val end = rememberEndLabel(endLabel, Gc.type.chartEnd)
     val frac = scale.frac(chart.last)
@@ -266,6 +284,21 @@ private fun LineChart(chart: StrengthChart, endLabel: String) {
             }
         }
         Text(endLabel, style = Gc.type.chartEnd, color = c.ink, modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(height, frac)).testTag(STRENGTH_LINE_END_TAG))
+        if (startLabel != null) {
+            val first = chart.points.first()
+            Text(
+                startLabel, style = Gc.type.chart, color = c.ink2,
+                modifier = Modifier.layout { measurable, constraints ->
+                    val placed = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        // Left-aligned at the first point's x, 4 pt above the point.
+                        val x = (first.x * (constraints.maxWidth - end.gutter.toPx())).toInt()
+                        val y = (height.toPx() * scale.frac(first.value) - START_LABEL_GAP.toPx()).toInt() - placed.height
+                        placed.place(x, y)
+                    }
+                }.testTag(STRENGTH_LINE_START_TAG),
+            )
+        }
     }
 }
 

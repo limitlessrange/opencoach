@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -335,6 +337,72 @@ class CoachStoreTest {
         coach.setEnabled(true) { done++ }
         advanceUntilIdle()
         assertEquals(1, done)
+    }
+
+    // ---- #329: "Opnieuw" beside "Niet opgeslagen" repeats the save that failed ----
+
+    @Test
+    fun `turning the coach off that failed is sent again once by its Opnieuw`() = runTest {
+        stored = stored.copy(enabled = true)
+        val server = server()
+        val coach = coach(server)
+        coach.reload()
+        advanceUntilIdle()
+        val base = server.handler
+        server.handler = { m, p, q, b -> if (m == "PUT") Answer(500, problem("BOOM")) else base(m, p, q, b) }
+        coach.setEnabled(false)
+        advanceUntilIdle()
+        assertEquals(CoachNotice.FAILED, coach.notice.value)
+        val again = assertNotNull(coach.again.value)
+        server.handler = base
+        val puts = server.seen.count { it.method == "PUT" }
+        again()
+        assertNull(coach.notice.value, "the line goes with the tap")
+        assertNull(coach.again.value, "so a second tap finds nothing")
+        advanceUntilIdle()
+        assertEquals(puts + 1, server.seen.count { it.method == "PUT" })
+        assertTrue(!coach.saved().enabled)
+        assertEquals(CoachNotice.OFF_DONE, coach.notice.value)
+    }
+
+    @Test
+    fun `a removal that failed can be repeated and one that fails again can be repeated again`() = runTest {
+        val server = server()
+        val coach = coach(server)
+        val base = server.handler
+        coach.removeModel()
+        advanceUntilIdle()
+        val first = server.seen.count { it.method == "DELETE" }
+        assertNotNull(coach.again.value)()
+        advanceUntilIdle()
+        assertEquals(CoachNotice.FAILED, coach.notice.value)
+        assertEquals(first + 1, server.seen.count { it.method == "DELETE" })
+        server.handler = { m, p, q, b -> if (m == "DELETE") Answer(204, "") else base(m, p, q, b) }
+        assertNotNull(coach.again.value)()
+        advanceUntilIdle()
+        assertEquals(first + 2, server.seen.count { it.method == "DELETE" })
+        assertNull(coach.notice.value)
+    }
+
+    @Test
+    fun `turning the coach on and the form offer no Opnieuw`() = runTest {
+        val server = server()
+        val coach = coach(server)
+        coach.reload()
+        advanceUntilIdle()
+        val base = server.handler
+        coach.removeModel()
+        advanceUntilIdle()
+        assertNotNull(coach.again.value, "an older failure left one")
+        server.handler = { m, p, q, b -> if (m == "PUT") Answer(500, problem("BOOM")) else base(m, p, q, b) }
+        coach.setEnabled(true)
+        advanceUntilIdle()
+        assertEquals(CoachNotice.FAILED, coach.notice.value)
+        assertNull(coach.again.value, "the coach goes on only through the sheet that says what goes along")
+        coach.save(coach.saved().copy(goalText = "Marathon"))
+        advanceUntilIdle()
+        assertEquals(CoachNotice.FAILED, coach.notice.value)
+        assertNull(coach.again.value, "Opslaan stands in the form's bar")
     }
 
     @Test

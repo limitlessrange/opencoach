@@ -74,12 +74,12 @@ object Bedtime {
     private const val MINUTES_PER_DAY = 1_440
 }
 
-/** ADR 0014 S12: the first ranked OK + CLEAR + BETTER TYPE/TIME_OF_DAY card whose type fits today, with its points. */
+/** ADR 0014 S12: the first ranked OK + CLEAR + BETTER TYPE/TIME_OF_DAY card whose type fits today, with its points; never one with `fixedDays` (#337). */
 object EffectOfTheDayRule {
     fun pick(evaluation: InsightsEvaluation, fitsOk: List<FitOk>): EffectOfTheDay? {
         val ok = fitsOk.map { it.typeKey }.toSet()
         val card = evaluation.result.cards.firstOrNull {
-            it.status == CardStatus.OK && it.strength == Strength.CLEAR && it.headline?.valence == Valence.BETTER &&
+            it.status == CardStatus.OK && it.strength == Strength.CLEAR && !it.fixedDays && it.headline?.valence == Valence.BETTER &&
                 (it.kind == CardKind.TYPE || it.kind == CardKind.TIME_OF_DAY) && it.typeKey in ok
         } ?: return null
         return EffectOfTheDay(card, evaluation.sessionPoints(card))

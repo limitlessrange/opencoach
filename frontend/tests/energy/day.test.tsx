@@ -2,9 +2,10 @@
 // theirs (2026-12-07 13:55Z = 14:55 in Amsterdam), the backend is a stub fetch that records every call and can hold an answer.
 process.env.TZ = "Europe/Amsterdam";
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EnergyDayView } from "@/components/energy/EnergyDayView";
+import { LangProvider } from "@/components/i18n/LangProvider";
 import { dictionaries } from "@/lib/i18n";
 import { json } from "../week/fixtures";
 import { clock, fixture, fixture35, type Fixture } from "./dayFixtures";
@@ -130,15 +131,17 @@ describe("logging a moment", () => {
     fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
     await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(1));
     fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
+    await settle();
+    expect(api.count("PUT", "/api/energy/moments/")).toBe(1); // the retry stands in the line of its id: it goes when the first has ended
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: e["energy.log.undo"] }));
+    const ok = (c: Call) => json({ id: c.path.split("/").pop(), ...c.body, date: "2026-12-07" });
+    held[0].release(ok(api.calls.filter((c) => c.method === "PUT")[0]));
     await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(2));
     const puts = api.calls.filter((c) => c.method === "PUT");
     expect(puts[1].path).toBe(puts[0].path);
-    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: e["energy.log.undo"] }));
-    const ok = (c: Call) => json({ id: c.path.split("/").pop(), ...c.body, date: "2026-12-07" });
-    held[1].release(ok(puts[1])); // the newer PUT answers first
     await settle();
-    expect(api.count("DELETE", "/api/energy/moments/")).toBe(0); // the older one could still arrive after a DELETE
-    held[0].release(ok(puts[0]));
+    expect(api.count("DELETE", "/api/energy/moments/")).toBe(0); // the DELETE waits for the second PUT too
+    held[1].release(ok(puts[1]));
     await waitFor(() => expect(api.count("DELETE", "/api/energy/moments/")).toBe(1));
   });
 
@@ -175,6 +178,281 @@ describe("logging a moment", () => {
     const put = api.last("PUT", "/api/energy/moments/") as Call;
     held.release(json({ id: put.path.split("/").pop(), ...put.body, date: "2026-12-07" }));
     await waitFor(() => expect(api.count("DELETE", "/api/energy/moments/")).toBe(1));
+  });
+
+  it("an edit of the time while the first PUT of the moment is open is sent only after it ended, and the edit's time wins", async () => {
+    const held = gate();
+    let n = 0;
+    const api = backend(fixture("energy-day-ok-fine"), (c) => (c.method === "PUT" && n++ === 0 ? held.promise : undefined));
+    await mount();
+    fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
+    await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(1));
+    fireEvent.click(await screen.findByRole("button", { name: /^Nap\s*14:55/ }));
+    const sheet = within(await screen.findByRole("dialog"));
+    fireEvent.change(sheet.getByLabelText(e["energy.moment.time"]), { target: { value: "14:30" } });
+    fireEvent.click(sheet.getByRole("button", { name: e["energy.save"] }));
+    await settle();
+    expect(api.count("PUT", "/api/energy/moments/")).toBe(1); // the edit waits
+    const first = api.calls.filter((c) => c.method === "PUT")[0];
+    held.release(json({ id: first.path.split("/").pop(), ...first.body, date: "2026-12-07" }));
+    await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(2));
+    const puts = api.calls.filter((c) => c.method === "PUT");
+    expect(puts[1].path).toBe(puts[0].path);
+    expect(String(puts[1].body?.at)).toMatch(/T13:30:00\.000Z$/);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Nap\s*14:30/ })).toBeInTheDocument());
+  });
+
+  describe("the writes of one moment go one after the other (ADR 0034 section 20.14, #355)", () => {
+    const ok = (c: Call) => json({ id: c.path.split("/").pop(), ...c.body, date: "2026-12-07" });
+    /** A new moment whose first PUT is held; its row is open in the moment sheet with the time changed and "Opslaan" tapped (the edit waits). */
+    async function editWaiting(time: string) {
+      const held = gate();
+      let n = 0;
+      const api = backend(fixture("energy-day-ok-fine"), (c) => (c.method === "PUT" && n++ === 0 ? held.promise : undefined));
+      await mount();
+      fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
+      await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(1));
+      const edit = async (t: string) => {
+        fireEvent.click(await screen.findByRole("button", { name: /^Nap\s*\d\d:\d\d/ }));
+        const sheet = within(await screen.findByRole("dialog"));
+        fireEvent.change(sheet.getByLabelText(e["energy.moment.time"]), { target: { value: t } });
+        fireEvent.click(sheet.getByRole("button", { name: e["energy.save"] }));
+        await settle();
+        return sheet;
+      };
+      const sheet = await edit(time);
+      return { held, api, sheet, edit, first: () => api.calls.filter((c) => c.method === "PUT")[0] };
+    }
+    const undo = () => fireEvent.click(within(screen.getByRole("status", { hidden: true })).getByRole("button", { name: e["energy.log.undo"], hidden: true }));
+    const methods = (api: { calls: Call[] }) => api.calls.filter((c) => c.method !== "GET").map((c) => c.method);
+
+    it("an edit, then \"Ongedaan maken\": the edit is not sent, the last request is the DELETE", async () => {
+      const t = await editWaiting("14:30");
+      undo();
+      t.held.release(ok(t.first()));
+      await waitFor(() => expect(t.api.count("DELETE", "/api/energy/moments/")).toBe(1));
+      await settle();
+      expect(methods(t.api)).toEqual(["PUT", "DELETE"]);
+    });
+
+    it("an edit, then \"Verwijderen\" in the sheet: the edit is not sent, the last request is the DELETE", async () => {
+      const t = await editWaiting("14:30");
+      fireEvent.click(t.sheet.getByRole("button", { name: e["energy.delete"] }));
+      t.held.release(ok(t.first()));
+      await waitFor(() => expect(t.api.count("DELETE", "/api/energy/moments/")).toBe(1));
+      await settle();
+      expect(methods(t.api)).toEqual(["PUT", "DELETE"]);
+    });
+
+    it("two edits while the first PUT is open: only the newest arrives", async () => {
+      const t = await editWaiting("14:30");
+      fireEvent.click(t.sheet.getByRole("button", { name: e["energy.cancel"] }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await t.edit("14:20");
+      t.held.release(ok(t.first()));
+      await waitFor(() => expect(t.api.count("PUT", "/api/energy/moments/")).toBe(2));
+      await settle();
+      const puts = t.api.calls.filter((c) => c.method === "PUT");
+      expect(puts).toHaveLength(2);
+      expect(String(puts[1].body?.at)).toMatch(/T13:20:00\.000Z$/);
+    });
+
+    it("closing the sheet does not take a tapped Opslaan back: the edit is still sent", async () => {
+      const t = await editWaiting("14:30");
+      fireEvent.click(t.sheet.getByRole("button", { name: e["energy.cancel"] }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      t.held.release(ok(t.first()));
+      await waitFor(() => expect(t.api.count("PUT", "/api/energy/moments/")).toBe(2));
+      expect(String((t.api.last("PUT", "/api/energy/moments/") as Call).body?.at)).toMatch(/T13:30:00\.000Z$/);
+      expect(await screen.findByRole("button", { name: /^Nap\s*14:30/ })).toBeInTheDocument(); // the answer lands on the row, the sheet is gone
+    });
+
+    it("the same tile tapped again after an edit is a new moment: the edit is sent and keeps its time", async () => {
+      const t = await editWaiting("14:30");
+      fireEvent.click(t.sheet.getByRole("button", { name: e["energy.cancel"] }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
+      t.held.release(ok(t.first()));
+      await waitFor(() => expect(t.api.count("PUT", "/api/energy/moments/")).toBe(3));
+      const puts = t.api.calls.filter((c) => c.method === "PUT");
+      const same = puts.filter((c) => c.path === t.first().path);
+      expect(same).toHaveLength(2);
+      expect(String(same[1].body?.at)).toMatch(/T13:30:00\.000Z$/);
+    });
+
+    it("a delete, then undo of it while the DELETE is open: the PUT goes only after the DELETE has ended", async () => {
+      const held = gate();
+      const api = backend(fixture("energy-day-ok-mixed"), (c) => (c.method === "DELETE" ? held.promise : undefined));
+      await mount();
+      fireEvent.click(screen.getByRole("button", { name: /^Nap\s*40 min\s*13:00/ }));
+      fireEvent.click(await screen.findByRole("button", { name: e["energy.delete"] }));
+      await waitFor(() => expect(api.count("DELETE", "/api/energy/moments/")).toBe(1));
+      fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: e["energy.log.undo"] }));
+      await settle();
+      expect(api.count("PUT", "/api/energy/moments/")).toBe(0);
+      held.release(new Response(null, { status: 204 }));
+      await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(1));
+      expect(methods(api)).toEqual(["DELETE", "PUT"]);
+    });
+
+    it("a failed DELETE after a skipped edit brings back the moment as the server has it (the first save's time)", async () => {
+      const t = await editWaiting("14:30");
+      const first = t.first();
+      undo();
+      // the DELETE fails; the server still holds the first save
+      vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => (init?.method === "DELETE" ? fail() : path.startsWith("/api/energy/day") ? json({ ...fixture("energy-day-ok-fine"), moments: [{ id: first.path.split("/").pop(), ...first.body, effect: null, asked: false }] }) : json({ code: "X" }, 500))));
+      t.held.release(ok(first));
+      await waitFor(() => expect(screen.getByRole("status", { hidden: true })).toHaveTextContent(e["energy.saveFailed"]));
+      expect(screen.getByRole("button", { name: /^Nap\s*14:55/, hidden: true })).toBeInTheDocument();
+    });
+
+    const line = () => screen.getByRole("status", { hidden: true });
+    const closeSheet = async (sheet: ReturnType<typeof within>) => {
+      fireEvent.click(sheet.getByRole("button", { name: e["energy.cancel"] }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    };
+    /** The nap of 13:00 in the mixed day, moved to `time` in its sheet, "Opslaan" tapped. */
+    async function moveNap(time: string) {
+      fireEvent.click(await screen.findByRole("button", { name: /^Nap\s*40 min\s*13:00/ }));
+      const sheet = within(await screen.findByRole("dialog"));
+      fireEvent.change(sheet.getByLabelText(e["energy.moment.time"]), { target: { value: time } });
+      fireEvent.click(sheet.getByRole("button", { name: e["energy.save"] }));
+      await settle();
+      return sheet;
+    }
+    /** "Gisteren": a new nap at 15:00, "Opslaan" tapped. */
+    async function newYesterday() {
+      await mount("2026-12-06");
+      fireEvent.click((await openGrid(e["energy.log.askYesterday"])).getByRole("button", { name: e["energy.cat.NAP"] }));
+      const sheet = within(await screen.findByRole("dialog"));
+      fireEvent.change(sheet.getByLabelText(e["energy.moment.time"]), { target: { value: "15:00" } });
+      fireEvent.click(sheet.getByRole("button", { name: e["energy.save"] }));
+      await settle();
+      return sheet;
+    }
+
+    it("a delete after an edit that was already sent, then its undo: the edit's time is put back, never the old one", async () => {
+      const held = gate();
+      let n = 0;
+      const api = backend(fixture("energy-day-ok-mixed"), (c) => (c.method === "PUT" && n++ === 0 ? held.promise : undefined));
+      await mount();
+      await closeSheet(await moveNap("13:20"));
+      expect(api.count("PUT", "/api/energy/moments/")).toBe(1); // on its way; the row still says 13:00
+      fireEvent.click(screen.getByRole("button", { name: /^Nap\s*40 min\s*13:00/ }));
+      fireEvent.click(await screen.findByRole("button", { name: e["energy.delete"] }));
+      held.release(ok(api.last("PUT", "/api/energy/moments/") as Call));
+      await waitFor(() => expect(api.count("DELETE", "/api/energy/moments/")).toBe(1));
+      await settle();
+      fireEvent.click(within(line()).getByRole("button", { name: e["energy.log.undo"] }));
+      await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(2));
+      expect(String((api.last("PUT", "/api/energy/moments/") as Call).body?.at)).toMatch(/T12:20:00/);
+      expect(await screen.findByRole("button", { name: /^Nap\s*40 min\s*13:20/ })).toBeInTheDocument();
+    });
+
+    it("a failed DELETE brings back what the last read showed, not an older answer to a save", async () => {
+      const day = fixture("energy-day-ok-mixed") as Fixture & { moments: { category: string | null; at: string }[] };
+      const elsewhere = { ...day, moments: day.moments.map((m) => (m.category === "NAP" ? { ...m, at: "2026-12-07T12:45:00Z" } : m)) };
+      const after = gate();
+      let reads = 0;
+      const api = backend(day, (c) => {
+        if (c.method === "DELETE") return fail();
+        if (c.method === "GET" && c.path.startsWith("/api/energy/day")) return ++reads === 1 ? json(day) : reads === 2 ? json(elsewhere) : after.promise;
+        return undefined;
+      });
+      await mount();
+      await moveNap("13:20"); // the answer to this save is kept
+      await screen.findByRole("button", { name: /^Nap\s*40 min\s*13:20/ });
+      window.dispatchEvent(new Event("focus")); // another device moved it to 13:45 since
+      fireEvent.click(await screen.findByRole("button", { name: /^Nap\s*40 min\s*13:45/ }));
+      fireEvent.click(await screen.findByRole("button", { name: e["energy.delete"] }));
+      await waitFor(() => expect(line()).toHaveTextContent(e["energy.saveFailed"]));
+      expect(api.count("DELETE", "/api/energy/moments/")).toBe(1);
+      expect(screen.getByRole("button", { name: /^Nap\s*40 min\s*13:45/ })).toBeInTheDocument();
+      after.release(json(elsewhere));
+      await settle();
+    });
+
+    it("a new moment whose save fails after its sheet was closed: the page says it was not logged", async () => {
+      const held = gate();
+      backend(fixture("energy-day-yesterday"), (c) => (c.method === "PUT" ? held.promise : undefined));
+      await closeSheet(await newYesterday());
+      held.release(fail());
+      await waitFor(() => expect(line()).toHaveTextContent(e["energy.log.failed"]));
+      expect(screen.queryByRole("button", { name: /^Nap/ })).not.toBeInTheDocument();
+    });
+
+    it("an edit that fails after its sheet was closed: the page says it was not saved and the row keeps its time; with the sheet open only the sheet says it", async () => {
+      const held = [gate(), gate()];
+      let n = 0;
+      backend(fixture("energy-day-ok-mixed"), (c) => (c.method === "PUT" ? held[n++].promise : undefined));
+      await mount();
+      await closeSheet(await moveNap("13:20"));
+      held[0].release(fail());
+      await waitFor(() => expect(line()).toHaveTextContent(e["energy.saveFailed"]));
+      expect(screen.getByRole("button", { name: /^Nap\s*40 min\s*13:00/ })).toBeInTheDocument();
+      cleanup();
+      n = 1;
+      await mount();
+      const sheet = await moveNap("13:20");
+      held[1].release(fail());
+      expect(await sheet.findByRole("alert")).toHaveTextContent(e["energy.saveFailed"]);
+      expect(screen.queryByText(e["energy.saveFailed"], { selector: "[role=status] *, [role=status]" })).toBeNull();
+    });
+
+    it("a stored edit whose sheet was closed and then one that fails: the row shows the stored time", async () => {
+      const held = [gate(), gate()];
+      const puts: Call[] = [];
+      let mounted = false;
+      backend(fixture("energy-day-ok-mixed"), (c) => {
+        if (c.method === "PUT") return held[puts.push(c) - 1].promise;
+        return mounted && c.method === "GET" && c.path.startsWith("/api/energy/day") ? gate().promise : undefined;
+      });
+      await mount();
+      mounted = true;
+      await closeSheet(await moveNap("13:20"));
+      await closeSheet(await moveNap("13:40"));
+      held[0].release(ok(puts[0]));
+      await waitFor(() => expect(puts).toHaveLength(2));
+      held[1].release(fail());
+      await waitFor(() => expect(line()).toHaveTextContent(e["energy.saveFailed"]));
+      expect(screen.getByRole("button", { name: /^Nap\s*40 min\s*13:20/ })).toBeInTheDocument();
+    });
+
+    it("the first save fails and then the edit that waited too: the row and its \"logged\" line go, the page says it was not logged", async () => {
+      const held = [gate(), gate()];
+      let n = 0;
+      const api = backend(fixture("energy-day-ok-fine"), (c) => (c.method === "PUT" ? held[n++].promise : undefined));
+      await mount();
+      fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Nap\s*14:55/ }));
+      const sheet = within(await screen.findByRole("dialog"));
+      fireEvent.change(sheet.getByLabelText(e["energy.moment.time"]), { target: { value: "14:30" } });
+      fireEvent.click(sheet.getByRole("button", { name: e["energy.save"] }));
+      await settle();
+      await closeSheet(sheet);
+      held[0].release(fail());
+      await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(2));
+      held[1].release(fail());
+      await waitFor(() => expect(line()).toHaveTextContent(e["energy.log.failed"]));
+      expect(within(line()).queryByRole("button")).toBeNull(); // no undo of a moment that does not exist
+      expect(screen.queryByRole("button", { name: /^Nap/ })).not.toBeInTheDocument();
+    });
+
+    it("the late answer of a closed sheet adds its row, but takes neither a newer line with its undo nor another open sheet away", async () => {
+      const held = gate();
+      backend(fixture("energy-day-yesterday"), (c) => (c.method === "PUT" ? held.promise.then((r) => r) : undefined));
+      await closeSheet(await newYesterday());
+      const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT") as [string, RequestInit];
+      fireEvent.click(screen.getAllByRole("button", { name: /16:00/ })[0]);
+      fireEvent.click(await screen.findByRole("button", { name: e["energy.delete"] }));
+      await waitFor(() => expect(line()).toHaveTextContent(/^Deleted/));
+      await openGrid(e["energy.log.askYesterday"]);
+      held.release(json({ id: put[0].split("/").pop(), ...JSON.parse(String(put[1].body)), date: "2026-12-06" }));
+      expect(await screen.findByRole("button", { name: /^Nap\s*15:00/, hidden: true })).toBeInTheDocument();
+      expect(line()).toHaveTextContent(/^Deleted/);
+      expect(within(line()).getByRole("button", { name: e["energy.log.undo"], hidden: true })).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
   });
 
   it("a failed undo says \"Niet opgeslagen\" with the energy word and puts the moment back", async () => {
@@ -239,10 +517,13 @@ describe("the moment sheet", () => {
 
   it("deleting offers undo, and undo puts the same moment back", async () => {
     const api = backend(fixture("energy-day-ok-mixed"));
-    await mount();
-    fireEvent.click(screen.getByRole("button", { name: /^Nap\s*40 min\s*13:00/ }));
+    const { container } = await mount();
+    const nap = screen.getByRole("button", { name: /^Nap\s*40 min\s*13:00/ });
+    nap.focus();
+    fireEvent.click(nap);
     fireEvent.click((await screen.findByRole("button", { name: e["energy.delete"] })));
     await waitFor(() => expect(api.count("DELETE", "/api/energy/moments/")).toBe(1));
+    await waitFor(() => expect(container.querySelector(".ed-done h2")).toHaveFocus()); // sheet and row are both gone
     const line = screen.getByRole("status");
     expect(line).toHaveTextContent("Deleted: Nap.");
     fireEvent.click(within(line).getByRole("button", { name: e["energy.log.undo"] }));
@@ -422,7 +703,7 @@ describe("the states", () => {
   it("yesterday has a back link, a chart and no number, and a new moment asks for a time first", async () => {
     const api = backend(fixture("energy-day-yesterday"));
     const { container } = await mount("2026-12-06");
-    expect(api.calls[0].path).toBe("/api/energy/day?date=2026-12-06");
+    expect(api.calls[0].path).toBe("/api/energy/day?date=2026-12-06&questions=new"); // opening the page ("Gisteren" too) asks (ADR 0034 section 20.14)
     expect(container.querySelector(".ed-num")).toBeNull();
     expect(screen.getByRole("link", { name: new RegExp(e["energy.backToday"]) })).toHaveAttribute("href", "/energie");
     expect(screen.getByRole("link", { name: new RegExp(e["energy.backToday"]) })).toHaveClass("ed-back"); // sized by a class, not by its href
@@ -512,6 +793,38 @@ describe("the numbers of the day", () => {
     const rows = { ...(day.rows as object), hrv: null, hrvCmp: null };
     const { container } = (backend({ ...day, rows }), await mount());
     expect(within(container.querySelector("[data-row=hrv]") as HTMLElement).getByText("—")).toBeInTheDocument();
+  });
+
+  // #374: a screen reader may skip a dash, so the row says it in words. Before 08:00 an ordinary day (OK, with a curve) has no lowest yet (ADR 0034 §6.1).
+  it("before 8 in the morning the lowest of an OK day draws a dash and says that it has no value", async () => {
+    const day = fixture("energy-day-ok-fine");
+    expect(day.state).toBe("OK");
+    expect((day.curve as { points: unknown[] }).points.length).toBeGreaterThan(0);
+    const { container } = (backend({ ...day, lowest: null }), await mount());
+    const row = container.querySelector("[data-row=lowest]") as HTMLElement;
+    expect(within(row).getByText("—")).toHaveAttribute("aria-hidden", "true");
+    expect(within(row).getByText(e["energy.row.none"])).toHaveClass("ed-sr");
+    expect(row.querySelector("dt")?.textContent).toBe("Lowest from 8 in the morning"); // #373: the name explains the dash too
+    expect(row.querySelector(".ed-w")).toBeNull(); // no "around …" without a value
+    // only that row: the others have a value
+    expect(screen.getAllByText(e["energy.row.none"])).toHaveLength(1);
+  });
+
+  // #373: the chart starts at midnight and can go under the lowest, so the row says from when it counts
+  it.each([
+    ["energy-day-ok-fine", undefined],
+    ["energy-day-yesterday", "2026-12-06"],
+  ])("the lowest says that it counts from 8 in the morning (%s)", async (name, date) => {
+    backend(fixture(name));
+    const { container } = render(
+      <LangProvider initial="nl">
+        <EnergyDayView date={date} />
+      </LangProvider>,
+    );
+    await waitFor(() => expect(container.querySelector("[data-row=lowest]")).not.toBeNull());
+    const label = container.querySelector("[data-row=lowest] dt")?.textContent;
+    const nb = String.fromCharCode(0xa0); // "’s" never ends a line
+    expect(label).toBe(`Laagste vanaf 8 uur ’s${nb}ochtends`);
   });
 });
 
@@ -664,8 +977,8 @@ describe("the header and the rows of the screen", () => {
     const { container } = await mount();
     const nav = container.querySelector("nav.ed-doors") as HTMLElement;
     expect(nav).not.toHaveAttribute("aria-label");
-    // two doors since E10: the patterns first, then the settings; each is one link named by its own words
-    expect(within(nav).getAllByRole("link")).toHaveLength(2);
+    // three doors since #241: looking back first, then the patterns, then the settings; each is one link named by its own words
+    expect(within(nav).getAllByRole("link")).toHaveLength(3);
     expect(within(nav).getAllByRole("link", { name: e["energy.settingsDoor"] })).toHaveLength(1);
   });
 

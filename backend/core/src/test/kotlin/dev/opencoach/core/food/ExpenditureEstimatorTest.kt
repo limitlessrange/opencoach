@@ -130,7 +130,7 @@ class ExpenditureEstimatorTest {
 
         assertThat(e.weight.grip).isEqualTo(WeightGrip.OK)
         assertThat(e.source).isEqualTo(ExpenditureSource.ADAPTIVE)
-        assertThat(e.adaptiveKcal).isCloseTo(2400.0 + 7700.0 * 0.05, within(1e-6))
+        assertThat(e.adaptiveKcal).isCloseTo(0.8 * 2600.0 + 0.2 * (2400.0 + 7700.0 * 0.05), within(1e-6))
     }
 
     @Test
@@ -209,8 +209,8 @@ class ExpenditureEstimatorTest {
         val lost = checkNotNull(ExpenditureEstimator.estimate(today, facts, weights(80.0, 79.0), null).adaptiveKcal)
         val gained = checkNotNull(ExpenditureEstimator.estimate(today, facts, weights(80.0, 80.5), null).adaptiveKcal)
 
-        assertThat(flatE).isEqualTo(2400.0)
-        assertThat(lost).isCloseTo(2400.0 + 7700.0 / 27, within(1e-9)) // 1 kg over the 27 days of the line
+        assertThat(flatE).isCloseTo(0.8 * 2600.0 + 0.2 * 2400.0, within(1e-9))
+        assertThat(lost).isCloseTo(0.8 * 2600.0 + 0.2 * (2400.0 + 7700.0 / 27), within(1e-9)) // 1 kg over the 27 days of the line
         assertThat(gained).isLessThan(flatE)
     }
 
@@ -221,7 +221,7 @@ class ExpenditureEstimatorTest {
 
         val e = ExpenditureEstimator.estimate(today, facts, weights(80.0, 84.0), null)
 
-        assertThat(e.adaptiveKcal).isEqualTo(0.75 * 2600.0)
+        assertThat(e.adaptiveKcal).isEqualTo(0.8 * 2600.0 + 0.2 * (0.75 * 2600.0))
     }
 
     @Test
@@ -230,7 +230,17 @@ class ExpenditureEstimatorTest {
 
         val e = ExpenditureEstimator.estimate(today, facts, weights(80.0, 77.0), null)
 
-        assertThat(e.adaptiveKcal).isEqualTo(1.25 * 2600.0)
+        assertThat(e.adaptiveKcal).isEqualTo(0.8 * 2600.0 + 0.2 * (1.25 * 2600.0))
+    }
+
+    @Test
+    fun `the first E_a with a Garmin mean is smoothed towards it, not taken as measured (ADR 0022 F30 3)`() {
+        val facts = days(1..28) { day(it, garmin = 2600.0, intake = 2800.0) }
+
+        val e = ExpenditureEstimator.estimate(today, facts, flat, previousAdaptiveKcal = null)
+
+        assertThat(e.source).isEqualTo(ExpenditureSource.ADAPTIVE)
+        assertThat(e.adaptiveKcal).isCloseTo(0.8 * 2600.0 + 0.2 * 2800.0, within(1e-9))
     }
 
     @Test

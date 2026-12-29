@@ -4,7 +4,9 @@ import dev.opencoach.app.coach.SyncFirstSync
 import dev.opencoach.app.connection.GarminConnectionService
 import dev.opencoach.app.connection.StoredKeyGarminModes
 import dev.opencoach.app.connection.UserKeyStore
+import dev.opencoach.app.settings.DemoProperties
 import dev.opencoach.app.settings.SyncProperties
+import dev.opencoach.core.onboarding.PlanningHelpReader
 import dev.opencoach.core.energy.DisplayService
 import dev.opencoach.core.energy.EnergySettingsService
 import dev.opencoach.core.energy.EnergyWipeService
@@ -57,7 +59,13 @@ class OnboardingConfiguration {
         defaults: FunctionDefaults,
         transactions: TransactionRunner,
         clock: Clock,
-    ) = FunctionsService(functions, onboarding, modes, ProfileReads(coachProfiles), energySettings, defaults, transactions, clock)
+        sync: SyncProperties,
+        demo: DemoProperties,
+    ) = FunctionsService(functions, onboarding, modes, ProfileReads(coachProfiles), energySettings, defaults, transactions, clock, sync.zone, demo.enabled)
+
+    /** ADR 0051 H13: the Sunday job's one reader of the answer. */
+    @Bean
+    fun planningHelpReader(functions: FunctionsRepository) = PlanningHelpReader(functions)
 
     /** ADR 0034 section 2: the consent and the person's Energie settings. */
     @Bean

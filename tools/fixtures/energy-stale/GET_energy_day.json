@@ -70,7 +70,7 @@
       "cmp" : "BELOW"
     }, {
       "key" : "RESTING_HR",
-      "cmp" : "BELOW"
+      "cmp" : "ABOVE"
     }, {
       "key" : "BODY_BATTERY_AT_WAKE",
       "cmp" : "BELOW"
@@ -78,6 +78,7 @@
     "likeToday" : null,
     "learningDays" : null
   },
+  "lookAhead" : null,
   "batteries" : {
     "editable" : true,
     "items" : [ {
@@ -136,5 +137,6 @@
     "total" : 10,
     "complete" : false,
     "updatedAt" : null
-  }
+  },
+  "questions" : [ ]
 }

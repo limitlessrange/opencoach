@@ -93,8 +93,8 @@ class CoachActionService(
     private val background: BackgroundWork? = null,
     /** ADR 0025 A15: what a WORKOUT_STATUS card for a session without a plan row and a WORKOUT_NEW card with a schedule execute; null = such a card is FAILED. */
     private val occurrences: OccurrenceService? = null,
-    /** ADR 0025 A24: what a FEEL card saves through (`saveFeel`, the workout screen's rules); null = such a card is FAILED. */
-    private val notifications: NotificationService? = null,
+    /** ADR 0025 A24: what a FEEL card saves through (`saveFeel`, the workout screen's rules). */
+    private val notifications: NotificationService,
 ) {
     fun accept(userId: UserId, id: Long): ActionOutcome {
         val action = actions.lock(userId, id) ?: return ActionOutcome.NotFound
@@ -198,7 +198,7 @@ class CoachActionService(
         }
     }
 
-    private fun saveProfile(userId: UserId, p: ProfilePayload, now: java.time.Instant) {
+    private fun saveProfile(userId: UserId, p: ProfilePayload, now: Instant) {
         val stored = profiles.find(userId)
         var updated: CoachProfile = stored ?: CoachProfile()
         for (c in p.changes) updated = ProfileFields.apply(updated, c.field, c.value)
@@ -279,13 +279,9 @@ class CoachActionService(
      * the card is FAILED, also when the same label is stored), then False (nothing new) when that label is already stored; another label is replaced.
      */
     private fun saveFeel(userId: UserId, p: FeelPayload): Boolean {
-        val service = notifications ?: run {
-            log.warn("A FEEL card was tapped but this service has no notification service; the card is FAILED")
-            throw IllegalArgumentException("no notification service")
-        }
-        service.requireOpenFeelWindow(userId, p.activityId)
-        if (service.feel(userId, p.activityId)?.feel == p.feel) return false
-        service.saveFeel(userId, p.activityId, p.feel, note = null, noteSent = false)
+        notifications.requireOpenFeelWindow(userId, p.activityId)
+        if (notifications.feel(userId, p.activityId)?.feel == p.feel) return false
+        notifications.saveFeel(userId, p.activityId, p.feel, note = null, noteSent = false)
         return true
     }
 
@@ -371,6 +367,5 @@ class CoachActionService(
 
     private companion object {
         const val INVALID = "INVALID"
-        val log: org.slf4j.Logger = org.slf4j.LoggerFactory.getLogger(CoachActionService::class.java)
     }
 }

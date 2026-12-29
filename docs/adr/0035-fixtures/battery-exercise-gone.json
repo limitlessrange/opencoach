@@ -1,0 +1,6 @@
+{
+  "detail" : "That is no longer offered",
+  "status" : 409,
+  "title" : "Conflict",
+  "code" : "EXERCISE_GONE"
+}

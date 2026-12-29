@@ -137,8 +137,11 @@ class CoachStore(
     /** "Opslaan" of the native toolbar: validates and saves the draft; [onSaved] runs after a successful save. */
     fun saveDraft(onSaved: () -> Unit = {}) {
         val d = _draft.value ?: return
-        save(d) { endEdit(); onSaved() }
+        save(d) { endEdit(); onDraftSaved?.invoke(); onSaved() }
     }
+
+    /** #145: runs after the profile form's save, whoever pressed Opslaan (the page or the native bar). */
+    var onDraftSaved: (() -> Unit)? = null
 
     private val _feedMax = MutableStateFlow(false)
     /** A 409 TOO_MANY_FEEDS came back: Koppelingen says `settings.calendarMax` even if the list it holds is shorter. */
@@ -170,7 +173,7 @@ class CoachStore(
                 _feedMax.value = false
                 settingsChanged()
             } else {
-                _notice.value = if (action.error.value?.isDemoReadOnly == true) CoachNotice.DEMO_READ_ONLY else CoachNotice.FAILED
+                if (action.error.value?.isDemoReadOnly == true) _notice.value = CoachNotice.DEMO_READ_ONLY else failed { remove(block) }
             }
         }
     }
@@ -186,6 +189,21 @@ class CoachStore(
 
     fun clearNotice() {
         _notice.value = null
+        _again.value = null
+    }
+
+    private val _again = MutableStateFlow<(() -> Unit)?>(null)
+
+    /**
+     * The write behind [CoachNotice.FAILED] once more (#329), for "Opnieuw" beside "Niet opgeslagen"; null = it cannot be repeated from the page, so
+     * only the words stand there: the form (its Opslaan is on screen) and turning the coach ON (what goes along is agreed to in its own sheet).
+     */
+    val again: StateFlow<(() -> Unit)?> = _again.asStateFlow()
+
+    private fun failed(again: (() -> Unit)?) {
+        // The line goes with the tap, so a second tap finds nothing to repeat.
+        _again.value = again?.let { write -> { clearNotice(); write() } }
+        _notice.value = CoachNotice.FAILED
     }
 
     /** The toggle and the opt-in sheet's "Zet aan": PUT the saved profile with `enabled`. */
@@ -207,7 +225,7 @@ class CoachStore(
                 // The opt-in sheet closes only now; on a failure it stays open and says so.
                 onDone()
             } else {
-                _notice.value = CoachNotice.FAILED
+                failed(if (on) null else ({ setEnabled(false) }))
             }
         }
     }
@@ -279,7 +297,7 @@ class CoachStore(
     /** "Vaste maaltijd verwijderen". */
     fun removeFixedMeal(id: String?) {
         scope.launch {
-            if (putFixedMeals { list -> list.filter { it.id != id } } == null) _notice.value = CoachNotice.FAILED
+            if (putFixedMeals { list -> list.filter { it.id != id } } == null) failed { removeFixedMeal(id) }
         }
     }
 
@@ -311,7 +329,7 @@ class CoachStore(
                     onSaved()
                 }
                 action.error.value?.code == "INVALID_PROFILE" -> _notice.value = CoachNotice.INVALID
-                else -> _notice.value = CoachNotice.FAILED
+                else -> failed(null)
             }
         }
     }

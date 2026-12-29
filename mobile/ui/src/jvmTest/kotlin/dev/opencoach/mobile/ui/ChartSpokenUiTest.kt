@@ -190,8 +190,8 @@ class ChartSpokenUiTest {
         setContent { PageHost(mutableMapOf(), mutableListOf(), emptyMap(), {}) { h -> StrengthExerciseScreen(h.stores.strength, "BENCH_PRESS.DUMBBELL_BENCH_PRESS", {}) } }
         assertEquals(
             listOf(
-                "Zwaarste gewicht", "Van 16 naar 18 kg.", "26 mei – 23 nov", "- - in je workout: gelijk aan wat je tilde",
-                "Volume", "Laatste training: 648 kg getild.", "26 mei – 23 nov",
+                "Zwaarste gewicht", "Van 16 naar 18 kg.", "Sinds 26 sep", "- - in je workout: gelijk aan wat je tilde",
+                "Volume", "Laatste training: 648 kg getild.", "Sinds 26 sep",
             ),
             stops("Zwaarste gewicht", "Laatste trainingen"),
         )
@@ -201,7 +201,9 @@ class ChartSpokenUiTest {
     fun `the evidence of an effect says the difference once`() = runDesktopComposeUiTest(393, 2000) {
         val card = WhatWorksText.build(ApiJson.decodeFromString<InsightsResponse>(read("insights")), ApiJson.decodeFromString<Home>(read("home")).painPatterns, Lang.NL).ranked.first { it.clear }
         setContent { GcTheme(regular = false, darkOverride = false) { CompositionLocalProvider(LocalLang provides Lang.NL) { EffectDetail(card, Lang.NL, "Wat zie je?") } } }
-        assertEquals(listOf(card.takeaway, card.sizeWord) + listOfNotNull(card.valenceWord, card.countText, card.consistencyText).map { "· $it" }, stops(card.takeaway, "Wat zie je?"))
+        // 14f (#330): the meta line is one text, so one stop.
+        val meta = (listOf(card.sizeWord) + listOfNotNull(card.valenceWord, card.countText, card.consistencyText)).joinToString(" · ")
+        assertEquals(listOf(card.takeaway, meta), stops(card.takeaway, "Wat zie je?"))
     }
 
     @Test

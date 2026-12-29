@@ -33,6 +33,8 @@
 .wk-seg > div { padding: 2px; border-radius: 10px; }
 .wk-seg label { min-height: max(32px, var(--tap-min)); font-size: var(--fs-sub); border-radius: 8px; }
 .wk-seg input { inset: -6px 0; }
+/* #324, a phone with a much bigger text: room between the words and the chosen one's ring ("Deze week" almost touched it) */
+@media (max-width: 18rem) { .wk-seg label { padding-inline: var(--sp-3); } }
 .wk-nextrow { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--tap-min); margin: 0 0 var(--sp-3); padding: 0; border: 0; border-top: 1px dashed var(--hair); background: transparent; color: var(--ink); font: inherit; font-weight: 560; text-align: left; cursor: pointer; }
 .wk-sec { font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); margin: var(--sp-3) 0 var(--sp-1); }
 

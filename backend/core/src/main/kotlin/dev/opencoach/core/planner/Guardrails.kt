@@ -217,7 +217,8 @@ object Guardrails {
             if (g.isPast(w.date, w.start)) out += Violation("G9", "${w.date} ${w.start} is in the past", workout = i)
             // A model draft copying a fixed session has fixed = false (PlanParser); it still gets the fixed session's limit.
             val max = if (Triple(w.date, w.start, w.kind) in expected) CoachProfile.maxMinutes(w.kind) else maxMinutesOf(w)
-            if (w.minutes !in PlannedMinutes.MIN..max) out += Violation("G9", "${w.date} ${w.kind}: minutes must be ${PlannedMinutes.MIN} to $max", workout = i)
+            // The number is in the text: other minutes that are out of range too are another violation (ADR 0048 R8 compares the texts).
+            if (w.minutes !in PlannedMinutes.MIN..max) out += Violation("G9", "${w.date} ${w.kind}: ${w.minutes} minutes, must be ${PlannedMinutes.MIN} to $max", workout = i)
         }
         c.workouts.withIndex().filter { it.value.intensity != Intensity.REST }.groupBy { it.value.date }.filter { it.value.size > MAX_PER_DAY }.forEach { (d, list) ->
             out += Violation("G9", "$d has ${list.size} workouts, at most $MAX_PER_DAY", workout = list.last().index)

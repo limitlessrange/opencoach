@@ -1,0 +1,20 @@
+{
+  "state" : "OK",
+  "loggingDays" : 48,
+  "since" : "2026-10-10",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 51
+  },
+  "cards" : [ ],
+  "progress" : [ ],
+  "unclear" : [ ],
+  "momentEffects" : [ ],
+  "measured" : {
+    "neededDays" : 30,
+    "days" : 51,
+    "excluded" : [ "STRESS" ],
+    "cards" : [ ],
+    "unclear" : [ "SLEEP", "WAKE", "LOWEST" ]
+  }
+}

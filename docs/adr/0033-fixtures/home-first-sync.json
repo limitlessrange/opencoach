@@ -45,7 +45,6 @@
     } ],
     "basis" : "GARMIN"
   },
-  "lastWorkout" : null,
   "painPatterns" : {
     "minObservations" : 5,
     "parts" : [ ]

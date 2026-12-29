@@ -1019,6 +1019,20 @@ class SyncServiceTest {
     }
 
     @Test
+    fun `failStaleRuns also works during a run of this instance and leaves that run alone`() {
+        val stale = runs.start(TEST_USER, SyncTrigger.SCHEDULED, now.minusSeconds(3600))
+        val service = service(listOf(SyncStream.SLEEP))
+        var marked = -1
+        source.beforeCall = { if (marked < 0) marked = service.failStaleRuns(TEST_USER) }
+
+        val run = service.runCompleted()
+
+        assertThat(marked).isEqualTo(1)
+        assertThat(runs.runs.single { it.id == stale.id }.status).isEqualTo(SyncRunStatus.FAILED)
+        assertThat(run.status).isEqualTo(SyncRunStatus.SUCCEEDED)
+    }
+
+    @Test
     fun `rate limiting during enrichment aborts the run`() {
         activitiesOnRecentDays(2)
         source.beforeCall = { if (it.name == "activityFile") throw GarminSourceException.RateLimited("slow down") }

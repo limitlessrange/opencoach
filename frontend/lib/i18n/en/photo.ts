@@ -15,6 +15,7 @@ export const photo: Dict["photo"] = {
     "estimate.pickProduct": "Choose product",
     "estimate.unsure.one": "1 possible product found",
     "estimate.unsure.other": "Several products found",
+    "estimate.lookupFailed": "Open Food Facts didn't answer. This is the coach's estimate.",
     "estimate.options": "Which product is it?",
     "photo.preparing": "Preparing photo…",
   },

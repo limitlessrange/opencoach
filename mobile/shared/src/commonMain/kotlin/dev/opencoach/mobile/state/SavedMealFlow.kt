@@ -76,6 +76,10 @@ object MealStack {
     /** The root shows one line: the day's "✓ … verwijderd" only when neither a result nor a notice of the meals flow stands there (review S2). */
     fun deletedShown(result: AddedLine?, notice: MealNotice?): Boolean = result == null && notice == null
 
+    /** The "removed" line of the root: [deletedShown], and only when it is of the day [date] the flow adds to (#236). */
+    fun deletedLine(result: AddedLine?, notice: MealNotice?, deleted: AddedLine?, date: String): AddedLine? =
+        if (deletedShown(result, notice)) deleted.onDay(date) else null
+
     /** The keys as the shell receives them: comma-joined, "" for the root. */
     fun join(keys: List<String>): String = keys.joinToString(",")
 
@@ -235,7 +239,8 @@ class SavedMealFlow(private val env: FoodEnv, private val food: FoodStore, priva
     private fun toRoot() {
         _page.value = MealPage.Root
         // The root shows at most ONE result line, the newest: a delete or "gone" that ends here replaces an older "✓ … toegevoegd" (and its undo).
-        if (_notice.value != null) host.clearResult()
+        // A result that came after the notice (a late add answer while the list was on show) is the newer of the two (#236).
+        if (_notice.value != null) { if (resultNewer) clearNotice() else host.clearResult() }
         // A return to the root is when a door may appear or go (D97 3).
         presence()
     }
@@ -257,7 +262,14 @@ class SavedMealFlow(private val env: FoodEnv, private val food: FoodStore, priva
     /** The view put the focus the ask named: the ask is spent, so a row or door that comes back into composition does not take focus again (review S1). */
     fun focusTaken(seq: Int) { if (_focusAsk.value?.seq == seq) _focusAsk.value = null }
 
+    /** True while the add flow's result line is newer than [notice]. */
+    private var resultNewer = false
+
+    /** The add flow drew a result line. */
+    fun resultShown() { resultNewer = true }
+
     private fun notice(key: String, name: String?, error: Boolean) {
+        resultNewer = false
         _notice.value = MealNotice(key, name, error, ++noticeSeq)
         // The list may have closed to the root just before: the line takes the focus, not the root's title.
         if (_focusAsk.value?.target == MealFocusTarget.ROOT_HEADING) _focusAsk.value = null

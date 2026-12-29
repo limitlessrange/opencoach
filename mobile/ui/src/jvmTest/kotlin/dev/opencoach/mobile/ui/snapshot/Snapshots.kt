@@ -1,13 +1,13 @@
 package dev.opencoach.mobile.ui.snapshot
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.ui.App
+import dev.opencoach.mobile.ui.screens.plan.PINNED_BAR_TAG
 import dev.opencoach.mobile.ui.theme.PlatformA11y
 import dev.opencoach.mobile.ui.theme.TextStyleKey
 import io.ktor.client.HttpClient
@@ -115,8 +115,8 @@ object Snapshots {
     }
 
     @OptIn(ExperimentalComposeUiApi::class)
-    fun render(
-        screen: String,
+    internal fun render(
+screen: String,
         tab: String,
         variants: List<Variant> = DEFAULT,
         status: String = "adr-t4-morning-healing",
@@ -149,7 +149,7 @@ object Snapshots {
         onScreenTag: String? = null,
         /** ADR 0044 D10: no server stored (a fresh install): the login's server field is empty and shows its placeholder. */
         noServer: Boolean = false,
-        /** `path` -> a gate: that answer waits until the gate is completed (a response held back, e.g. the demo's session read). */
+        /** `path` -> a gate: every answer of that path waits until the gate is completed (see [fixtureClient]; e.g. the demo's session read). */
         gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
         /** The server address the app stores (default `http://fixtures`; an https one is a connection the Veiligheid page counts as in order). */
         serverUrl: String? = null,
@@ -157,7 +157,11 @@ object Snapshots {
         tabs: Int = 0,
         /** Press Tab until the selected tab of the bar has the focus, however many stops the page has (#295); fails after 80. */
         focusSelectedTab: Boolean = false,
-    ): List<File> = variants.map { v ->
+        /** Scroll every page to its end before the shot. */
+        toEnd: Boolean = false,
+        /** Looks at the scene of the shot (after [toEnd]). */
+        inspect: ((SnapshotScene) -> Unit)? = null,
+    ): List<File> = variants.also { fresh(File(outDir, screen)) }.map { v ->
         // A day page whose scene never drew its answered store (seen about once in five runs of the AX food shots: the store says Data,
         // the composition still shows the skeleton for 10 s) is rendered again in a fresh scene, at most three times; never written.
         var attempt = 0
@@ -165,7 +169,7 @@ object Snapshots {
         while (file == null) {
             attempt++
             file = try {
-                renderOnce(screen, tab, v, status, detail, lang, week, auth, routes, today, session, scanner, ready, deviceCalendars, prefs, photos, minute, prepare, onScreenTag, noServer, gates, serverUrl, tabs, focusSelectedTab)
+                renderOnce(screen, tab, v, status, detail, lang, week, auth, routes, today, session, scanner, ready, deviceCalendars, prefs, photos, minute, prepare, onScreenTag, noServer, gates, serverUrl, tabs, focusSelectedTab, toEnd, inspect)
             } catch (e: NotDrawn) {
                 if (attempt >= 3) throw IllegalStateException(e.message, e)
                 null
@@ -176,6 +180,17 @@ object Snapshots {
 
     private class NotDrawn(message: String) : Exception(message)
 
+    private val cleared = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * The first time a run draws into [dir], the pictures (and overlap lists) an earlier run left there are deleted, all of them, before the first
+     * is drawn: a test that fails leaves no old picture behind to be judged as today's (#331). Every renderer of pictures calls it.
+     */
+    internal fun fresh(dir: File) {
+        if (!cleared.add(dir.absolutePath)) return
+        dir.listFiles()?.filter { it.isFile && (it.name.endsWith(".png") || it.name.endsWith(".overlaps.txt")) }?.forEach { it.delete() }
+    }
+
     @OptIn(ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
     private fun renderOnce(
         screen: String, tab: String, v: Variant, status: String, detail: String?, lang: String, week: String?,
@@ -185,7 +200,7 @@ object Snapshots {
         photos: dev.opencoach.mobile.photo.PhotoPicker? = null, minute: Int = NOON,
         prepare: ((dev.opencoach.mobile.ui.AppHost) -> Unit)? = null, onScreenTag: String? = null, noServer: Boolean = false,
         gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(), serverUrl: String? = null, tabs: Int = 0,
-        focusSelectedTab: Boolean = false,
+        focusSelectedTab: Boolean = false, toEnd: Boolean = false, inspect: ((SnapshotScene) -> Unit)? = null,
     ): File {
         // Screenshot runs: no entrance motion (design v4 D17).
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
@@ -207,7 +222,7 @@ object Snapshots {
             // Snapshots show the final state of the login's entry animation (docs/design/brand/login.md): it has "already played".
             .also { h -> h.authIntro.finish() }
             .also { h -> scanner?.let { s -> h.scanner.target = s }; photos?.let { p -> h.photos.target = p }; deviceCalendars?.let { d -> h.deviceCalendars.target = d }; if (session) h.auth.start(); prepare?.invoke(h) } else null
-        val scene = ImageComposeScene((v.width * SCALE).toInt(), (v.height * SCALE).toInt(), Density(SCALE)) {
+        val scene = SnapshotScene((v.width * SCALE).toInt(), (v.height * SCALE).toInt(), Density(SCALE)) {
             // #90: the shell seam the UI tests use: under the native shell, with the domain switcher in the page (the page draws its own, no Compose back sign).
             androidx.compose.runtime.CompositionLocalProvider(
                 *(if (nativeShellSwitcher) arrayOf(
@@ -252,38 +267,60 @@ object Snapshots {
                     pressTab()
                 }
             }
-            val png = scene.render(System.nanoTime() - start).encodeToData(EncodedImageFormat.PNG)?.bytes
-                ?: error("PNG encoding failed for $screen/${v.name}")
+            if (toEnd) {
+                scene.semanticsOwners.forEach { scrollToEnd(it.unmergedRootSemanticsNode) }
+                repeat(12) { scene.render(System.nanoTime() - start); Thread.sleep(50) }
+            }
+            inspect?.invoke(scene)
+            val image = scene.render(System.nanoTime() - start)
+            val png = image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed for $screen/${v.name}")
             // Retro 032 addendum: texts drawn on top of each other go to <shot>.overlaps.txt next to the PNG (none: no file).
             val overlaps = File(outDir, "$screen/${v.name}.overlaps.txt")
             val found = textOverlaps(scene)
             if (found.isEmpty()) overlaps.delete() else overlaps.apply { parentFile.mkdirs(); writeText(found.joinToString("\n", postfix = "\n")) }
-            return File(outDir, "$screen/${v.name}.png").apply { parentFile.mkdirs(); writeBytes(png) }
+            val written = File(outDir, "$screen/${v.name}.png").apply { parentFile.mkdirs(); writeBytes(png) }
+            // #234: a screen is a phone's 852 points, an iPad's 820.
+            val screenHigh = ((if (v.width >= 700) 820 else 852) * SCALE).toInt()
+            SnapshotParts.write(written.parentFile, v.name, image, screenHigh, (SnapshotParts.OVERLAP * SCALE).toInt())
+            return written
         } finally {
             scene.close()
         }
     }
 
+    private fun scrollToEnd(n: androidx.compose.ui.semantics.SemanticsNode) {
+        if (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange) != null) {
+            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.ScrollBy)?.action?.invoke(0f, 1_000_000f)
+        }
+        n.children.forEach(::scrollToEnd)
+    }
+
     /**
      * Pairs of drawn text lines that overlap by at least 4 dp both ways (the owner's pending-night hero, 2026-12-09). A line's box is
      * its laid-out glyph extent (not the text node's box, which a centred label fills far wider), clipped to the node's visible
-     * bounds. Left out: the dock's tab labels (the page scrolls under the floating dock by design) and text under a later full-screen
-     * node (a flow such as the energy check-in covers the page in the same owner). One line per pair: "A" [l,t,r,b dp] x "B" [...].
+     * bounds. Left out: the dock's tab labels (the page scrolls under the floating dock by design), text under a later full-screen
+     * node (a flow such as the energy check-in covers the page in the same owner) and the part of a page's text that lies under a later pinned
+     * bar at the bottom or the top ([PINNED_BAR_TAG], #158). One line per pair: "A" [l,t,r,b dp] x "B" [...].
      */
-    private fun textOverlaps(scene: ImageComposeScene): List<String> {
+    internal fun textOverlaps(scene: SnapshotScene): List<String> {
         // Per semantics owner: a sheet or popup has its own owner and its own coordinates, so texts are compared within one owner only.
         data class Box(val l: Float, val t: Float, val r: Float, val b: Float)
-        data class T(val text: String, val order: Int, val lines: List<Box>)
+        data class T(val text: String, val order: Int, val lines: List<Box>, val bar: Int?)
+        data class Bar(val order: Int, val top: Float, val bottom: Float, val atTop: Boolean)
         return scene.semanticsOwners.flatMap { owner ->
         val root = owner.unmergedRootSemanticsNode
         val rootArea = root.boundsInRoot.width * root.boundsInRoot.height
         val texts = mutableListOf<T>()
         // Full-screen nodes (≥ 90 % of the owner) by drawing order (pre-order: a node after a text is never its ancestor).
         val covers = mutableListOf<Int>()
+        val bars = mutableListOf<Bar>()
         var order = 0
-        fun walk(n: androidx.compose.ui.semantics.SemanticsNode, inTab: Boolean) {
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode, inTab: Boolean, inBar: Int?) {
             val here = order++
             val bounds = n.boundsInRoot
+            val pinned = n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == PINNED_BAR_TAG
+            if (pinned) bars += Bar(here, bounds.top / SCALE, bounds.bottom / SCALE, atTop = bounds.center.y < root.boundsInRoot.center.y)
+            val bar = if (pinned) here else inBar
             if (rootArea > 0f && n !== root && bounds.width * bounds.height >= 0.9f * rootArea) covers += here
             val tab = inTab || n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Tab
             val text = n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString(" ") { it.text }?.replace('\n', ' ')?.trim()
@@ -301,13 +338,18 @@ object Snapshots {
                         .takeIf { it.r > it.l && it.b > it.t }
                         ?.let { Box(it.l / SCALE, it.t / SCALE, it.r / SCALE, it.b / SCALE) }
                 }
-                if (visible.isNotEmpty()) texts += T(text, here, visible)
+                if (visible.isNotEmpty()) texts += T(text, here, visible, bar)
             }
-            n.children.forEach { walk(it, tab) }
+            n.children.forEach { walk(it, tab, bar) }
         }
-        walk(root, false)
-        // A text is hidden when a full-screen node is drawn after it.
-        val shown = texts.filter { t -> covers.none { it > t.order } }
+        walk(root, false, null)
+        // A text is hidden when a full-screen node is drawn after it; a page's line ends where a pinned bar drawn after it begins.
+        val shown = texts.filter { t -> covers.none { it > t.order } }.map { t ->
+            val over = bars.filter { it.order > t.order && it.order != t.bar }
+            if (over.isEmpty()) t else t.copy(lines = t.lines.mapNotNull { line ->
+                over.fold(line) { l, b -> if (b.atTop) l.copy(t = maxOf(l.t, b.bottom)) else l.copy(b = minOf(l.b, b.top)) }.takeIf { it.b > it.t }
+            })
+        }
         fun box(b: Box) = "[%.0f,%.0f,%.0f,%.0f]".format(b.l, b.t, b.r, b.b)
         val out = mutableListOf<String>()
         for (i in shown.indices) for (j in i + 1 until shown.size) {
@@ -322,14 +364,14 @@ object Snapshots {
     }
 
     /** True while a node with this test tag is in the scene's semantics tree (merged or not). */
-    private fun tagOnScreen(scene: ImageComposeScene, tag: String): Boolean {
+    private fun tagOnScreen(scene: SnapshotScene, tag: String): Boolean {
         fun has(n: androidx.compose.ui.semantics.SemanticsNode): Boolean =
             n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag || n.children.any(::has)
         return scene.semanticsOwners.any { has(it.unmergedRootSemanticsNode) }
     }
 
     /** True while the selected tab of the bar has the keyboard focus. */
-    private fun selectedTabInFocus(scene: ImageComposeScene): Boolean {
+    private fun selectedTabInFocus(scene: SnapshotScene): Boolean {
         fun has(n: androidx.compose.ui.semantics.SemanticsNode): Boolean =
             (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Tab &&
                 n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Selected) == true &&
@@ -338,7 +380,7 @@ object Snapshots {
     }
 
     /** True while the Eten day page's loading skeleton is in the scene's semantics tree. */
-    private fun skeletonOnScreen(scene: ImageComposeScene): Boolean {
+    private fun skeletonOnScreen(scene: SnapshotScene): Boolean {
         fun has(n: androidx.compose.ui.semantics.SemanticsNode): Boolean =
             n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == dev.opencoach.mobile.ui.screens.food.FOOD_DAY_SKELETON || n.children.any(::has)
         return scene.semanticsOwners.any { has(it.unmergedRootSemanticsNode) }
@@ -399,13 +441,20 @@ object Snapshots {
         routes: Map<String, String> = emptyMap(),
         /** Every write as `METHOD path body` (the JSON the app sent), for the tests that check a payload. */
         writes: MutableList<String>? = null,
-        /** `path` -> a gate: the answer for that path waits until the gate is completed (a response held back). */
+        /**
+         * `path` -> a gate: EVERY request to that path waits until the gate is completed, the first GET too. `path?query` holds only that GET, and
+         * `METHOD path` one write AFTER it was noted in [writes], so a test can wait until it left and then let the server answer; `HANG` never does.
+         */
         gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
     ): HttpClient = HttpClient(MockEngine { req ->
         val path = req.url.encodedPath
         gates[path]?.await()
+        if (req.method == HttpMethod.Get) gates["$path?${req.url.encodedQuery}"]?.await()
         seen?.let { synchronized(it) { it += path } }
-        if (req.method != HttpMethod.Get) writes?.let { synchronized(it) { it += "${req.method.value} $path ${(req.body as? io.ktor.http.content.TextContent)?.text.orEmpty()}" } }
+        if (req.method != HttpMethod.Get) {
+            writes?.let { synchronized(it) { it += "${req.method.value} $path ${(req.body as? io.ktor.http.content.TextContent)?.text.orEmpty()}" } }
+            gates["${req.method.value} $path"]?.await()
+        }
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
         // A POST a test gives an answer for (`routes["POST <path>"]`, e.g. the model list of ADR 0021 R34); a status prefix "NNN " sets the status.
         if (req.method == HttpMethod.Post && path == "/api/food/estimate" && routes["POST $path"] == null) {

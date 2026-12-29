@@ -4,10 +4,15 @@ import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.energy.BatteryService
 import dev.opencoach.core.energy.EnergyCategoryService
 import dev.opencoach.core.energy.EnergyMomentService
+import dev.opencoach.core.energy.EnergyQuestionService
 import dev.opencoach.core.energy.EnergySettingsService
+import dev.opencoach.core.energy.ExerciseService
 import dev.opencoach.core.energy.port.BatteryRepository
 import dev.opencoach.core.energy.port.EnergyCategoryRepository
 import dev.opencoach.core.energy.port.EnergyMomentRepository
+import dev.opencoach.core.energy.port.EnergyQuestionRepository
+import dev.opencoach.core.energy.port.EnergySettingsRepository
+import dev.opencoach.core.energy.port.ExerciseRepository
 import dev.opencoach.core.shared.TransactionRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -26,17 +31,42 @@ class EnergyLogConfiguration {
         settings: EnergySettingsService,
         categories: EnergyCategoryRepository,
         moments: EnergyMomentRepository,
+        questions: EnergyQuestionRepository,
         transactions: TransactionRunner,
         clock: Clock,
         sync: SyncProperties,
-    ) = EnergyMomentService(settings, categories, moments, transactions, clock, sync.zone)
+    ) = EnergyMomentService(settings, categories, moments, questions, transactions, clock, sync.zone)
+
+    /** ADR 0034 section 20.5: "niets bijzonders" and taking it back. */
+    @Bean
+    fun energyQuestionService(
+        settings: EnergySettingsService,
+        questions: EnergyQuestionRepository,
+        transactions: TransactionRunner,
+        clock: Clock,
+        sync: SyncProperties,
+    ) = EnergyQuestionService(settings, questions, transactions, clock, sync.zone)
 
     @Bean
     fun batteryService(
         settings: EnergySettingsService,
         batteries: BatteryRepository,
+        exercises: ExerciseRepository,
         transactions: TransactionRunner,
         clock: Clock,
         sync: SyncProperties,
-    ) = BatteryService(settings, batteries, transactions, clock, sync.zone)
+    ) = BatteryService(settings, batteries, exercises, transactions, clock, sync.zone)
+
+    /** ADR 0035 section 12: the exercise PUT and the day's read of what is served. */
+    @Bean
+    @Suppress("LongParameterList")
+    fun exerciseService(
+        settings: EnergySettingsService,
+        settingsRepository: EnergySettingsRepository,
+        batteries: BatteryRepository,
+        exercises: ExerciseRepository,
+        transactions: TransactionRunner,
+        clock: Clock,
+        sync: SyncProperties,
+    ) = ExerciseService(settings, settingsRepository, batteries, exercises, transactions, clock, sync.zone)
 }

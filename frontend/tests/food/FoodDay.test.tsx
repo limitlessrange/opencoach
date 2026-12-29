@@ -212,7 +212,8 @@ describe("Eten: planned meals (food.md 3.1)", () => {
     await waitFor(() => expect(fetch.calls()).toContain("POST /api/food/entries"));
     expect(body(fetch, "POST")).toMatchObject({ date: "2026-12-01", slot: "DINNER", source: "PLANNED", plannedMealId: 40, servings: 1 });
     expect(await screen.findByText("Linzensoep toegevoegd bij avondeten.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Gegeten: Linzensoep" })).toBeNull();
+    // the line stands on the POST's answer; the button goes when the day is read again (#214)
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Gegeten: Linzensoep" })).toBeNull());
   });
 
   it("a planned meal without kcal says so and 'Gegeten' sends no POST: it opens Snel with the recipe name", async () => {
@@ -325,7 +326,7 @@ describe("Eten: the incomplete day toggle (food.md 3.4)", () => {
     await ready();
     const box = screen.getByRole("checkbox", { name: "Niet alles ingevuld" });
     expect(box).not.toBeChecked();
-    expect(box).toHaveAccessibleDescription("Kies dit als je vandaag niet alles hebt opgeschreven. Dan telt deze dag niet mee als we leren hoeveel je verbrandt.");
+    expect(box).toHaveAccessibleDescription("Kies dit als je niet alles hebt opgeschreven. Dan telt deze dag niet mee als we leren hoeveel je verbrandt.");
     await userEvent.click(box);
     await waitFor(() => expect(body(fetch, "PUT")).toEqual({ incomplete: true }));
     expect(box).toBeChecked();

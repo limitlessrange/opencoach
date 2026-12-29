@@ -56,6 +56,10 @@ object CostText {
         if (cost.priceSource == PriceSource.ENV) notes += w["model.cost.envPrice"]
         notes += w.fill("model.cost.prices", "date" to formatDayMonthYear(cost.pricesAsOf, lang), "rate" to money(cost.usdToEur, lang))
         val eur = cost.eurPerMonth ?: 0.0
+        // #225: only a higher later amount is said (the sentence says "duurder"); "below a cent" now and then is not higher.
+        cost.nextPrice?.takeIf { it.eurPerMonth > eur }?.let {
+            notes += w.fill("model.cost.nextPrice", "date" to formatDayMonthYear(it.from, lang), "amount" to money(it.eurPerMonth, lang))
+        }
         if (eur == 0.0) return CostView(w["model.cost.belowCent"], null, notes)
         return CostView(w.fill("model.cost.amount", "amount" to money(eur, lang)), w.fill("model.cost.spoken", "amount" to money(eur, lang)), notes)
     }

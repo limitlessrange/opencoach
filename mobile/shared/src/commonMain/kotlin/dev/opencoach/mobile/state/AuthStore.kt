@@ -138,6 +138,7 @@ class AuthStore(
         return try {
             val answer = api().sessionAnswer(quick = true)
             if (settings.serverUrl.value != url) return null
+            noteAge(answer, url)
             if (answer.real) noteDemo(answer.session.demo != null)
             answer.session.demo != null
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -277,6 +278,8 @@ class AuthStore(
             _state.value = if (now is AuthState.ServerTooOld) now.copy(invalidUrl = true) else AuthState.Unreachable(invalidUrl = true)
             return@launch
         }
+        // ADR 0051 H9: another server is another account's local data: the Friday kept for the old one is not sent to this one.
+        dev.opencoach.mobile.settings.PlanningKept.forget(settings.keyValues)
         _generation.value += 1
         _canLogOut.value = false
         _state.value = AuthState.Checking
@@ -287,6 +290,7 @@ class AuthStore(
     fun serverChanged(): Job = scope.launch {
         checkSeq++
         forgetDemo()
+        dev.opencoach.mobile.settings.PlanningKept.forget(settings.keyValues)
         _generation.value += 1
         _canLogOut.value = false
         check()
@@ -315,9 +319,10 @@ class AuthStore(
                 ?: throw ApiException(ApiException.Kind.NETWORK)
             if (mine != checkSeq) return
             val session = answer.session
+            noteAge(answer, url)
             // ADR 0044 section 4: a server below the app's minimum is turned away before anything else; only a real answer can do it.
             if (answer.real && tooOld(session)) {
-                serverTooOld(session)
+                serverTooOld(session.server?.version)
                 return
             }
             // Only a real body is remembered per address: the stand-in of a 404 must never make a later outage open the app.
@@ -349,16 +354,24 @@ class AuthStore(
 
     private fun tooOld(session: dev.opencoach.mobile.api.AuthSession): Boolean = (session.server?.api ?: 0) < minServer.api
 
-    private fun serverTooOld(session: dev.opencoach.mobile.api.AuthSession) {
+    /** Every real session answer: whether that server is below the minimum, kept per address, for a later start that cannot reach it. */
+    private fun noteAge(answer: OpenCoachApi.SessionAnswer, url: String) {
+        if (answer.real) settings.rememberTooOld(tooOld(answer.session), answer.session.server?.version, url)
+    }
+
+    private fun serverTooOld(version: String?) {
         _canLogOut.value = false
         _username.value = null
         _role.value = null
-        _state.value = AuthState.ServerTooOld(session.server?.version, minServer.version)
+        _state.value = AuthState.ServerTooOld(version, minServer.version)
     }
 
     private fun fail(e: ApiException) {
         val unreachable = e.kind == ApiException.Kind.NETWORK || (e.status ?: 0) >= 500
+        val tooOld = if (unreachable) settings.lastTooOld() else null
         when {
+            // ADR 0044 section 4: a server last known to be below the minimum stays turned away, whatever is stored for it.
+            tooOld != null -> serverTooOld(tooOld.ifEmpty { null })
             // The client already deleted the token; busy must not stay on (the callback ignores a LoginRequired state).
             e.status == 401 && e.code == UNAUTHENTICATED -> loginRequired()
             e.status == 403 && e.code == PASSWORD_CHANGE_REQUIRED -> mustChange(_username.value)
@@ -420,6 +433,8 @@ class AuthStore(
                 _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED), canRetry = keep)
                 return
             }
+            // ADR 0051 H9: a login that replaces another one (an account switch) does not go through loginRequired: the old person's kept Friday goes here.
+            if (replaced != null) dev.opencoach.mobile.settings.PlanningKept.forget(settings.keyValues)
             if (replaced != null) push.leaveInBackground(settings.serverUrl.value, replaced)
             push.loggedIn()
             _generation.value += 1
@@ -430,8 +445,9 @@ class AuthStore(
             // blocking screen. (The generation was bumped above, so the app builds fresh stores either way.)
             val user = try {
                 val answer = api().sessionAnswer()
+                noteAge(answer, settings.serverUrl.value)
                 if (answer.real && tooOld(answer.session)) {
-                    serverTooOld(answer.session)
+                    serverTooOld(answer.session.server?.version)
                     return
                 }
                 if (answer.real) noteDemo(answer.session.demo != null)
@@ -498,6 +514,7 @@ class AuthStore(
                 }
                 val demo = try {
                     val answer = (if (sessionTimeoutMs == null) api().sessionAnswer(quick = true) else withTimeoutOrNull(sessionTimeoutMs) { api().sessionAnswer(quick = true) })
+                    answer?.let { noteAge(it, AppSettings.DEMO_SERVER_URL) }
                     // ADR 0044 section 4: a demo server below the app's minimum ends as any demo failure, before its login.
                     answer?.takeIf { it.real && !tooOld(it.session) }?.session?.demo?.takeIf { it.username.isNotBlank() && it.password.isNotEmpty() }
                 } catch (_: ApiException) {
@@ -644,6 +661,10 @@ class AuthStore(
     }
 
     private fun loginRequired() {
+        // ADR 0033 E65: the kept tabs are the person's whose login ends here; gone before the new generation builds new stores.
+        dev.opencoach.mobile.settings.ShellMemory.forget(settings.keyValues)
+        // ADR 0051 H9: so is the Friday kept for the question about help with planning.
+        dev.opencoach.mobile.settings.PlanningKept.forget(settings.keyValues)
         _canLogOut.value = false
         _username.value = null
         _role.value = null

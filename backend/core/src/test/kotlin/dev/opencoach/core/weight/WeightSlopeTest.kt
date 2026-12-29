@@ -127,20 +127,6 @@ class WeightSlopeTest {
     }
 
     @Test
-    fun `a full line carries its first day and the line's value on it, every SPARSE early return carries none (ADR 0037)`() {
-        // exactly 80 - 0.1 t from 28 days back
-        val slope = WeightSlopes.before(today, daily(28 to 80.0, 21 to 79.3, 14 to 78.6, 7 to 77.9))
-
-        assertThat(slope.firstDay).isEqualTo(today.minusDays(28))
-        assertThat(checkNotNull(slope.interceptKg)).isCloseTo(80.0, close)
-        assertThat(slope.kgPerDay).isCloseTo(-0.1, close)
-        for (sparse in listOf(WeightSlopes.before(today, emptyMap()), WeightSlopes.before(today, daily(10 to 80.0)), WeightSlopes.before(today, daily(1 to 80.0, 2 to 80.1, 7 to 80.2)))) {
-            assertThat(sparse.firstDay).isNull()
-            assertThat(sparse.interceptKg).isNull()
-        }
-    }
-
-    @Test
     fun `one water-retention outlier barely moves the slope`() {
         val line = (1..28 step 3).map { back -> back to 80.0 - 0.07 * (28 - back) }
         val clean = WeightSlopes.before(today, daily(*line.toTypedArray()))

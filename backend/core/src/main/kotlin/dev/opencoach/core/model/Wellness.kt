@@ -180,6 +180,11 @@ data class ProgressSnapshot(
     val bodyBatteryDrained: Int?,
     /** Body Battery's latest value (`bodyBattery.latestValue`) when the snapshot was taken; null = Garmin did not report it (ADR 0034 3.4). */
     val bodyBatteryLatest: Int? = null,
+    /** Seconds per stress level so far today, as in [DailySummary] (ADR 0005 "Stress totals"). Stored only: nothing reads them yet. */
+    val stressRestSeconds: Int? = null,
+    val stressLowSeconds: Int? = null,
+    val stressMediumSeconds: Int? = null,
+    val stressHighSeconds: Int? = null,
 )
 
 /**

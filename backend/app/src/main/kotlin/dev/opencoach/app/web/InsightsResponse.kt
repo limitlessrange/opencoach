@@ -29,6 +29,8 @@ data class InsightCardResponse(
     val recoveredBy: String?,
     val groups: List<EffectGroupResponse>,
     val sessions: List<CardSessionResponse>,
+    /** ADR 0008 amendment #337: true only on a CLEAR card whose link may also be the days of the week it falls on. */
+    val fixedDays: Boolean,
 )
 
 data class HeadlineResponse(val metric: String, val delta: Double, val effectSd: Double, val valence: String?)
@@ -51,6 +53,7 @@ fun InsightCard.toResponse() = InsightCardResponse(
     recoveredBy = recoveredBy?.name,
     groups = groups.map { it.toResponse() },
     sessions = sessions.map { CardSessionResponse(it.id, it.startTimeLocal, it.group?.name) },
+    fixedDays = fixedDays,
 )
 
 private fun Headline.toResponse() = HeadlineResponse(metric.name, delta, effectSd, valence?.name)

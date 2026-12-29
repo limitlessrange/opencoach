@@ -1478,6 +1478,109 @@ class AuthTest {
         assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
     }
 
+    // ---- "too old" is remembered per address for a start that cannot reach the server (ADR 0044 section 4, BL-314)
+
+    private val oldServer = """{"version":"0.2.0","api":1}"""
+    private val newServer = """{"version":"0.3.0","api":2}"""
+    private val down = Triple(HttpStatusCode.ServiceUnavailable, "", ok)
+    private fun answer(body: String) = Triple(HttpStatusCode.OK, body, ok)
+
+    @Test
+    fun `a server last known too old shows the update screen when it cannot be reached and never the app`() = runAuth {
+        var up = true
+        // A stored token, and in the second run also a "no logins" memory: both would open the app.
+        for (lastAuthEnabled in listOf(null, false)) {
+            up = true
+            val f = fixture("tok", server { if (up) answer(sessionWith(oldServer)) else down }, lastAuthEnabled = lastAuthEnabled, minServer = need2)
+            f.auth.start().join()
+            up = false
+            f.auth.recheck().join()
+            assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+            assertFalse(f.auth.canLogOut.value)
+            assertEquals("tok", f.tokens.get())
+        }
+    }
+
+    @Test
+    fun `a server that told no version is remembered as too old with an unknown version`() = runAuth {
+        var up = true
+        val f = fixture("tok", server { if (up) answer(sessionOnUser) else down }, minServer = need2)
+        f.auth.start().join()
+        up = false
+        f.auth.recheck().join()
+        assertEquals(AuthState.ServerTooOld(null, "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `a later answer that is new enough clears too old and the app opens when the server is unreachable`() = runAuth {
+        var block: String? = oldServer
+        val f = fixture("tok", server { block?.let { answer(sessionWith(it)) } ?: down }, minServer = need2)
+        f.auth.start().join()
+        block = newServer
+        f.auth.recheck().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        block = null
+        f.auth.recheck().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    @Test
+    fun `too old is remembered for one address only`() = runAuth {
+        var up = true
+        val f = fixture("tok", server { if (up) answer(sessionWith(oldServer)) else down }, minServer = need2)
+        f.auth.start().join()
+        up = false
+        f.auth.useServer("https://other.example.com").join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+        f.auth.useServer(URL).join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `too old read right after a login is remembered`() = runAuth {
+        var block: String? = newServer
+        val f = fixture(null, server { req ->
+            val server = block
+            when {
+                server == null -> down
+                req.url.encodedPath == "/api/auth/login" -> {
+                    block = oldServer
+                    answer("""{"token":"t"}""")
+                }
+                else -> answer(sessionWith(server, """"authEnabled":true,"authenticated":false"""))
+            }
+        }, minServer = need2)
+        f.auth.start().join()
+        f.auth.login(URL, "alex", "pw").join()
+        block = null
+        f.auth.recheck().join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `too old read for the demo question is remembered`() = runAuth {
+        var up = false
+        val f = fixture("tok", server { if (up) answer(sessionWith(oldServer)) else down }, minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        up = true
+        f.auth.readDemo()
+        up = false
+        f.auth.recheck().join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `too old read by the demo button is remembered for the demo address`() = runAuth {
+        var up = true
+        val f = fixture(null, server { if (up) answer(sessionWith(oldServer, """"authEnabled":true,"authenticated":false""")) else down }, storedUrl = null, minServer = need2)
+        f.auth.start().join()
+        f.auth.tryDemo("", "").join()
+        up = false
+        f.auth.useServer(demoUrl).join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
     @Test
     fun `the update screen words equal the minimum and say unknown when the server told no version`() {
         assertEquals("Je server draait OpenCoach 0.2.0. Deze app heeft 0.3.0 of nieuwer nodig.", Lang.NL.auth.serverOld("0.2.0", "0.3.0"))

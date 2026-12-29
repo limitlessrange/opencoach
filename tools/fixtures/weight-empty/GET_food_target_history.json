@@ -1,0 +1,16 @@
+{ "days": [
+  { "date": "2026-11-18", "intakeKcal": 2300, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2350 },
+  { "date": "2026-11-19", "intakeKcal": 2180, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2250 },
+  { "date": "2026-11-20", "intakeKcal": 2420, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2450 },
+  { "date": "2026-11-21", "intakeKcal": null, "complete": false, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2250 },
+  { "date": "2026-11-22", "intakeKcal": 2250, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2350 },
+  { "date": "2026-11-23", "intakeKcal": 2360, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2250 },
+  { "date": "2026-11-24", "intakeKcal": 2200, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2450 },
+  { "date": "2026-11-25", "intakeKcal": 2310, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2250 },
+  { "date": "2026-11-26", "intakeKcal": null, "complete": false, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2350 },
+  { "date": "2026-11-27", "intakeKcal": 2270, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2250 },
+  { "date": "2026-11-28", "intakeKcal": 2390, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2450 },
+  { "date": "2026-11-29", "intakeKcal": 2190, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2250 },
+  { "date": "2026-11-30", "intakeKcal": 2330, "complete": true, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2350 },
+  { "date": "2026-12-01", "intakeKcal": null, "complete": false, "weightAvg7Kg": null, "expenditureKcal": 2600, "source": "GARMIN", "targetKcal": 2350 }
+] }

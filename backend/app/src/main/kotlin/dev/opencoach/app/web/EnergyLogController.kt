@@ -5,6 +5,9 @@ import dev.opencoach.core.energy.BatteryInput
 import dev.opencoach.core.energy.BatteryService
 import dev.opencoach.core.energy.EnergyCategoryService
 import dev.opencoach.core.energy.EnergyMomentService
+import dev.opencoach.core.energy.EnergyQuestionService
+import dev.opencoach.core.energy.ExerciseInput
+import dev.opencoach.core.energy.ExerciseService
 import dev.opencoach.core.energy.MomentInput
 import dev.opencoach.core.energy.Patch
 import jakarta.servlet.http.HttpServletRequest
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
@@ -24,6 +28,8 @@ import java.util.UUID
 private fun parseCategoryId(text: String): Long = text.toLongOrNull() ?: throw InvalidParameterException("The category id must be a number")
 
 private fun parseMomentId(text: String): UUID = runCatching { UUID.fromString(text) }.getOrNull() ?: throw InvalidParameterException("The moment id must be a UUID")
+
+private fun parseQuestionId(text: String): UUID = runCatching { UUID.fromString(text) }.getOrNull() ?: throw InvalidParameterException("The question id must be a UUID")
 
 /**
  * ADR 0034 sections 4, 5 and 9: the one-tap log and the daily check of the CURRENT user, through the unchanged `/api` filter and the login session.
@@ -35,7 +41,9 @@ private fun parseMomentId(text: String): UUID = runCatching { UUID.fromString(te
 class EnergyLogController(
     private val categories: EnergyCategoryService,
     private val moments: EnergyMomentService,
+    private val questions: EnergyQuestionService,
     private val batteries: BatteryService,
+    private val exercises: ExerciseService,
 ) {
 
     @GetMapping("/categories")
@@ -67,14 +75,31 @@ class EnergyLogController(
     fun saveMoment(@PathVariable id: String, @RequestBody(required = false) body: Any?, request: HttpServletRequest): EnergyMomentResponse {
         val parsed = parseMomentId(id)
         val json = bodyObject(body)
-        return moments.save(request.userId(), parsed, MomentInput(json["category"], json["ownCategory"], json["at"], json["minutes"])).toResponse()
+        return moments.save(request.userId(), parsed, MomentInput(json["category"], json["ownCategory"], json["at"], json["minutes"], json["question"])).toResponse()
     }
 
-    /** 204 also when there is no such moment. */
+    /** 204 also when there is no such moment. `undo=true` takes the answer to its question back too (ADR 0034 section 20.5); any other value is a plain delete. */
     @DeleteMapping("/moments/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun deleteMoment(@PathVariable id: String, request: HttpServletRequest) {
-        moments.delete(request.userId(), parseMomentId(id))
+    fun deleteMoment(@PathVariable id: String, @RequestParam(required = false) undo: String?, request: HttpServletRequest) {
+        moments.delete(request.userId(), parseMomentId(id), undo = undo == "true")
+    }
+
+    /**
+     * ADR 0034 section 20.5: "niets bijzonders". The body is not read. 204 also when nothing changed: an unknown question, another person's, one that is too
+     * old, or one that is no longer open.
+     */
+    @PutMapping("/questions/{id}/nothing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun setQuestionAside(@PathVariable id: String, request: HttpServletRequest) {
+        questions.nothing(request.userId(), parseQuestionId(id))
+    }
+
+    /** Takes "niets bijzonders" back; an activity that another device gave as the answer stays. 204 as [setQuestionAside]. */
+    @DeleteMapping("/questions/{id}/nothing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun takeQuestionBack(@PathVariable id: String, request: HttpServletRequest) {
+        questions.undoNothing(request.userId(), parseQuestionId(id))
     }
 
     /**
@@ -91,6 +116,16 @@ class EnergyLogController(
         }
         val overLimit: Patch<Any?> = if (json.containsKey("overLimit")) Patch.Value(json["overLimit"]) else Patch.Absent
         return batteries.save(request.userId(), date, BatteryInput(answers, overLimit)).toResponse()
+    }
+
+    /**
+     * ADR 0035 section 12.6: what the person did with something small. Order: auth, shape (400 INVALID_PARAMETER: the body is not an object), consent 409, then
+     * `date` (not today), `state`, `part`, `number` (400 EXERCISE_INVALID with `field`), then 409 EXERCISE_GONE. The 200 is the `batteries` object of today.
+     */
+    @PutMapping("/exercise/{date}")
+    fun saveExercise(@PathVariable date: String, @RequestBody(required = false) body: Any?, request: HttpServletRequest): BatteryDayResponse {
+        val json = bodyObject(body)
+        return exercises.put(request.userId(), date, ExerciseInput(json["state"], json["part"], json["number"])).toResponse()
     }
 
     /** ADR 0035 section 5.4: retired, right after auth: the body and the date are not read, nothing is read or written (EB10). */

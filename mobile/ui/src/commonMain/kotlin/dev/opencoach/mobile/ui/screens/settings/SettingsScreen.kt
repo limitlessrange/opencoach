@@ -142,6 +142,7 @@ fun SettingsScreen(
     val native = LocalNativeNav.current
     var stack by remember { mutableStateOf(start.split("/").filter { it.isNotEmpty() }) }
     val open: (String, String) -> Unit = { page, arg ->
+        SavedFocus.wanted.value = null // #145: a wish no row met is gone when the person goes on
         if (native != null) native.navigate("settings-$page", arg) else stack = stack + (if (arg.isEmpty()) page else "$page:$arg")
     }
     val top = stack.lastOrNull()
@@ -321,9 +322,9 @@ private fun SheetBar(title: String, done: String, onDone: (() -> Unit)?) {
 }
 
 @Composable
-internal fun ColumnScope.Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.Group(title: String, titleModifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.padding(top = Gc.spacing.s8)) {
-        Text(title, style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() })
+        Text(title, style = Gc.type.subhead, color = Gc.colors.ink2, modifier = titleModifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() })
         content()
     }
 }
@@ -361,10 +362,10 @@ internal fun StateSquare(ok: Boolean?, modifier: Modifier = Modifier) {
  * (`atFirstLine`), not beside the middle of several. At the usual size it is centred on the one line, as before.
  */
 @Composable
-internal fun StateLine(ok: Boolean?, text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, textModifier: Modifier = Modifier) {
+internal fun StateLine(ok: Boolean?, text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, textModifier: Modifier = Modifier, onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {}) {
     Row(modifier, verticalAlignment = dev.opencoach.mobile.ui.components.markAlignment()) {
         StateSquare(ok, Modifier.atFirstLine(style, gcIconSize(8.dp)))
-        Text(text, style = style, color = color, modifier = textModifier.padding(start = 6.dp))
+        Text(text, style = style, color = color, modifier = textModifier.padding(start = 6.dp), onTextLayout = onTextLayout)
     }
 }
 

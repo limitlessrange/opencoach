@@ -2,7 +2,6 @@ package dev.opencoach.mobile.text
 
 import dev.opencoach.mobile.api.AvailabilityStatus
 import dev.opencoach.mobile.api.CallReason
-import dev.opencoach.mobile.api.CallReasonCode
 import dev.opencoach.mobile.api.PerformingWeek
 import dev.opencoach.mobile.api.Status
 import dev.opencoach.mobile.api.Valence
@@ -286,27 +285,7 @@ object WeekText {
 
     fun error(lang: Lang): String = lang.week.error
 
-    // ---- Call reasons, the because mover, the Kracht hold ----
-
-    /** "Pas deze week op jezelf (hogere rusthartslag en veel belasting)": lead + " (rest)", no full stop. */
-    fun reasonLine(r: CallReason, lang: Lang): String? {
-        val w = lang.week
-        return when (r.code) {
-            CallReasonCode.WEEK_CAREFUL -> {
-                val s = signalPhrases(r.signals, true, lang)
-                when {
-                    s.isEmpty() -> (if (r.early) w.early else w.verdict[WeekVerdict.WATCH] ?: "").trimEnd('.')
-                    r.early -> w.reasonCarefulEarly(s)
-                    else -> w.reasonCareful(s)
-                }
-            }
-            CallReasonCode.WEEK_FITTER -> {
-                val s = signalPhrases(r.signals, false, lang)
-                if (s.isEmpty()) (w.verdict[WeekVerdict.FITTER] ?: "").trimEnd('.') else w.reasonFitter(s)
-            }
-            else -> null
-        }
-    }
+    // ---- The because mover, the Kracht hold ----
 
     /** The mover of the because line: "je laatste weken" (early: "je laatste dagen"). */
     fun mover(r: CallReason, lang: Lang): String = if (r.early) lang.week.becauseCarefulEarly else lang.week.becauseCareful

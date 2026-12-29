@@ -1,0 +1,252 @@
+<!doctype html>
+<!--
+  The scores of Lichaam, Gevoel and Hoofd beside what the watch measured (issue #353): one mock for every picture. Not shipped, not binding.
+  Invented person and data. The web screens use the web's own class names and its REAL style sheets (v5 tokens); the only new rules are the
+  `ms-` ones in <style data-new>. The app screens are a DRAWING (`ap-`): sizes and colours from mobile/ui theme/{Type,GcTheme,Colors}.kt and
+  the layout of EnergyPatternsScreen.kt, the bars at the top and bottom only hinted at. The record is the PNG.
+  Serve the repo root (python3 -m http.server <port> - -bind 127.0.0.1), then /docs/design/ux/mocks/2026-12-27-scores-and-watch.html?p=<picture>
+  p = verhaal (shoot at 2540), app (1720), anders (2540), groot (860), check (2540): it draws at double size, so shoot at twice the stage's width,
+  with -wait-for '[data-ready]' (two dashes) and -schemes light.
+  `?screen=<id>` draws one screen alone at the window's width: learn, none, links, zero, med, other, app-links, app-learn.
+  Add `&mode=dark` or `&large` ("Grote letters"); `&only` draws just the new part.
+-->
+<html lang="nl" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Je horloge en wat jij invulde</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const alone = q.get('screen');
+  if (alone) {
+    document.documentElement.setAttribute('data-screen', alone);
+    if (q.has('mode')) document.documentElement.setAttribute('data-mode', q.get('mode'));
+    if (q.has('large')) document.documentElement.setAttribute('data-display', 'large');
+    for (const f of ['app/globals.css', 'app/ui.css', 'components/v2/v2.css', 'components/energy/energy.css', 'components/energy/day.css', 'components/energy/batteries.css']) document.write(`<link rel="stylesheet" href="../../../../frontend/${f}">`);
+  }
+</script>
+<style data-new>
+  /* NEW: the count of the learning state. One small square per day, the tally of "Nog niet genoeg dagen" (14 px high, ink or an `edge` ring),
+     30 on one line that takes the width there is. Never a filled bar: that is the sign of a score on Energie */
+  .ms-learn { display: grid; gap: var(--sp-2); max-width: 34rem; margin: var(--sp-2) 0; }
+  .ms-row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); font-size: var(--en-text); line-height: 1.35; }
+  .ms-row b { font-weight: 640; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ms-strip { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; }
+  .ms-strip i { height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--edge); }
+  .ms-strip i[data-on] { background: var(--ink); box-shadow: none; }
+  /* the lines under the cards: one step of air, so they read as one closing block */
+  .ms-under { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
+</style>
+<style data-app>
+  /* the app, drawn: ET.text 17/24, ET.small 15/21, ET.head 20/25 680, gutter 20, gap 12, panel 16 with radius 20 */
+  .ap { min-height: 100vh; background: #F2F5F8; color: #0B0E14; font: 400 17px/24px Archivo, sans-serif; box-sizing: border-box; padding: 0 20px 100px; position: relative; }
+  .ap p, .ap h1, .ap h2 { margin: 0; }
+  .ap-bar { height: 56px; padding-top: 10px; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+  .ap-bar span { width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; display: grid; place-items: center; }
+  .ap-bar svg { width: 22px; height: 22px; }
+  .ap-bar h1 { font-size: 17px; line-height: 22px; font-weight: 640; text-align: center; letter-spacing: 0; }
+  .ap-page { display: grid; gap: 12px; padding-top: 12px; }
+  .ap-note { border-left: 3px solid #0B0E14; padding-left: 12px; }
+  .ap-small { font-size: 15px; line-height: 21px; color: #444C5C; }
+  .ap h2 { font-size: 20px; line-height: 25px; font-weight: 680; padding-top: 8px; }
+  .ap-card { background: #FFFFFF; border-radius: 20px; padding: 16px; display: grid; gap: 4px; }
+  .ap-lab { display: flex; align-items: center; gap: 8px; font-weight: 640; }
+  .ap-lab svg { width: 20px; height: 20px; }
+  .ap-list { background: #FFFFFF; border-radius: 20px; padding: 0 16px; }
+  .ap-list p { padding: 12px 0; }
+  .ap-list p + p, .ap-rows > div + div { border-top: 1px solid #D5DCE5; }
+  .ap-rows > div { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+  .ap-rows > div > span:first-child { flex: 1; }
+  .ap-dots { display: inline-flex; gap: 4px; }
+  .ap-dots i { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #74808F; }
+  .ap-dots i[data-on] { background: #0B0E14; border: 0; }
+  .ap-count { display: flex; justify-content: space-between; gap: 12px; }
+  .ap-count b { font-weight: 640; white-space: nowrap; }
+  .ap-strip { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; }
+  .ap-strip i { height: 14px; border-radius: 2px; box-sizing: border-box; border: 1.5px solid #74808F; }
+  .ap-strip i[data-on] { background: #0B0E14; border: 0; }
+  .ap-tabs { position: absolute; left: 20px; right: 20px; bottom: 20px; height: 62px; border-radius: 31px; background: #FFFFFF; outline: 1px solid #D5DCE5; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+  .ap-tabs span { display: grid; justify-items: center; font-size: 11px; line-height: 14px; font-weight: 560; }
+  .ap-tabs svg { width: 26px; height: 26px; }
+  .ap-tabs [data-on] { font-weight: 720; }
+</style>
+<style data-frame>
+  html[data-framed], html[data-framed] body { overflow: hidden; }
+  html[data-only] .ui-shell, html[data-only] body { min-height: 0; }
+  html[data-only] .ui-main { padding: 20px; }
+  html[data-stage] * { box-sizing: border-box; }
+  html[data-stage] body { margin: 0; background: #FFFFFF; color: #0B0E14; font: 400 16px/1.45 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { padding: 28px 20px 32px; transform: scale(2); transform-origin: 0 0; display: grid; gap: 22px 30px; align-items: start; }
+  .stage[data-cols="1"] { width: 430px; }
+  .stage[data-cols="2"] { width: 860px; grid-template-columns: 390px 390px; }
+  .stage[data-cols="3"] { width: 1270px; grid-template-columns: 390px 390px 390px; }
+  .stage h1 { grid-column: 1 / -1; margin: 0; font-size: 27px; line-height: 31px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; text-wrap: balance; }
+  .stage .lead { grid-column: 1 / -1; margin: -14px 0 0; color: #444C5C; }
+  .stage h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 720; font-stretch: 90%; }
+  .stage .cap { margin: 4px 0 12px; color: #444C5C; text-wrap: pretty; min-height: 47px; }
+  .stage .shot { position: relative; }
+  .stage iframe { display: block; width: 390px; border: 0; border-radius: 24px; outline: 1px solid #D5DCE5; background: #F2F5F8; }
+  /* where the new part is: outside the phone, so nobody takes it for a part of the design */
+  .stage .new { position: absolute; left: -11px; width: 5px; border-radius: 3px; background: #0B0E14; }
+</style>
+</head>
+<body>
+<script>
+// ------------------------------------------------------------------ parts (the web's own markup; paths from components/energy/EnergyIcons.tsx)
+const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const PATHS = {
+  VISIT: 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3.5 19c.5-3.5 2.7-5.5 5.5-5.5s5 2 5.5 5.5M19.4 9a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM16.2 13.7c2.5.1 4 1.9 4.4 5.3',
+  NAP: 'M12.5 5.5a7 7 0 1 0 6.5 9.5 5.6 5.6 0 0 1-6.5-9.5zM16 3h4l-4 4.5h4',
+};
+const en = (name) => icon(`<path d="${PATHS[name]}"/>`);
+const TABS = {
+  Vandaag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg>',
+  Energie: icon('<path d="M3 7c3 0 4.5 10 8.5 10S16 9 18 9"/><circle cx="20.5" cy="9" r="1.6"/>'),
+  Coach: icon('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/>'),
+  Week: icon('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  Verloop: icon('<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/>'),
+};
+const SET = icon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>');
+const BRAND = '<svg class="oc-mark" viewBox="0 0 100 100" fill="currentColor"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>';
+const nav = `<nav class="ui-nav"><span class="ui-brandrow">${BRAND}<span class="ui-brand">OpenCoach</span></span><ul class="ui-tabs">${Object.keys(TABS).map((t) => `<li><a href="#"${t === 'Energie' ? ' aria-current="page"' : ''}>${TABS[t]}<span>${t}</span></a></li>`).join('')}</ul><a class="ui-nav-settings" href="#">${SET}<span>Instellingen</span></a></nav>`;
+const head = '<header class="ui-head"><div class="ui-head-lead"><a class="ui-back ed-back" href="#"><span aria-hidden="true">‹&nbsp;</span>Energie</a><h1>Wat je ziet in je gegevens</h1></div></header>';
+
+// ------------------------------------------------------------------ the words
+const W = {
+  title: 'Je horloge en wat jij invulde',
+  intro: 'Hier zie je later of je antwoorden samenhangen met je slaap, energie en stress.',
+  days: 'Dagen met antwoord en meting',
+  of: (n) => `${n} van 30`,
+  wait: 'Vanaf 30 dagen kunnen we vergelijken. Een dag overslaan mag.',
+  zero: 'Dit begint als je Lichaam, Gevoel of Hoofd invult en je horloge draagt.',
+  none: (names) => `Nog geen duidelijke samenhang: ${names}.`,
+  long: 'Dat kan maanden duren, en soms is er geen.',
+  usual: 'Weinig of veel, kort of lang: dat is vergeleken met je eigen weken. De dagen ertussenin tellen niet mee.',
+  med: 'Stress telt hier niet mee. Je gebruikt een middel dat je hartslag verandert.',
+  label: { SLEEP: 'Slaap', WAKE: 'Energie bij opstaan', STRESS: 'Stress', LOWEST: 'Laagste energie van de dag' },
+  name: { SLEEP: 'slaap', WAKE: 'energie bij opstaan', STRESS: 'stress', LOWEST: 'laagste energie' },
+  say: {
+    SLEEP: (p, d) => `Na een korte nacht vulde je bij ${p} meestal ${d} in.`,
+    WAKE: (p, d) => `Op dagen met weinig energie bij opstaan vulde je bij ${p} meestal ${d} in.`,
+    STRESS: (p, d) => `Op dagen dat je horloge veel stress mat, vulde je bij ${p} meestal ${d} in.`,
+    LOWEST: (p, d) => `Op dagen dat je energie ver zakte, vulde je bij ${p} meestal ${d} in.`,
+  },
+  count: {
+    SLEEP: (a, b) => `Vergeleken: ${a} korte en ${b} lange nachten.`,
+    WAKE: (a, b) => `Vergeleken: ${a} dagen met weinig, ${b} met veel.`,
+    STRESS: (a, b) => `Vergeleken: ${a} dagen met veel, ${b} met weinig.`,
+    LOWEST: (a, b) => `Vergeleken: ${a} dagen ver gezakt, ${b} minder ver.`,
+  },
+};
+const list = (keys) => { const n = keys.map((k) => W.name[k]); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} en ${n[n.length - 1]}`; };
+
+// ------------------------------------------------------------------ the states (invented)
+const ALL = ['SLEEP', 'WAKE', 'STRESS', 'LOWEST'];
+const LINKS = [{ v: 'SLEEP', p: 'Hoofd', d: 'lager', a: 31, b: 28 }, { v: 'WAKE', p: 'Lichaam', d: 'lager', a: 29, b: 33 }];
+const VISIT = { i: 'VISIT', l: 'Bezoek', s: 'De dag na bezoek was je meestal meer moe.', c: '14 dagen met, 83 dagen zonder.' };
+const NAP = { i: 'NAP', l: 'Dutje', s: 'Op dagen met een dutje zakte je energie meestal minder ver.', c: '22 dagen met, 75 dagen zonder.' };
+const FX = ['Na bezoek was je energie gemiddeld 7 lager dan gewoon rond die tijd (14 keer).', 'Na een dutje was je energie gemiddeld 5 hoger dan gewoon rond die tijd (22 keer).'];
+const S = {
+  learn: { since: 15, cards: [], fx: [], unclear: [], progress: [['Bezoek', 4], ['Boodschappen', 3], ['Dutje', 2]], days: 12 },
+  none: { since: 58, cards: [VISIT], fx: FX.slice(0, 1).map((t) => t.replace('14', '9')), unclear: ['Boodschappen', 'Dutje'], progress: [['Therapie', 3]], days: 46, links: [] },
+  links: { since: 97, cards: [VISIT, NAP], fx: FX, unclear: ['Boodschappen', 'Schermtijd'], progress: [['Therapie', 4], ['Wandelen', 2]], days: 94, links: LINKS },
+  zero: { days: 0 },
+  med: { days: 94, links: [LINKS[0]], med: 1 },
+  other: { days: 94, links: [{ v: 'SLEEP', p: 'Gevoel', d: 'hoger', a: 30, b: 27 }, { v: 'STRESS', p: 'Gevoel', d: 'lager', a: 27, b: 30 }, { v: 'LOWEST', p: 'Lichaam', d: 'lager', a: 26, b: 29 }] },
+};
+S.none.cards = [{ ...VISIT, c: '9 dagen met, 49 dagen zonder.' }];
+S['app-links'] = S.links; S['app-learn'] = S.learn;
+const rest = (s) => ALL.filter((k) => !(s.med && k === 'STRESS') && !s.links.some((l) => l.v === k));
+const strip = (n) => Array.from({ length: 30 }, (_, i) => `<i${i < n ? ' data-on' : ''}></i>`).join('');
+const HOW = 'Een samenhang zie je pas als die vaak genoeg terugkomt. Eerder kan het toeval zijn. Het kan een paar maanden duren, en soms is er geen.';
+const NOTE = 'Dit zijn samenhangen in je eigen gegevens, geen oorzaken.';
+const since = (n) => `Je legde op ${n} dagen iets vast. Deze pagina kijkt 26 weken terug.`;
+const EMPTY = 'Nog geen samenhang te zien. Leg vast wat je doet en vul lichaam, gevoel en hoofd in.';
+
+// ------------------------------------------------------------------ the web
+const find = (lab, say, n) => `<li class="ed-find"><span class="ed-lab">${lab}</span><p>${say}</p><span class="ed-n">${n}</span></li>`;
+/** THE NEW PART */
+function measured(s) {
+  const h = `<h2 id="ms-h" class="ed-h2">${W.title}</h2>`;
+  let body;
+  if (s.days === 0) body = `<p class="en-p">${W.intro}</p><p class="en-p2">${W.zero}</p>`;
+  else if (s.days < 30) body = `<p class="en-p">${W.intro}</p><div class="ms-learn"><p class="ms-row"><span>${W.days}</span><b>${W.of(s.days)}</b></p><span class="ms-strip" aria-hidden="true">${strip(s.days)}</span></div><p class="en-p2">${W.wait}</p>`;
+  else if (s.links.length === 0) body = `<p class="en-p">${W.none(list(rest(s)))}</p>${s.med ? `<p class="en-p2">${W.med}</p>` : ''}<p class="en-p2">${W.long}</p>`;
+  else body = `<ul class="ed-finds">${s.links.map((l) => find(W.label[l.v], W.say[l.v](l.p, l.d), W.count[l.v](l.a, l.b))).join('')}</ul>
+    <div class="ms-under">${rest(s).length ? `<p class="en-p">${W.none(list(rest(s)))}</p>` : ''}${s.med ? `<p class="en-p2">${W.med}</p>` : ''}<p class="en-p2">${W.usual}</p></div>`;
+  return `<section class="ed-sec" data-part aria-labelledby="ms-h">${h}${body}</section>`;
+}
+const tally = (n) => `<span class="ed-tally" aria-hidden="true">${[1, 2, 3, 4, 5].map((k) => `<i${k <= n ? ' data-on' : ''}></i>`).join('')}</span>`;
+const web = (s) => `<div class="ui-shell"><div class="ui-content">${head}<main class="ui-main ed-main"><p class="ed-pnote">${NOTE}</p>
+  <div class="ed-col"><p class="en-p2">${since(s.since)}</p>
+    <section class="ed-sec"><h2 class="ed-h2">Wat vaak samen voorkomt</h2>${s.cards.length ? `<ul class="ed-finds">${s.cards.map((c) => find(en(c.i) + c.l, c.s, c.c)).join('')}</ul>` : `<p class="en-p">${EMPTY}</p>`}</section>
+    ${measured(s)}</div>
+  <div class="ed-col">
+    ${s.fx.length ? `<section class="ed-sec"><h2 class="ed-h2">Na je momenten</h2><ul class="ed-finds">${s.fx.map((t) => `<li class="ed-find"><p>${t}</p></li>`).join('')}</ul></section>` : ''}
+    ${s.unclear.length ? `<section class="ed-sec"><h2 class="ed-h2">Nog geen duidelijke samenhang</h2><p class="en-p ed-unclear">${s.unclear.join(', ')}</p></section>` : ''}
+    <section class="ed-sec"><h2 class="ed-h2">Nog niet genoeg dagen voor een samenhang</h2><ul class="ed-progs">${s.progress.map(([l, n]) => `<li class="ed-prog"><span>${l}</span>${tally(n)}<span class="ed-c">${n} van 5</span></li>`).join('')}</ul><p class="en-p2">${HOW}</p></section>
+  </div></main></div>${nav}</div>`;
+const only = (s) => { document.documentElement.setAttribute('data-only', ''); return `<div class="ui-shell"><div class="ui-content"><main class="ui-main">${measured(s)}</main></div></div>`; };
+
+// ------------------------------------------------------------------ the app, drawn
+const card = (lab, say, n) => `<div class="ap-card"><span class="ap-lab">${lab}</span><p>${say}</p><p class="ap-small">${n}</p></div>`;
+function appMeasured(s) {
+  const h = `<h2>${W.title}</h2>`;
+  if (s.days < 30) return `<div data-part style="display:grid;gap:12px">${h}<p>${W.intro}</p><div style="display:grid;gap:8px"><p class="ap-count"><span>${W.days}</span><b>${W.of(s.days)}</b></p><span class="ap-strip">${strip(s.days)}</span></div><p class="ap-small">${W.wait}</p></div>`;
+  return `<div data-part style="display:grid;gap:12px">${h}${s.links.map((l) => card(W.label[l.v], W.say[l.v](l.p, l.d), W.count[l.v](l.a, l.b))).join('')}<p>${W.none(list(rest(s)))}</p><p class="ap-small">${W.usual}</p></div>`;
+}
+const app = (s) => `<main class="ap"><div class="ap-bar"><span>${icon('<path d="M15 5l-7 7 7 7"/>')}</span><h1>Wat je ziet in je gegevens</h1></div><div class="ap-page">
+  <p class="ap-note">${NOTE}</p><p class="ap-small">${since(s.since)}</p>
+  <h2>Wat vaak samen voorkomt</h2>${s.cards.length ? s.cards.map((c) => card(en(c.i) + c.l, c.s, c.c)).join('') : `<p>${EMPTY}</p>`}
+  ${appMeasured(s)}
+  ${s.fx.length ? `<h2>Na je momenten</h2><div class="ap-list">${s.fx.map((t) => `<p>${t}</p>`).join('')}</div>` : ''}
+  ${s.unclear.length ? `<h2>Nog geen duidelijke samenhang</h2><p>${s.unclear.join(', ')}</p>` : ''}
+  <h2>Nog niet genoeg dagen voor een samenhang</h2><div class="ap-rows">${s.progress.map(([l, n]) => `<div><span>${l}</span><span class="ap-dots">${[1, 2, 3, 4, 5].map((k) => `<i${k <= n ? ' data-on' : ''}></i>`).join('')}</span><span class="ap-small">${n} van 5</span></div>`).join('')}</div><p class="ap-small">${HOW}</p>
+  </div><div class="ap-tabs">${Object.keys(TABS).map((t) => `<span${t === 'Energie' ? ' data-on' : ''}>${TABS[t]}${t}</span>`).join('')}</div></main>`;
+
+// ------------------------------------------------------------------ pictures
+const col = (h, cap, id) => `<section><h2>${h}</h2><p class="cap">${cap}</p><div class="shot"><iframe data-src="${id}" title="${id}"></iframe></div></section>`;
+const P = {
+  verhaal: [3, 'Je horloge en wat jij invulde: drie standen van het nieuwe deel', '<p class="lead">De zwarte streep naast de telefoon wijst het nieuwe deel aan. De rest van de pagina blijft zoals hij is.</p>' + col('Nog te weinig dagen', 'Je ziet hoeveel dagen er zijn. Elk blokje is één dag.', 'learn') + col('Genoeg dagen, geen samenhang', 'Eén regel noemt waar we naar keken. Je hoeft niets te doen.', 'none') + col('Er is een samenhang', 'Eén gewone zin per samenhang. Eronder staat wat we vergeleken.', 'links')],
+  app: [2, 'Hetzelfde deel in de app', '<p class="lead">Dit is een tekening van de app, geen foto. De zwarte streep wijst het nieuwe deel aan.</p>' + col('Er is een samenhang', 'Kaarten zoals de app ze nu al heeft, met dezelfde zinnen als op de website.', 'app-links') + col('Nog te weinig dagen', 'De telling met één blokje per dag.', 'app-learn')],
+  anders: [3, 'Wat je minder vaak ziet', '<p class="lead">Alleen het nieuwe deel, op de website.</p>' + col('Nog nooit ingevuld', 'Geen telling met nullen, alleen hoe het begint.', 'zero&only') + col('Middel dat je hartslag verandert', 'Stress valt weg, met één regel erbij.', 'med&only') + col('Het kan ook andersom zijn', 'De zin zegt dan ‘hoger’. Hier staan ook stress en laagste energie.', 'other&only')],
+  groot: [1, 'Met ‘Grote letters’ aan', col('Er is een samenhang', 'Dezelfde pagina op de website, op een telefoon.', 'links&large')],
+  check: [3, 'Controle', col('Donker', '', 'links&mode=dark') + col('Grote letters, te weinig dagen', '', 'learn&large') + col('Grote letters, andersom', '', 'other&only&large')],
+};
+
+if (alone) {
+  if (window.parent !== window) document.documentElement.setAttribute('data-framed', '');
+  document.body.innerHTML = alone.startsWith('app-') ? app(S[alone]) : q.has('only') ? only(S[alone]) : web(S[alone]);
+  document.fonts.ready.then(() => document.body.setAttribute('data-ready', ''));
+} else {
+  document.documentElement.setAttribute('data-stage', '');
+  const [cols, title, body] = P[q.get('p') ?? 'verhaal'];
+  document.body.innerHTML = `<main class="stage" data-cols="${cols}"><h1>${title}</h1>${body}</main>`;
+  const ready = [...document.querySelectorAll('iframe')].map((el) => new Promise((ok) => {
+    el.addEventListener('load', async () => {
+      const d = el.contentDocument;
+      await d.fonts.ready;
+      el.style.height = '200px';
+      await new Promise((r) => setTimeout(r, 80));
+      el.style.height = `${Math.ceil(d.querySelector('main').getBoundingClientRect().bottom) + (d.querySelector('.ui-nav') ? 72 : 0)}px`; // the whole page, nothing behind the tab bar
+      if (!el.dataset.src.includes('only')) {
+        const r = d.querySelector('[data-part]').getBoundingClientRect();
+        el.insertAdjacentHTML('afterend', `<span class="new" style="top:${r.top}px;height:${r.height}px"></span>`);
+      }
+      ok();
+    });
+    el.src = `?screen=${el.dataset.src}`;
+  }));
+  Promise.all([document.fonts.ready, ...ready]).then(() => {
+    document.body.style.height = `${document.querySelector('.stage').getBoundingClientRect().height}px`; // the page follows the doubled drawing
+    document.body.style.overflow = 'hidden';
+    document.body.setAttribute('data-ready', '');
+  });
+}
+</script>
+</body>
+</html>

@@ -299,13 +299,13 @@ class TargetServiceTest {
     }
 
     @Test
-    fun `an adaptive estimate stored 15 days ago is too old to smooth with, the measured value is used`() {
+    fun `an adaptive estimate stored 15 days ago is too old to smooth with, the Garmin mean is the seed`() {
         adaptiveSetup(storedAt = 15)
 
         val target = checkNotNull(service.targetOf(TEST_USER, monday)).target
 
         assertThat(target.source).isEqualTo(ExpenditureSource.ADAPTIVE)
-        assertThat(target.expenditureKcal).isEqualTo(2800.0)
+        assertThat(target.expenditureKcal).isEqualTo(0.8 * 2600.0 + 0.2 * 2800.0)
     }
 
     @Test
@@ -1018,6 +1018,26 @@ class TargetServiceTest {
             assertThat(days.getValue(monday.minusDays(1)).complete).isTrue()
             assertThat(days.getValue(monday.minusDays(2)).complete).isFalse()
         }
+    }
+
+    @Test
+    fun `the state of one day is the history's for every past day, and none for today and later (F40)`() {
+        garminDays(40)
+        quickEntry(monday.minusDays(1), 300.0)
+        queries.complete += TEST_USER to monday.minusDays(1)
+        quickEntry(monday.minusDays(2), 5000.0)
+        queries.incomplete += TEST_USER to monday.minusDays(2)
+        quickEntry(monday.minusDays(3), 1300.0)
+        quickEntry(monday.minusDays(4), 1299.0)
+        quickEntry(monday, 3000.0)
+        quickEntry(monday.plusDays(1), 3000.0)
+
+        val history = service.historyWithWeeks(TEST_USER, 1).days.filter { it.date < monday }
+
+        assertThat(history.mapNotNull { it.logStatus }).containsExactlyInAnyOrder(*LogStatus.entries.toTypedArray())
+        for (day in history) assertThat(service.logStatusOf(TEST_USER, day.date)).describedAs("${day.date}").isEqualTo(day.logStatus)
+        assertThat(service.logStatusOf(TEST_USER, monday)).describedAs("today is not over").isNull()
+        assertThat(service.logStatusOf(TEST_USER, monday.plusDays(1))).isNull()
     }
 
     @Test

@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.ConnectionState
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.i18n.onboarding
-import dev.opencoach.mobile.i18n.settingsWords
 import dev.opencoach.mobile.state.SyncAnswer
 import dev.opencoach.mobile.text.SettingsText
 import dev.opencoach.mobile.text.Strip
@@ -61,12 +60,9 @@ fun WeekStrip(
     val lang = LocalLang.current
     val c = Gc.colors
     val keyFailed = strip.kind == StripKind.FAILED && (keyState == ConnectionState.INVALID || keyState == ConnectionState.EXPIRED)
-    // `strip.failed` never shows `lastRun.error`: the key's own words, or the existing sync failure words (E62).
-    val failedSub = when {
-        strip.kind != StripKind.FAILED -> null
-        keyFailed -> lang.forms[if (keyState == ConnectionState.INVALID) "garmin.invalidKey" else "garmin.expiredKey"]
-        else -> lang.settingsWords.syncFailed
-    }
+    // `strip.failed` never shows `lastRun.error`: the key's own words (E62). Without them the strip's own sentence "Ophalen lukte niet." is all:
+    // "Starten lukte niet" under it spoke of a press nobody made (#187.3).
+    val failedSub = if (keyFailed) lang.forms[if (keyState == ConnectionState.INVALID) "garmin.invalidKey" else "garmin.expiredKey"] else null
     val sub = strip.sub ?: failedSub
     val spoken = if (strip.announce) listOfNotNull(strip.sub.takeIf { strip.kind == StripKind.PROGRESS } ?: strip.line, strip.sub.takeIf { strip.kind == StripKind.DONE }).joinToString(". ")
     else listOfNotNull(strip.line, sub).joinToString(". ")

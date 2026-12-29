@@ -1,7 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.coach.cost.ModelUsageReads
-import dev.opencoach.app.coach.cost.ModelUsageRow
+import dev.opencoach.app.coach.cost.ModelUsageSum
 import dev.opencoach.app.coach.model.ModelUsageRecorder
 import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.shared.ModelPurpose
@@ -14,6 +14,8 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * `coach_model_usage` of V59 (ADR 0043 sections 2, 3): counts only, never a prompt or a reply. Every statement names `user_id` itself (ADR 0019).
@@ -46,21 +48,27 @@ class JdbcModelUsageRepository(private val jdbc: NamedParameterJdbcTemplate, man
         }
     }
 
-    /** The user's rows from [from] on (oldest first). */
-    override fun since(userId: UserId, from: Instant): List<ModelUsageRow> = jdbc.query(
+    /** Oldest day first. A sum over calls without a count is null, because those calls are a group of their own. LEAST skips nulls, hence its FILTER. */
+    override fun perDay(userId: UserId, from: LocalDate, zone: ZoneId): List<ModelUsageSum> = jdbc.query(
         """
-        SELECT recorded_at, purpose, model, input_tokens, output_tokens, cached_tokens FROM coach_model_usage
-        WHERE user_id = :userId AND recorded_at >= :from ORDER BY recorded_at, id
+        SELECT (recorded_at AT TIME ZONE :zone)::date AS day, purpose, model, count(*) AS calls,
+               sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens,
+               coalesce(sum(least(cached_tokens, input_tokens)) FILTER (WHERE cached_tokens IS NOT NULL AND input_tokens IS NOT NULL), 0) AS cached_tokens
+        FROM coach_model_usage
+        WHERE user_id = :userId AND recorded_at >= :from
+        GROUP BY day, purpose, model, input_tokens IS NULL, output_tokens IS NULL
+        ORDER BY day, purpose, model
         """.trimIndent(),
-        mapOf("userId" to userId.value, "from" to from.toUtc()),
+        mapOf("userId" to userId.value, "from" to from.atStartOfDay(zone).toInstant().toUtc(), "zone" to zone.id),
     ) { rs, _ ->
-        ModelUsageRow(
-            recordedAt = rs.getTimestamp("recorded_at").toInstant(),
+        ModelUsageSum(
+            day = rs.getObject("day", LocalDate::class.java),
             purpose = ModelPurpose.valueOf(rs.getString("purpose")),
             model = rs.getString("model"),
+            calls = rs.getInt("calls"),
             inputTokens = rs.getLong("input_tokens").takeUnless { rs.wasNull() },
             outputTokens = rs.getLong("output_tokens").takeUnless { rs.wasNull() },
-            cachedTokens = rs.getLong("cached_tokens").takeUnless { rs.wasNull() },
+            cachedTokens = rs.getLong("cached_tokens"),
         )
     }
 

@@ -7,6 +7,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.jayway.jsonpath.JsonPath
+import org.skyscreamer.jsonassert.JSONAssert
+import org.skyscreamer.jsonassert.JSONCompareMode
 import dev.opencoach.app.scheduling.TargetSnapshotHook
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.MutableClock
@@ -1065,8 +1067,11 @@ class FoodEndToEndTest {
         assertThat(history.json<List<Boolean>>("$.days[*].complete")).containsExactly(false, false, false, true, true, false, false)
         assertThat(history.json<Any?>("$.days[3].burnedKcal")).describedAs("this person has no Garmin: no burned numbers, but the reason is sent").isNull()
         val day = getJson("/api/food?date=2026-11-28")
-        assertThat(day.json<Map<String, Any?>>("$").keys).describedAs("the day answer does not change").doesNotContain("complete", "logStatus")
+        assertThat(day.json<Map<String, Any?>>("$").keys).contains("logStatus").doesNotContain("complete")
         assertThat(day.json<Boolean>("$.incomplete")).isFalse()
+        // F40: Eten's day page gets the same answer as the history, and null for today
+        val dates = listOf("2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30")
+        assertThat(dates.map { getJson("/api/food?date=$it").json<String?>("$.logStatus") }).containsExactly(null, "LOW", "ENOUGH", "CONFIRMED", "MARKED", null)
     }
 
     @Test
@@ -1593,6 +1598,40 @@ class FoodEndToEndTest {
             "VALUES (?, ?, ?, 46, 3.4, 4.8, 1.5, '2026-11-29T00:00:00Z'::timestamptz, CAST(? AS jsonb))",
         code, name, unit, """{"code":"$code"$novaNode}""",
     )
+
+    /** `GARMINCOACH_WRITE_FIXTURES=1` rewrites `docs/adr/0042-fixtures/product.json` from the served answer (synthetic data); otherwise it is pinned STRICT. */
+    @Test
+    fun `a product search answers the NOVA group of each product, source OFF or null, as product dot json`() {
+        off.stubFor(
+            get(urlPathEqualTo("/search")).willReturn(
+                aResponse().withBody(
+                    """{"hits":[{"code":"$MILK","product_name_nl":"Yoghurtdrink aardbei","brands":"Optimel","serving_size":"1 flesje (330 ml)","serving_quantity":330,"nova_group":4,
+                        "nutriments":{"energy-kcal_100g":33,"proteins_100g":3.2,"carbohydrates_100g":3.9,"fat_100g":0.1}},
+                       {"code":"$BREAD","product_name_nl":"Kwark","nutriments":{"energy-kcal_100g":54,"proteins_100g":9,"carbohydrates_100g":4,"fat_100g":0.2}}]}""",
+                ),
+            ),
+        )
+
+        val found = getJson("/api/food/products?q=yoghurt")
+
+        assertThat(found.status()).describedAs(found.body()).isEqualTo(200)
+        assertThat(found.json<List<Any?>>("$.products[*].nova")).containsExactly(mapOf("group" to 4, "source" to "OFF"), null)
+        val file = java.nio.file.Path.of("../../docs/adr/0042-fixtures/product.json")
+        if (System.getenv("GARMINCOACH_WRITE_FIXTURES") == "1") {
+            val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
+            java.nio.file.Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapper.readTree(found.body())) + "\n")
+        }
+        JSONAssert.assertEquals(java.nio.file.Files.readString(file), found.body(), JSONCompareMode.STRICT)
+    }
+
+    @Test
+    fun `a scanned product answers its NOVA group, and null when Open Food Facts has none`() {
+        cacheNovaProduct(MILK, "Halfvolle melk", "ml", ""","nova_group":4""")
+        cacheNovaProduct(BREAD, "Volkoren brood", "g", "")
+
+        assertThat(getJson("/api/food/products/barcode/$MILK").json<Map<String, Any?>>("$.nova")).isEqualTo(mapOf("group" to 4, "source" to "OFF"))
+        assertThat(getJson("/api/food/products/barcode/$BREAD").json<Any?>("$.nova")).isNull()
+    }
 
     private fun estimateBody(nova: String?, name: String = "Cola") =
         """{"date":"$today","slot":"LUNCH","source":"ESTIMATE","name":"$name","amount":330,"unit":"ml","kcal":139,"proteinG":0,"carbsG":35,"fatG":0${nova?.let { ""","nova":$it""" } ?: ""}}"""

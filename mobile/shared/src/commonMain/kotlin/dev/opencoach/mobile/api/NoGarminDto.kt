@@ -41,6 +41,20 @@ data class FunctionSwitch(val on: Boolean = true, val why: FunctionWhy? = null)
 @Serializable
 data class CoachSwitch(val on: Boolean = false)
 
+/**
+ * ADR 0051 section 6.1: the answer to "help with planning", NOT a fifth switch (H3: never in a count). [on] is the stored answer, also while
+ * Weekplan is off (clients then hide it); [chosen] = answered at least once; [ask] = the server wants the question on Vandaag now (H7);
+ * [nextOn] = the date of the next Sunday 18:00 local strictly after now; [paused] comes with step 2 (a step 1 server does not send it).
+ */
+@Serializable
+data class PlanningView(
+    val on: Boolean = false,
+    val chosen: Boolean = false,
+    val ask: Boolean = false,
+    val nextOn: String? = null,
+    val paused: Boolean = false,
+)
+
 /** `GET /api/functions`: the mode drives O3; the switches and the coach lists are read by O4. */
 @Serializable
 data class FunctionsView(
@@ -59,6 +73,8 @@ data class FunctionsView(
     val onCountAll: Int? = null,
     val coachSends: List<String> = emptyList(),
     val coachOff: List<String> = emptyList(),
+    /** ADR 0051 section 6.1: null = an older server (no question, no row, nothing sent: H11, section 6.1 last line). */
+    val planning: PlanningView? = null,
 )
 
 /**
@@ -79,9 +95,14 @@ internal data class FunctionsWire(
     val onCountAll: Int? = null,
     val coachSends: List<String> = emptyList(),
     val coachOff: List<String> = emptyList(),
+    val planning: PlanningView? = null,
 ) {
-    fun view() = FunctionsView(garmin, garminAnswer, fixed, week, food, weight, coach, energy, onCount, onCountAll, coachSends, coachOff)
+    fun view() = FunctionsView(garmin, garminAnswer, fixed, week, food, weight, coach, energy, onCount, onCountAll, coachSends, coachOff, planning)
 }
+
+/** `PUT /api/functions/planning/asked` (ADR 0051 H8): the Friday of the weekend in which the question was on a screen. */
+@Serializable
+data class PlanningAskedInput(val friday: String)
 
 /** `PUT /api/functions/{week|food|weight}`. */
 @Serializable

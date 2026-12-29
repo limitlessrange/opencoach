@@ -19,12 +19,17 @@ import dev.opencoach.core.plan.WeekPlan
 import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.planner.port.AcceptResult
 import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.planner.port.ProposalAnswer
+import dev.opencoach.core.planner.port.ReopenResult
 import dev.opencoach.core.planner.port.StoredWorkout
 import dev.opencoach.core.planner.port.WeekPlanRepository
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.Instant
@@ -37,7 +42,9 @@ import java.time.LocalTime
  */
 @Repository
 @Suppress("TooManyFunctions")
-class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate) : WeekPlanRepository {
+class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate, manager: PlatformTransactionManager) : WeekPlanRepository {
+
+    private val transaction = TransactionTemplate(manager)
 
     // ------------------------------------------------------------------------------------------------- plans
 
@@ -51,9 +58,10 @@ class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate) : Wee
         mealieSync = MealieSync.valueOf(rs.getString("mealie_sync")),
         createdAt = checkNotNull(rs.instantOrNull("created_at")),
         acceptedAt = rs.instantOrNull("accepted_at"),
+        updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
     )
 
-    private val planColumns = "id, week_start, status, source, fallback_reason, focus, mealie_sync, created_at, accepted_at"
+    private val planColumns = "id, week_start, status, source, fallback_reason, focus, mealie_sync, created_at, accepted_at, updated_at"
 
     override fun plan(userId: UserId, id: Long): WeekPlan? = jdbc.query(
         "SELECT $planColumns FROM week_plan WHERE user_id = :userId AND id = :id",
@@ -148,7 +156,12 @@ class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate) : Wee
         mapOf("userId" to userId.value, "now" to now.toUtc(), "cutoff" to createdBefore.toUtc()),
     )
 
+    /** Locks the rows by id first, the order of [acceptProposal], so the two wait for each other instead of deadlocking. Only inside a transaction. */
     private fun expireOpenProposals(userId: UserId, planId: Long, now: Instant) {
+        jdbc.queryForList(
+            "SELECT id FROM coach_proposal WHERE user_id = :userId AND plan_id = :planId AND status = 'OPEN' ORDER BY id FOR UPDATE",
+            mapOf("userId" to userId.value, "planId" to planId), Long::class.java,
+        )
         jdbc.update(
             "UPDATE coach_proposal SET status = 'EXPIRED', resolved_at = :now WHERE user_id = :userId AND plan_id = :planId AND status = 'OPEN'",
             mapOf("userId" to userId.value, "planId" to planId, "now" to now.toUtc()),
@@ -223,6 +236,65 @@ class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate) : Wee
         return true
     }
 
+    /** One statement, so an accept at the same moment wins or loses as a whole. A DRAFT has no proposals to expire. */
+    override fun discardDraft(userId: UserId, planId: Long, now: Instant): Boolean = jdbc.update(
+        "UPDATE week_plan SET status = 'DISCARDED', updated_at = :now WHERE user_id = :userId AND id = :id AND status = 'DRAFT'",
+        mapOf("userId" to userId.value, "id" to planId, "now" to now.toUtc()),
+    ) > 0
+
+    override fun discardGenerating(userId: UserId, planId: Long, now: Instant): Boolean = jdbc.update(
+        "UPDATE week_plan SET status = 'DISCARDED', updated_at = :now WHERE user_id = :userId AND id = :id AND status = 'GENERATING'",
+        mapOf("userId" to userId.value, "id" to planId, "now" to now.toUtc()),
+    ) > 0
+
+    /**
+     * ADR 0051 H25. The plan row is locked first: a status that is being written holds it ([liveWorkout]), and so does an accept or a discard. An accept of a
+     * change proposal holds the proposal instead, which the expiry waits for. Whatever they committed is seen by the reads after them. A draft that starts at
+     * the same moment meets the unique index of the open plan of a week, and that exception has to end the transaction first.
+     */
+    override fun reopen(userId: UserId, planId: Long, answer: ProposalAnswer, answeredFrom: Instant, answeredTo: Instant, now: Instant): ReopenResult = try {
+        checkNotNull(
+            transaction.execute { tx ->
+                val result = reopenLocked(userId, planId, answer, answeredFrom, answeredTo, now)
+                if (result != ReopenResult.REOPENED) tx.setRollbackOnly()
+                result
+            },
+        )
+    } catch (_: DuplicateKeyException) {
+        ReopenResult.DRAFT_EXISTS
+    }
+
+    @Suppress("ReturnCount", "LongParameterList") // the order of the refusals is the contract (ADR 0051 section 6.3)
+    private fun reopenLocked(userId: UserId, planId: Long, answer: ProposalAnswer, answeredFrom: Instant, answeredTo: Instant, now: Instant): ReopenResult {
+        val plan = jdbc.query(
+            "SELECT $planColumns FROM week_plan WHERE user_id = :userId AND id = :id FOR UPDATE",
+            mapOf("userId" to userId.value, "id" to planId),
+        ) { rs, _ -> plan(rs) }.firstOrNull() ?: return ReopenResult.NOT_FOUND
+        val (last, answeredAt) = when (plan.status) {
+            PlanStatus.DRAFT -> return ReopenResult.ALREADY_OPEN
+            PlanStatus.ACCEPTED -> ProposalAnswer.TAKEN to plan.acceptedAt
+            PlanStatus.DISCARDED -> ProposalAnswer.SKIPPED to plan.updatedAt
+            else -> return ReopenResult.UNDO_OVER
+        }
+        if (last != answer) return ReopenResult.ANSWERED_AGAIN
+        if (answeredAt == null || answeredAt < answeredFrom || answeredAt >= answeredTo) return ReopenResult.UNDO_OVER
+        val params = mapOf("userId" to userId.value, "id" to planId, "week" to plan.weekStart, "now" to now.toUtc())
+        if (exists("SELECT 1 FROM week_plan WHERE user_id = :userId AND week_start = :week AND id <> :id AND status IN ('GENERATING', 'DRAFT', 'ACCEPTED')", params)) return ReopenResult.DRAFT_EXISTS
+        expireOpenProposals(userId, planId, now)
+        val happened = """
+            SELECT 1 FROM planned_workout WHERE user_id = :userId AND plan_id = :id AND (status <> 'PLANNED' OR moved OR activity_id IS NOT NULL)
+            UNION ALL
+            SELECT 1 FROM coach_proposal WHERE user_id = :userId AND plan_id = :id AND status = 'ACCEPTED'
+        """.trimIndent()
+        if (exists(happened, params)) return ReopenResult.PLAN_IN_USE
+        jdbc.update("UPDATE week_plan SET status = 'DISCARDED', updated_at = :now WHERE user_id = :userId AND week_start = :week AND status = 'FAILED'", params)
+        jdbc.update("UPDATE week_plan SET status = 'DRAFT', accepted_at = NULL, mealie_sync = 'NONE', updated_at = :now WHERE user_id = :userId AND id = :id", params)
+        jdbc.update("UPDATE week_message SET tapped_at = COALESCE(tapped_at, :now) WHERE user_id = :userId AND plan_id = :id", params)
+        return ReopenResult.REOPENED
+    }
+
+    private fun exists(select: String, params: Map<String, Any>): Boolean = jdbc.queryForObject("SELECT EXISTS ($select)", params, Boolean::class.java) == true
+
     // ---------------------------------------------------------------------------------------------- workouts
 
     private val workoutColumns = "id, plan_date, kind, title, intensity, start_time, minutes, why, status, status_manual, activity_id, adjusted_by, fixed, moved, workout_id"
@@ -268,19 +340,30 @@ class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate) : Wee
         return StoredWorkout(row.first, row.second, PlanStatus.valueOf(status))
     }
 
-    override fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus) {
-        jdbc.update(
-            """
-            UPDATE planned_workout SET status = :status, status_manual = true,
-                   activity_id = CASE WHEN :status = 'PLANNED' THEN NULL ELSE activity_id END
-            WHERE user_id = :userId AND id = :id
-            """.trimIndent(),
-            mapOf("userId" to userId.value, "id" to workoutId, "status" to status.name),
+    /** The ACCEPTED plan of a workout, held until the write is in: an undo locks that row first, so it waits for the write and then sees it (ADR 0051 H25). */
+    private val liveWorkout = """
+        WITH live AS (
+          SELECT p.id FROM week_plan p JOIN planned_workout w ON w.user_id = p.user_id AND w.plan_id = p.id
+          WHERE p.user_id = :userId AND w.id = :id AND p.status = 'ACCEPTED' FOR SHARE OF p
         )
-    }
+    """.trimIndent()
+
+    override fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus): Boolean = jdbc.update(
+        """
+        $liveWorkout
+        UPDATE planned_workout SET status = :status, status_manual = true,
+               activity_id = CASE WHEN :status = 'PLANNED' THEN NULL ELSE activity_id END
+        WHERE user_id = :userId AND id = :id AND plan_id IN (SELECT id FROM live)
+        """.trimIndent(),
+        mapOf("userId" to userId.value, "id" to workoutId, "status" to status.name),
+    ) > 0
 
     override fun matchWorkout(userId: UserId, workoutId: Long, status: WorkoutStatus, activityId: Long?): Boolean = jdbc.update(
-        "UPDATE planned_workout SET status = :status, activity_id = :activityId WHERE user_id = :userId AND id = :id AND status_manual = false",
+        """
+        $liveWorkout
+        UPDATE planned_workout SET status = :status, activity_id = :activityId
+        WHERE user_id = :userId AND id = :id AND status_manual = false AND plan_id IN (SELECT id FROM live)
+        """.trimIndent(),
         mapOf("userId" to userId.value, "id" to workoutId, "status" to status.name, "activityId" to activityId),
     ) > 0
 
@@ -313,9 +396,14 @@ class JdbcWeekPlanRepository(private val jdbc: NamedParameterJdbcTemplate) : Wee
         )
     }
 
+    override fun markMealsPending(userId: UserId, planId: Long): Boolean = jdbc.update(
+        "UPDATE planned_meal SET mealie_status = 'PENDING' WHERE user_id = :userId AND plan_id = :planId AND mealie_status <> 'DONE'",
+        mapOf("userId" to userId.value, "planId" to planId),
+    ) > 0
+
     override fun setMealieSync(userId: UserId, planId: Long, state: MealieSync) {
         jdbc.update(
-            "UPDATE week_plan SET mealie_sync = :state WHERE user_id = :userId AND id = :id",
+            "UPDATE week_plan SET mealie_sync = :state WHERE user_id = :userId AND id = :id AND status = 'ACCEPTED'",
             mapOf("userId" to userId.value, "id" to planId, "state" to state.name),
         )
     }

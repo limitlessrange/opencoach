@@ -9,7 +9,7 @@ import java.time.LocalTime
 
 /**
  * The push types of ADR 0031 section 1 (PO doc section 2) and T6 of ADR 0034 section 7. The declaration order IS the priority
- * (T6 > T4 > T1 > T3 > T2 > T5): the planner tries them in this order. [wire] is the settings key, the payload `type` and the
+ * (T6 > T4 > T1 > T3 > T2 > T5 > T7): the planner tries them in this order. [wire] is the settings key, the payload `type` and the
  * notification `tag` (inside the encrypted payload: a newer push of a type replaces the older one). Nothing about the type
  * leaves in clear text (A3.1): no `Topic` header, and one [TTL] for every push.
  */
@@ -31,6 +31,9 @@ enum class PushType(val wire: String) {
 
     /** T5 Je week. */
     WEEK("week"),
+
+    /** T7 the evening reminder of the day's check (ADR 0035 section 11.5, ADR 0031 section 14): last, and off until the person says yes. */
+    DAY_CHECK("dayCheck"),
     ;
 
     companion object {
@@ -45,7 +48,7 @@ enum class PushType(val wire: String) {
  */
 data class NotificationScope(val week: Boolean, val weight: Boolean, val garmin: Boolean, val energy: Boolean) {
     fun allows(type: PushType): Boolean = when (type) {
-        PushType.ENERGY_LOW -> energy
+        PushType.ENERGY_LOW, PushType.DAY_CHECK -> energy
         PushType.WEEK -> week
         PushType.WEIGH_IN -> weight
         PushType.WORKOUT, PushType.GARMIN -> garmin
@@ -53,7 +56,7 @@ data class NotificationScope(val week: Boolean, val weight: Boolean, val garmin:
     }
 
     /** The keys of `types` (`NotificationResponse`) the Meldingen page does not show, in the fixed order of the response. */
-    fun hidden(): List<String> = listOf(PushType.WORKOUT, PushType.WEIGH_IN, PushType.BODY_CHECK, PushType.GARMIN, PushType.WEEK, PushType.ENERGY_LOW)
+    fun hidden(): List<String> = listOf(PushType.WORKOUT, PushType.WEIGH_IN, PushType.BODY_CHECK, PushType.GARMIN, PushType.WEEK, PushType.ENERGY_LOW, PushType.DAY_CHECK)
         .filter { !allows(it) }.map { it.wire }
 
     companion object {
@@ -80,8 +83,14 @@ data class PushTypes(
     val week: Boolean,
     /** T6 (ADR 0034 section 7): the stored switch, default on; the person's Energie scope holds it separately. */
     val energyLow: Boolean = true,
+    /**
+     * T7 (ADR 0035 section 11.6): the stored answer to the question "an evening reminder?". null = NOT ASKED: never a reminder, and not the same as
+     * no; only `true` is on.
+     */
+    val dayCheck: Boolean? = null,
 ) {
     fun isOn(type: PushType): Boolean = when (type) {
+        PushType.DAY_CHECK -> dayCheck == true
         PushType.ENERGY_LOW -> energyLow
         PushType.GARMIN -> garmin
         PushType.WORKOUT -> workout
@@ -152,6 +161,8 @@ data class StoredNotificationSettings(
     val language: String? = null,
     /** V52 `type_energy_low`: null = the default, on. */
     val energyLow: Boolean? = null,
+    /** V74 `type_day_check`: null = not asked (no reminder). */
+    val dayCheck: Boolean? = null,
 ) {
     companion object {
         /** Every value of [settings], so that a save fixes them all (the computed T2 default included). */
@@ -169,8 +180,41 @@ data class StoredNotificationSettings(
             pausedUntil = settings.pausedUntil,
             language = settings.language,
             energyLow = settings.types.energyLow,
+            dayCheck = settings.types.dayCheck,
         )
     }
+}
+
+/**
+ * ADR 0035 section 11.5: when T7 is due, as a pure function of the quiet hours that the settings response (`dayCheckAt`), the day response
+ * (`askReminderAt`) and the planner all share. Wall-clock times: a DST change cannot move them.
+ */
+object DayCheckTime {
+    /** The usual time. */
+    val USUAL: LocalTime = LocalTime.of(20, 0)
+
+    /** Never earlier than this, however early the quiet hours start. */
+    val EARLIEST: LocalTime = LocalTime.of(17, 0)
+
+    /** The reminder is due for this long from [remindAt]; held by a global rule it is tried again within it, then dropped. */
+    val WINDOW: Duration = Duration.ofHours(2)
+
+    private val PROBE: LocalTime = LocalTime.of(21, 0)
+    private const val HOUR_SECONDS = 3600
+
+    /**
+     * 20:00; but when the quiet hours cover 21:00 ([NotificationPlanner.inQuietHours]) the earlier of 20:00 and one hour before they start on that same
+     * day, never before 17:00. Quiet hours that start after 21:00, or at or after midnight without covering 21:00, leave 20:00.
+     */
+    fun remindAt(quietFrom: LocalTime, quietTo: LocalTime): LocalTime {
+        if (!NotificationPlanner.inQuietHours(PROBE, quietFrom, quietTo)) return USUAL
+        val oneHourBefore = quietFrom.toSecondOfDay() - HOUR_SECONDS // by seconds, so a start before 01:00 never wraps to the evening
+        val seconds = oneHourBefore.coerceIn(EARLIEST.toSecondOfDay(), USUAL.toSecondOfDay())
+        return LocalTime.ofSecondOfDay(seconds.toLong())
+    }
+
+    /** Whether [time] (the local wall clock) is in [remindAt, remindAt + 2 h) of the same local date. */
+    fun inWindow(time: LocalTime, remindAt: LocalTime): Boolean = !time.isBefore(remindAt) && time.isBefore(remindAt.plus(WINDOW))
 }
 
 /** PO doc sections 2-4: the defaults of a user without a stored value. */
@@ -214,6 +258,7 @@ object NotificationDefaults {
                 garmin = s.garmin ?: true,
                 week = s.week ?: false,
                 energyLow = s.energyLow ?: true,
+                dayCheck = s.dayCheck,
             ),
             weighCadence = cadence,
             quietFrom = s.quietFrom ?: QUIET_FROM,

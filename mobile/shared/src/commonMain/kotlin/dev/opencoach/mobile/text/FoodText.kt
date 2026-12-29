@@ -657,6 +657,9 @@ object FoodText {
     /** ADR 0029 P6: there are products to choose from and the person has not answered yet ([chosen]). */
     fun estimateUnsure(i: dev.opencoach.mobile.api.EstimateItem, chosen: Boolean): Boolean = i.product == null && !chosen && i.options.any { it.product != null }
 
+    /** ADR 0029 P7: the item's line says Open Food Facts gave no answer; it reads in the doubt's style. */
+    fun estimateLookupFailed(i: dev.opencoach.mobile.api.EstimateItem): Boolean = i.product == null && i.lookupFailed && i.options.none { it.product != null }
+
     /**
      * The product line of an estimated item (ADR 0029 P6): which product it is, that there are products to choose from, or (when the person chose
      * it) that it is the coach's own estimate; null = an item without a product or a choice.
@@ -665,7 +668,8 @@ object FoodText {
         val found = i.options.count { it.product != null }
         return when {
             i.product != null -> estimatePerHundredLine(i, lang)
-            found == 0 -> null
+            // ADR 0029 P7: "could not look" is not "no product"; it says so where the doubt stands.
+            found == 0 -> if (i.lookupFailed) lang.photo["estimate.lookupFailed"] else null
             estimateUnsure(i, chosen) -> lang.photo[if (found == 1) "estimate.unsure.one" else "estimate.unsure.other"]
             else -> "${lang.food["estimate.confirmHeading"]} · ${estimatePerHundredLine(i, lang)}"
         }

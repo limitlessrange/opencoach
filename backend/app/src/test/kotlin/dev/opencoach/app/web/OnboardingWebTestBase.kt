@@ -172,12 +172,12 @@ abstract class OnboardingWebTestBase {
     protected fun body(result: ResultActionsDsl): String = result.andReturn().response.contentAsString
 
     /** The response equals the fixture STRICT (names, types, explicit nulls, order). With `GARMINCOACH_WRITE_FIXTURES=1` the file is written first. */
-    protected fun assertFixture(name: String, actual: String) {
+    protected fun assertFixture(name: String, actual: String, folder: Path = FIXTURES) {
         if (System.getenv("GARMINCOACH_WRITE_FIXTURES") == "1") {
-            Files.createDirectories(FIXTURES)
-            Files.writeString(FIXTURES.resolve(name), prettyJson(actual) + "\n")
+            Files.createDirectories(folder)
+            Files.writeString(folder.resolve(name), prettyJson(actual) + "\n")
         }
-        org.springframework.test.json.JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES.resolve(name)), actual)
+        org.springframework.test.json.JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(Files.readString(folder.resolve(name)), actual)
     }
 
     private fun prettyJson(json: String): String {
@@ -191,6 +191,9 @@ abstract class OnboardingWebTestBase {
         private val keyDir: Path = Files.createTempDirectory("garmincoach-o1-key")
         val KEY_FILE: Path = keyDir.resolve("garmin").resolve(UserKeyStore.KEY_FILE_NAME)
         val FIXTURES: Path = Path.of("../../docs/adr/0033-fixtures")
+
+        /** ADR 0051 section 10: the contract fixtures of "Hulp bij plannen". */
+        val FIXTURES_0051: Path = Path.of("../../docs/adr/0051-fixtures")
         val garmin: WireMockServer = loopbackWireMock()
 
         @JvmStatic

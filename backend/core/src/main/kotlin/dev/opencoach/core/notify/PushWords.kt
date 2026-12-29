@@ -54,6 +54,8 @@ object PushWords {
             "Rond {time} stond je energie op {level}. Rust even, als dat kan.",
             "Around {time} your energy was at {level}. Rest for a bit if you can.",
         ),
+        "push.dayCheck.title" to Entry("Hoe was je dag?", "How was your day?"),
+        "push.dayCheck.body" to Entry("De vragen over je dag staan klaar.", "The questions about your day are ready."),
         "push.test.title" to Entry("Testmelding", "Test notification"),
         "push.test.body" to Entry("Zo ziet een melding van OpenCoach eruit.", "This is what an OpenCoach notification looks like."),
     )
@@ -111,6 +113,10 @@ object PushWords {
         PushContent.Garmin -> simple(PushType.GARMIN, language, "/settings")
         is PushContent.Week -> week(content, language, details)
         is PushContent.EnergyLow -> energyLow(content, language, details)
+        // ADR 0035 section 11.5: no detail version, nothing about a part, an answer or a number; the tap opens today's check
+        PushContent.DayCheck -> PushType.DAY_CHECK.wire.let { type ->
+            PushPayload(type, word("push.dayCheck.title", language), word("push.dayCheck.body", language), "/energie?check=1", type)
+        }
     }
 
     /** ADR 0034 section 7.5: the time always ("Rond 14:20 ..."), the level only with [details] on; the tap opens Energie. */

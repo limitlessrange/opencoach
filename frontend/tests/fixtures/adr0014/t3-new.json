@@ -36,17 +36,17 @@
         "effect" : "LIMITS",
         "cap" : "EASY",
         "metric" : "SLEEP_SCORE",
-        "value" : 64,
-        "usual" : 76.3,
-        "delta" : -12.3
+        "value" : 68,
+        "usual" : 78.0,
+        "delta" : -10.0
       }, {
         "code" : "SIGN_WORSE",
         "effect" : "LIMITS",
         "cap" : "EASY",
         "metric" : "SLEEP_DURATION",
-        "value" : 22860,
-        "usual" : 25815.0,
-        "delta" : -2955.0
+        "value" : 23820,
+        "usual" : 26235.0,
+        "delta" : -2415.0
       } ],
       "signs" : [ {
         "metric" : "HRV",
@@ -63,21 +63,21 @@
       }, {
         "metric" : "SLEEP_SCORE",
         "verdict" : "WORSE",
-        "value" : 64,
-        "usual" : 76.3,
-        "delta" : -12.3
+        "value" : 68,
+        "usual" : 78.0,
+        "delta" : -10.0
       }, {
         "metric" : "SLEEP_DURATION",
         "verdict" : "WORSE",
-        "value" : 22860,
-        "usual" : 25815.0,
-        "delta" : -2955.0
+        "value" : 23820,
+        "usual" : 26235.0,
+        "delta" : -2415.0
       }, {
         "metric" : "BODY_BATTERY_AT_WAKE",
         "verdict" : "WORSE",
-        "value" : 36,
-        "usual" : 60.3,
-        "delta" : -24.3
+        "value" : 43,
+        "usual" : 63.0,
+        "delta" : -20.0
       } ],
       "basis" : "GARMIN"
     },
@@ -108,9 +108,9 @@
       "effect" : "LIMITS",
       "cap" : "EASY",
       "metric" : "SLEEP_SCORE",
-      "value" : 64,
-      "usual" : 76.3,
-      "delta" : -12.3
+      "value" : 68,
+      "usual" : 78.0,
+      "delta" : -10.0
     } ],
     "checkin" : {
       "done" : true,
@@ -831,7 +831,7 @@
       } ]
     }, {
       "metric" : "BODY_BATTERY_AT_WAKE",
-      "value" : 36,
+      "value" : 43,
       "unit" : "level",
       "range" : {
         "status" : "WARMING_UP",
@@ -857,13 +857,13 @@
         "value" : 48
       }, {
         "date" : "2026-11-20",
-        "value" : 41
+        "value" : 52
       }, {
         "date" : "2026-11-21",
         "value" : 58
       }, {
         "date" : "2026-11-22",
-        "value" : 36
+        "value" : 43
       } ]
     } ],
     "spots" : [ {
@@ -955,11 +955,11 @@
       "unit" : null
     },
     "night" : {
-      "sleepMinutes" : 381,
+      "sleepMinutes" : 397,
       "needMinutes" : 480,
-      "percentOfNeed" : 79,
+      "percentOfNeed" : 83,
       "awakeMinutes" : 27,
-      "score" : 64,
+      "score" : 68,
       "scoreRange" : {
         "status" : "WARMING_UP",
         "low" : null,
@@ -986,7 +986,7 @@
       "needMinutes" : 480
     }, {
       "date" : "2026-11-20",
-      "sleepMinutes" : 389,
+      "sleepMinutes" : 417,
       "needMinutes" : 480
     }, {
       "date" : "2026-11-21",
@@ -994,10 +994,10 @@
       "needMinutes" : 480
     }, {
       "date" : "2026-11-22",
-      "sleepMinutes" : 381,
+      "sleepMinutes" : 397,
       "needMinutes" : 480
     } ],
-    "debt7dMinutes" : 298,
+    "debt7dMinutes" : 254,
     "needTonightMinutes" : 480,
     "usualWake" : "06:12",
     "bedtimeAround" : null,
@@ -1009,254 +1009,251 @@
       "n" : 4
     },
     "bodyBattery" : {
-      "latest" : 33,
+      "latest" : 39,
       "at" : "2026-11-22T10:00:00Z",
       "today" : [ {
         "ts" : "2026-11-22T00:00:00Z",
-        "level" : 31
+        "level" : 32
       }, {
         "ts" : "2026-11-22T00:14:00Z",
-        "level" : 31
+        "level" : 32
       }, {
         "ts" : "2026-11-22T00:15:00Z",
-        "level" : 31
+        "level" : 32
       }, {
         "ts" : "2026-11-22T00:29:00Z",
-        "level" : 31
+        "level" : 33
       }, {
         "ts" : "2026-11-22T00:30:00Z",
-        "level" : 31
+        "level" : 33
       }, {
         "ts" : "2026-11-22T00:44:00Z",
-        "level" : 32
+        "level" : 33
       }, {
         "ts" : "2026-11-22T00:45:00Z",
-        "level" : 32
+        "level" : 33
       }, {
         "ts" : "2026-11-22T00:59:00Z",
-        "level" : 32
+        "level" : 34
       }, {
         "ts" : "2026-11-22T01:00:00Z",
-        "level" : 32
+        "level" : 34
       }, {
         "ts" : "2026-11-22T01:14:00Z",
-        "level" : 32
+        "level" : 34
       }, {
         "ts" : "2026-11-22T01:15:00Z",
-        "level" : 32
+        "level" : 34
       }, {
         "ts" : "2026-11-22T01:29:00Z",
-        "level" : 32
+        "level" : 35
       }, {
         "ts" : "2026-11-22T01:30:00Z",
-        "level" : 32
+        "level" : 35
       }, {
         "ts" : "2026-11-22T01:44:00Z",
-        "level" : 32
+        "level" : 35
       }, {
         "ts" : "2026-11-22T01:45:00Z",
-        "level" : 33
+        "level" : 35
       }, {
         "ts" : "2026-11-22T01:59:00Z",
-        "level" : 33
+        "level" : 36
       }, {
         "ts" : "2026-11-22T02:00:00Z",
-        "level" : 33
+        "level" : 36
       }, {
         "ts" : "2026-11-22T02:14:00Z",
-        "level" : 33
+        "level" : 36
       }, {
         "ts" : "2026-11-22T02:15:00Z",
-        "level" : 33
+        "level" : 36
       }, {
         "ts" : "2026-11-22T02:29:00Z",
-        "level" : 33
+        "level" : 37
       }, {
         "ts" : "2026-11-22T02:30:00Z",
-        "level" : 33
+        "level" : 37
       }, {
         "ts" : "2026-11-22T02:44:00Z",
-        "level" : 33
+        "level" : 37
       }, {
         "ts" : "2026-11-22T02:45:00Z",
-        "level" : 33
+        "level" : 37
       }, {
         "ts" : "2026-11-22T02:59:00Z",
-        "level" : 34
+        "level" : 37
       }, {
         "ts" : "2026-11-22T03:00:00Z",
-        "level" : 34
+        "level" : 38
       }, {
         "ts" : "2026-11-22T03:14:00Z",
-        "level" : 34
+        "level" : 38
       }, {
         "ts" : "2026-11-22T03:15:00Z",
-        "level" : 34
+        "level" : 38
       }, {
         "ts" : "2026-11-22T03:29:00Z",
-        "level" : 34
+        "level" : 38
       }, {
         "ts" : "2026-11-22T03:30:00Z",
-        "level" : 34
+        "level" : 38
       }, {
         "ts" : "2026-11-22T03:44:00Z",
-        "level" : 34
+        "level" : 39
       }, {
         "ts" : "2026-11-22T03:45:00Z",
-        "level" : 34
+        "level" : 39
       }, {
         "ts" : "2026-11-22T03:59:00Z",
-        "level" : 34
+        "level" : 39
       }, {
         "ts" : "2026-11-22T04:00:00Z",
-        "level" : 34
+        "level" : 39
       }, {
         "ts" : "2026-11-22T04:14:00Z",
-        "level" : 35
+        "level" : 40
       }, {
         "ts" : "2026-11-22T04:15:00Z",
-        "level" : 35
+        "level" : 40
       }, {
         "ts" : "2026-11-22T04:29:00Z",
-        "level" : 35
+        "level" : 40
       }, {
         "ts" : "2026-11-22T04:30:00Z",
-        "level" : 35
+        "level" : 40
       }, {
         "ts" : "2026-11-22T04:44:00Z",
-        "level" : 35
+        "level" : 41
       }, {
         "ts" : "2026-11-22T04:45:00Z",
-        "level" : 35
+        "level" : 41
       }, {
         "ts" : "2026-11-22T04:59:00Z",
-        "level" : 35
+        "level" : 41
       }, {
         "ts" : "2026-11-22T05:00:00Z",
-        "level" : 35
+        "level" : 41
       }, {
         "ts" : "2026-11-22T05:14:00Z",
-        "level" : 36
+        "level" : 42
       }, {
         "ts" : "2026-11-22T05:15:00Z",
-        "level" : 36
+        "level" : 42
       }, {
         "ts" : "2026-11-22T05:29:00Z",
-        "level" : 36
+        "level" : 42
       }, {
         "ts" : "2026-11-22T05:30:00Z",
-        "level" : 36
-      }, {
-        "ts" : "2026-11-22T05:43:00Z",
-        "level" : 36
+        "level" : 42
       }, {
         "ts" : "2026-11-22T05:44:00Z",
-        "level" : 36
+        "level" : 43
       }, {
         "ts" : "2026-11-22T05:45:00Z",
-        "level" : 36
+        "level" : 43
       }, {
-        "ts" : "2026-11-22T05:53:00Z",
-        "level" : 36
+        "ts" : "2026-11-22T05:59:00Z",
+        "level" : 43
       }, {
         "ts" : "2026-11-22T06:00:00Z",
-        "level" : 36
+        "level" : 43
       }, {
-        "ts" : "2026-11-22T06:14:00Z",
-        "level" : 36
+        "ts" : "2026-11-22T06:09:00Z",
+        "level" : 43
       }, {
         "ts" : "2026-11-22T06:15:00Z",
-        "level" : 36
+        "level" : 43
       }, {
         "ts" : "2026-11-22T06:29:00Z",
-        "level" : 36
+        "level" : 43
+      }, {
+        "ts" : "2026-11-22T06:36:00Z",
+        "level" : 43
       }, {
         "ts" : "2026-11-22T06:37:00Z",
-        "level" : 36
-      }, {
-        "ts" : "2026-11-22T06:38:00Z",
-        "level" : 35
+        "level" : 42
       }, {
         "ts" : "2026-11-22T06:45:00Z",
-        "level" : 35
+        "level" : 42
       }, {
         "ts" : "2026-11-22T06:59:00Z",
-        "level" : 35
+        "level" : 42
       }, {
         "ts" : "2026-11-22T07:00:00Z",
-        "level" : 35
+        "level" : 42
       }, {
         "ts" : "2026-11-22T07:14:00Z",
-        "level" : 35
+        "level" : 42
       }, {
         "ts" : "2026-11-22T07:15:00Z",
-        "level" : 35
+        "level" : 42
       }, {
         "ts" : "2026-11-22T07:29:00Z",
-        "level" : 35
+        "level" : 42
       }, {
-        "ts" : "2026-11-22T07:41:00Z",
-        "level" : 35
+        "ts" : "2026-11-22T07:32:00Z",
+        "level" : 42
       }, {
-        "ts" : "2026-11-22T07:42:00Z",
-        "level" : 34
+        "ts" : "2026-11-22T07:44:00Z",
+        "level" : 40
       }, {
-        "ts" : "2026-11-22T07:46:00Z",
-        "level" : 34
+        "ts" : "2026-11-22T07:48:00Z",
+        "level" : 40
       }, {
-        "ts" : "2026-11-22T07:56:00Z",
-        "level" : 31
+        "ts" : "2026-11-22T07:58:00Z",
+        "level" : 37
       }, {
         "ts" : "2026-11-22T08:00:00Z",
-        "level" : 31
+        "level" : 37
       }, {
         "ts" : "2026-11-22T08:14:00Z",
-        "level" : 31
+        "level" : 38
       }, {
         "ts" : "2026-11-22T08:15:00Z",
-        "level" : 31
+        "level" : 38
       }, {
         "ts" : "2026-11-22T08:29:00Z",
-        "level" : 32
+        "level" : 38
       }, {
         "ts" : "2026-11-22T08:30:00Z",
-        "level" : 32
+        "level" : 38
       }, {
         "ts" : "2026-11-22T08:44:00Z",
-        "level" : 33
+        "level" : 39
       }, {
         "ts" : "2026-11-22T08:45:00Z",
-        "level" : 33
+        "level" : 39
       }, {
         "ts" : "2026-11-22T08:59:00Z",
-        "level" : 34
+        "level" : 40
       }, {
         "ts" : "2026-11-22T09:00:00Z",
-        "level" : 34
+        "level" : 40
       }, {
         "ts" : "2026-11-22T09:14:00Z",
-        "level" : 34
+        "level" : 40
       }, {
-        "ts" : "2026-11-22T09:15:00Z",
-        "level" : 34
+        "ts" : "2026-11-22T09:24:00Z",
+        "level" : 40
       }, {
-        "ts" : "2026-11-22T09:29:00Z",
-        "level" : 34
+        "ts" : "2026-11-22T09:25:00Z",
+        "level" : 39
       }, {
-        "ts" : "2026-11-22T09:37:00Z",
-        "level" : 34
+        "ts" : "2026-11-22T09:30:00Z",
+        "level" : 39
       }, {
-        "ts" : "2026-11-22T09:38:00Z",
-        "level" : 33
+        "ts" : "2026-11-22T09:44:00Z",
+        "level" : 39
       }, {
         "ts" : "2026-11-22T09:45:00Z",
-        "level" : 33
+        "level" : 39
       }, {
         "ts" : "2026-11-22T09:59:00Z",
-        "level" : 33
+        "level" : 39
       }, {
         "ts" : "2026-11-22T10:00:00Z",
-        "level" : 33
+        "level" : 39
       } ]
     }
   },
@@ -1283,7 +1280,7 @@
     "metric" : "SLEEP_DURATION",
     "unit" : "minutes",
     "then" : null,
-    "now" : 420.4,
+    "now" : 429.2,
     "nThen" : 0,
     "nNow" : 5,
     "direction" : null,
@@ -1383,7 +1380,7 @@
     "performingState" : null,
     "recoveredMornings" : 0,
     "judgedMornings" : 0,
-    "shortNights" : 2,
+    "shortNights" : 1,
     "nights" : 5,
     "fitness" : null,
     "sports" : [ {

@@ -373,10 +373,10 @@ class FakeSyncRunRepository : SyncRunRepository {
     override fun latestCompleted(userId: UserId): SyncRun? = runs(userId)
         .lastOrNull { (it.status == SyncRunStatus.SUCCEEDED || it.status == SyncRunStatus.PARTIAL) && it.finishedAt != null }
 
-    override fun failStaleRuns(userId: UserId, at: Instant, error: String): Int {
+    override fun failStaleRuns(userId: UserId, startedBefore: Instant, at: Instant, error: String): Int {
         val runs = runs(userId)
         var count = 0
-        runs.indices.filter { runs[it].status == SyncRunStatus.RUNNING }.forEach {
+        runs.indices.filter { runs[it].status == SyncRunStatus.RUNNING && runs[it].startedAt < startedBefore }.forEach {
             runs[it] = runs[it].copy(status = SyncRunStatus.FAILED, finishedAt = at, error = error)
             count++
         }

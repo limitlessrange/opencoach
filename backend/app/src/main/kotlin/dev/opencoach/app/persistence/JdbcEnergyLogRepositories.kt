@@ -87,7 +87,7 @@ class JdbcEnergyCategoryRepository(private val jdbc: NamedParameterJdbcTemplate)
 class JdbcEnergyMomentRepository(private val jdbc: NamedParameterJdbcTemplate) : EnergyMomentRepository {
 
     override fun find(userId: UserId, id: UUID): EnergyMoment? = jdbc.query(
-        "SELECT id, local_date, at, category, own_category, minutes FROM energy_moment WHERE user_id = :userId AND id = :id",
+        "SELECT id, local_date, at, category, own_category, minutes, question FROM energy_moment WHERE user_id = :userId AND id = :id",
         mapOf("userId" to userId.value, "id" to id),
     ) { rs, _ ->
         EnergyMoment(
@@ -97,17 +97,18 @@ class JdbcEnergyMomentRepository(private val jdbc: NamedParameterJdbcTemplate) :
             at = checkNotNull(rs.instantOrNull("at")),
             localDate = rs.getObject("local_date", LocalDate::class.java),
             minutes = rs.getInt("minutes").takeUnless { rs.wasNull() },
+            question = rs.getObject("question", UUID::class.java),
         )
     }.firstOrNull()
 
     override fun upsert(userId: UserId, moment: EnergyMoment, at: Instant) {
         jdbc.update(
             """
-            INSERT INTO energy_moment (user_id, id, local_date, at, category, own_category, minutes, created_at, updated_at)
-            VALUES (:userId, :id, :localDate, :momentAt, :category, :ownCategory, :minutes, :now, :now)
+            INSERT INTO energy_moment (user_id, id, local_date, at, category, own_category, minutes, question, created_at, updated_at)
+            VALUES (:userId, :id, :localDate, :momentAt, :category, :ownCategory, :minutes, :question, :now, :now)
             ON CONFLICT (user_id, id) DO UPDATE SET
                 local_date = EXCLUDED.local_date, at = EXCLUDED.at, category = EXCLUDED.category, own_category = EXCLUDED.own_category,
-                minutes = EXCLUDED.minutes, updated_at = EXCLUDED.updated_at
+                minutes = EXCLUDED.minutes, question = EXCLUDED.question, updated_at = EXCLUDED.updated_at
             """.trimIndent(),
             MapSqlParameterSource()
                 .addValue("userId", userId.value)
@@ -117,6 +118,7 @@ class JdbcEnergyMomentRepository(private val jdbc: NamedParameterJdbcTemplate) :
                 .addValue("category", moment.category?.name)
                 .addValue("ownCategory", moment.ownCategory)
                 .addValue("minutes", moment.minutes)
+                .addValue("question", moment.question, java.sql.Types.OTHER)
                 .addValue("now", at.toUtc()),
         )
     }
@@ -124,6 +126,12 @@ class JdbcEnergyMomentRepository(private val jdbc: NamedParameterJdbcTemplate) :
     override fun delete(userId: UserId, id: UUID) {
         jdbc.update("DELETE FROM energy_moment WHERE user_id = :userId AND id = :id", mapOf("userId" to userId.value, "id" to id))
     }
+
+    override fun namesQuestion(userId: UserId, question: UUID): Boolean = jdbc.queryForObject(
+        "SELECT EXISTS (SELECT 1 FROM energy_moment WHERE user_id = :userId AND question = :question)",
+        mapOf("userId" to userId.value, "question" to question),
+        Boolean::class.java,
+    ) == true
 }
 
 /** `fatigue_check` of V51 (ADR 0034 sections 5, 9): one row per `(user_id, calendar_date)`, the last answer wins. Nothing here logs a value. */

@@ -54,7 +54,14 @@ data class NotificationSnapshot(
     val weightGrip: WeightGrip? = null,
     /** T6's input (ADR 0034 section 7); null = not read (Energie off, no consent, or the switch is off): no T6. */
     val energy: EnergyLowInput? = null,
+    /** T7's input (ADR 0035 section 11.5): whether today has an `energy_battery_day` row; null = not read (Energie off, no consent, the answer is not yes, or outside the two hours): no T7. */
+    val dayCheck: DayCheckInput? = null,
 )
+
+/** What T7 reads: [filledToday] = the person has a day row of today (an answer, or only the over-limit answer). Health data: [toString] says nothing. */
+class DayCheckInput(val filledToday: Boolean) {
+    override fun toString(): String = "DayCheckInput(redacted)"
+}
 
 /**
  * What T6 reads: the person's [threshold] and today's line (`EnergyCurve.build` of the report points and own samples up to now,
@@ -90,6 +97,9 @@ sealed interface PushContent {
     data class EnergyLow(val time: LocalTime, val level: Int) : PushContent {
         override fun toString(): String = "EnergyLow(redacted)"
     }
+
+    /** T7 (ADR 0035 section 11.5): no part, answer or number. */
+    data object DayCheck : PushContent
 
     /** T5: [seconds] and [meters] are the week's totals, [previousCount] the week before's number of activities. */
     data class Week(val count: Int, val seconds: Double, val meters: Double, val previousCount: Int) : PushContent
@@ -176,6 +186,21 @@ object PushCandidates {
         if (!crossed || ledger.has(PushType.ENERGY_LOW, subject)) return null
         val time = newest.at.atZone(zone).toLocalTime().truncatedTo(ChronoUnit.MINUTES)
         return Candidate(PushType.ENERGY_LOW, listOf(subject), PushContent.EnergyLow(time, newest.level))
+    }
+
+    /** T7's ledger subject: once per local date. */
+    const val DAY_CHECK_SUBJECT_PREFIX = "day:"
+
+    /**
+     * T7 (ADR 0035 section 11.5), when the answer is yes and Energie is on (the caller reads [input] only then): the local wall clock is in
+     * [DayCheckTime.remindAt, + 2 h) of today, today has no day row, and no ledger row `day:<local date>`. The global rules are the planner's.
+     */
+    fun dayCheck(input: DayCheckInput?, quietFrom: LocalTime, quietTo: LocalTime, ledger: Ledger, now: Instant, zone: ZoneId): Candidate? {
+        val read = input ?: return null
+        val local = now.atZone(zone)
+        if (read.filledToday || !DayCheckTime.inWindow(local.toLocalTime(), DayCheckTime.remindAt(quietFrom, quietTo))) return null
+        val subject = "$DAY_CHECK_SUBJECT_PREFIX${local.toLocalDate()}"
+        return if (ledger.has(PushType.DAY_CHECK, subject)) null else Candidate(PushType.DAY_CHECK, listOf(subject), PushContent.DayCheck)
     }
 
     /**

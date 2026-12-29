@@ -81,6 +81,7 @@ button.be-row:focus-visible { outline: 2px solid var(--accent-text); outline-off
 .be-logbtn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .wk-textbtn.be-logbtn[aria-disabled="true"]:hover { text-decoration: none; }
 .be-stacked .be-logbtn { width: 100%; }
+.be-door { margin-top: var(--sp-2); }
 
 .be-foot { margin: var(--sp-3) 0 0; font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink3); }
 

@@ -3,7 +3,7 @@
 .cs-group { display: grid; gap: var(--sp-3); }
 .cs-group h2 { margin: 0; font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); }
 .cs-grouphead { display: flex; align-items: center; justify-content: space-between; }
-@media (max-width: 18rem) { .cs-grouphead { flex-wrap: wrap; } .ls-open { text-align: left; } } /* #319 */
+@media (max-width: 18rem) { .cs-grouphead { flex-wrap: wrap; } .cs-grouphead > .wk-textbtn { margin-left: calc(-1 * var(--sp-2)); } .ls-open { text-align: left; } } /* #319 */
 .cs-hint { margin: 0; font-size: var(--fs-sub); color: var(--ink2); text-wrap: pretty; }
 /* R48 review: a link inside a hint ("Sleutel aanmaken") must read as a link; ui-shell's `a` reset leaves it ink2, 400, no
    underline, the same as the sentence around it (WCAG 1.4.1). Ink, 600, underlined: the app's key-link style. */
@@ -36,6 +36,7 @@
 .cs-fixedrow { min-height: var(--tap-min); font-weight: 400; text-align: left; color: var(--ink); overflow-wrap: anywhere; }
 .cs-sub { display: grid; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface); border-radius: var(--r-panel); }
 .cs-row { display: flex; justify-content: space-between; gap: var(--sp-3); }
+@media (max-width: 18rem) { .cs-row { flex-wrap: wrap; } } /* 200 % text at 320 px: "Annuleren" and "Opslaan" side by side made the page scroll sideways */
 /* ADR 0022 F28.7: the items of a fixed meal in its editor: name, then amount + the line, remove; at 200 % the line wraps under the box */
 .cs-fitems { display: grid; gap: var(--sp-2); min-width: 0; }
 .cs-fitemlist { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
@@ -157,6 +158,10 @@
 .cm-price > legend { padding: 0; margin-bottom: var(--sp-2); font-size: var(--fs-subhead); font-weight: 600; color: var(--ink); }
 /* two short number fields: side by side when both labels fit (>= 2 x 15rem), stacked at phone width */
 .cm-price-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--sp-3); align-items: start; }
+/* #173: "$" inside the price field, before the number, muted; a click on it goes through to the field */
+.cm-money { position: relative; }
+.cm-money > span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: var(--fs-body); line-height: 1.4118; color: var(--ink2); }
+.cm-money > input { padding-left: calc(14px + 0.62em + 4px); } /* the "$" is about 0.62em wide, then 4 px */
 /* the live estimate: named "Kosten", in the labels' and hints' 16 inset; empty it takes no room but stays in the tree */
 .cm-estimate { display: grid; gap: 0; padding-left: var(--sp-4); }
 .cm-estimate:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; padding: 0; }

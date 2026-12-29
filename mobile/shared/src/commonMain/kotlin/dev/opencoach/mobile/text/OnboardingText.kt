@@ -7,6 +7,7 @@ import dev.opencoach.mobile.api.OnboardingStep
 import dev.opencoach.mobile.api.SyncRun
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.food
+import dev.opencoach.mobile.i18n.noGarmin
 import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.api.WeightDirection
@@ -192,6 +193,22 @@ object OnboardingText {
      */
     fun previewPlanned(today: List<dev.opencoach.mobile.api.PlannedWorkout>?, fallbackPlan: Boolean, lang: Lang): String? =
         today?.takeIf { it.isNotEmpty() }?.let { PlanText.plannedToday(it, lang, fallbackPlan) }
+
+    /** One line of the iPad preview: a label, and under it what Vandaag will show; [quiet] = a promise of what comes, drawn in the lighter role. */
+    data class PreviewLine(val label: String, val value: String, val quiet: Boolean = false)
+
+    /** #187.2: the Eten line, with the readout's own empty words. */
+    fun previewFood(lang: Lang): PreviewLine = PreviewLine(lang.food["food.title"], lang.food["food.row.nothing"])
+
+    /** #187.2: the Gewicht line: the words of an empty weight (with or without Garmin), or the promise when weigh-ins were found. */
+    fun previewWeight(view: FunctionsView?, mode: GarminMode, lang: Lang): PreviewLine {
+        val label = lang.plan["weight.title"]
+        return when {
+            view?.weight?.why?.code == "FOUND" -> PreviewLine(label, lang.onboarding["fn.preview.weightFound"], quiet = true)
+            mode == GarminMode.CONNECTED -> PreviewLine(label, lang.plan["weight.none"])
+            else -> PreviewLine(label, lang.noGarmin["nog.weight.none"])
+        }
+    }
 
     /** At an accessibility size the bar becomes a sentence: "Je tabbladen: Vandaag, Coach, Week en Verloop". */
     fun tabsSpoken(labels: List<String>, lang: Lang): String = lang.onboarding.fill("fn.tabs.spoken", "list" to FunctionsText.joinList(labels, lang))

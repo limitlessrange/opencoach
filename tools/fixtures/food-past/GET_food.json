@@ -1,1 +1,1 @@
-{ "$extends": "_base/GET_food.json", "$merge": { "date": "2026-11-30", "incomplete": true, "plannedMeals": [] } }
+{ "$extends": "_base/GET_food.json", "$merge": { "date": "2026-11-30", "incomplete": true, "logStatus": "MARKED","plannedMeals": [] } }

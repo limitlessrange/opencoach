@@ -147,6 +147,34 @@ internal object TodayTags {
     const val NOTE_SAVED = "today.note.saved"
     const val NOTE_CHANGE = "today.note.change"
     const val NOTE_NOT_SAVED ="today.note.notSaved"
+    /** ADR 0051 step 2: the week message card and its parts. */
+    const val MESSAGE = "today.message"
+    const val MESSAGE_EYEBROW = "today.message.eyebrow"
+    const val MESSAGE_TITLE = "today.message.title"
+    const val MESSAGE_TEXT = "today.message.text"
+    const val MESSAGE_ROW = "today.message.row"
+    const val MESSAGE_LINE = "today.message.line"
+    const val MESSAGE_NOTE = "today.message.note"
+    const val MESSAGE_ACCEPT = "today.message.accept"
+    const val MESSAGE_SKIP = "today.message.skip"
+    const val MESSAGE_LOOK = "today.message.look"
+    const val MESSAGE_UNDO = "today.message.undo"
+    const val MESSAGE_STOP = "today.message.stop"
+    const val MESSAGE_LINK = "today.message.link"
+    const val MESSAGE_FAILED = "today.message.failed"
+    const val MESSAGE_RETRY = "today.message.retry"
+    /** ADR 0051 step 1: the one question about help with planning (look (b)) and its parts. */
+    const val PLANNING = "today.planning"
+    const val PLANNING_QUESTION = "today.planning.question"
+    const val PLANNING_BODY = "today.planning.body"
+    const val PLANNING_YES = "today.planning.yes"
+    const val PLANNING_NO = "today.planning.no"
+    const val PLANNING_FOOT = "today.planning.foot"
+    const val PLANNING_LINE = "today.planning.line"
+    const val PLANNING_NOW = "today.planning.now"
+    const val PLANNING_CHANGE = "today.planning.change"
+    const val PLANNING_FAILED = "today.planning.failed"
+    const val PLANNING_RETRY = "today.planning.retry"
     /** ADR 0014 S31: the hero's reason line ("Door lagere HRV en hogere rusthartslag ›"), one target of at least 44. */
     const val HERO_REASON = "today.hero.reason"
     /** ADR 0014 S9a: the because line when it is a link to the first mover's page. */
@@ -274,7 +302,7 @@ internal fun currentPlannedMeal(day: FoodDay?, minuteOfDay: Int): PlannedMealIte
 
 /**
  * Today's plan (R12, §4.3): a grouped section "Gepland" with "Je week ›" (the Week root, R4), the accepted plan's workouts as collapsed
- * WorkoutRows (tap = why + the status answer; Bekijk de training pushes the workout, Kracht pushes strength), `week.none` without an
+ * WorkoutRows (tap = why + the status answer; Bekijk de training pushes the workout, Kracht pushes strength), [PlanText.noPlanToday] without an
  * accepted plan, the rest step on a rest day; and the current planned meal with "Gegeten" (R15). Absent when neither part has anything
  * to say (the week did not load and no meal is planned for this slot).
  */
@@ -309,7 +337,7 @@ internal fun PlanBlock(
             Column(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s8)) {
                 // ADR 0025 A15: today's items without a plan row (a fixed session, a one-day extra) show before "no plan for this week".
                 when {
-                    week.acceptedToday.isEmpty() && accepted == null -> Text(lang.plan["week.none"], style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.heightIn(min = 28.dp))
+                    week.acceptedToday.isEmpty() && accepted == null -> Text(PlanText.noPlanToday(week, plan.todayDate(), lang), style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.heightIn(min = 28.dp))
                     week.acceptedToday.isEmpty() -> Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                         MiniStair(PlanText.step(PlanIntensity.REST))
                         Text(" " + PlanText.intensity(PlanIntensity.REST, lang), style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
@@ -371,7 +399,7 @@ private fun MealRow(meal: PlannedMealItem, food: FoodStore, foodAdd: FoodAddStor
             // The planned path posts to the day the store shows: make that today first (A3: Vandaag is about today).
             if (food.date.value != food.today()) food.open(null)
             eaten.value = meal
-            food.eatPlanned(meal)
+            food.eatPlanned(meal, on = food.today())
         }
     }
     // Step-C1 review: the done state and its line belong to THIS meal, never to the store's last add (an apple added through `+`

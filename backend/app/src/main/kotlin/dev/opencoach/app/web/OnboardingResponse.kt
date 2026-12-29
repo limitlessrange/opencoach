@@ -5,6 +5,7 @@ import dev.opencoach.core.onboarding.FunctionsView
 import dev.opencoach.core.onboarding.OnboardingView
 import dev.opencoach.core.onboarding.Why
 import java.time.Instant
+import java.time.LocalDate
 
 /** ADR 0033 section 9 `GET /api/onboarding`: own DTO, never the core type. */
 data class OnboardingResponse(val show: Boolean, val step: String, val completedAt: Instant?, val completedVia: String?)
@@ -31,7 +32,11 @@ data class FunctionsResponse(
     val onCountAll: Int,
     val coachSends: List<String>,
     val coachOff: List<String>,
+    val planning: PlanningResponse,
 )
+
+/** ADR 0051 section 6.1: the answer to "Hulp bij plannen", no function and no part of the counts. [nextOn] is a date; [paused] = three proposals in a row were ignored (H20). */
+data class PlanningResponse(val on: Boolean, val chosen: Boolean, val ask: Boolean, val nextOn: LocalDate, val paused: Boolean)
 
 private fun Why.toResponse() = WhyResponse(code.name, n)
 
@@ -50,4 +55,5 @@ fun FunctionsView.toResponse() = FunctionsResponse(
     onCountAll = onCountAll,
     coachSends = coachSends.map { it.name },
     coachOff = coachOff.map { it.name },
+    planning = PlanningResponse(planning.on, planning.chosen, planning.ask, planning.nextOn, planning.paused),
 )

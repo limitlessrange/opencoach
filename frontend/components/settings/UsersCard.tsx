@@ -305,7 +305,7 @@ export function UsersCard() {
                         <div className="usr-btns">
                           <button
                             type="button"
-                            className="usr-act"
+                            className={x.disabled ? "usr-act" : "usr-act wk-del"}
                             disabled={busy || own}
                             aria-describedby={described}
                             aria-expanded={x.disabled ? undefined : open === "disable"}
@@ -326,7 +326,7 @@ export function UsersCard() {
                           {x.secondFactor && !own && (
                             <button
                               type="button"
-                              className="usr-act"
+                              className="usr-act wk-del"
                               disabled={busy}
                               aria-describedby={described}
                               aria-expanded={open === "second"}
@@ -337,7 +337,7 @@ export function UsersCard() {
                           )}
                           <button
                             type="button"
-                            className="usr-act usr-del"
+                            className="usr-act usr-del wk-del"
                             disabled={busy || own}
                             aria-describedby={described}
                             aria-expanded={open === "delete"}

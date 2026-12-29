@@ -517,6 +517,96 @@ describe("every control saves on its own", () => {
     expect(screen.getByRole("switch", { name: N()["notify.type.T1"] })).toBeInTheDocument();
   });
 
+  describe("the evening reminder row (ADR 0035 section 11.8)", () => {
+    const DC = () => dictionaries.en.batteries.words;
+    const withDayCheck = (over: Partial<Settings> = {}): Settings =>
+      settings({ types: { workout: true, weighIn: true, bodyCheck: true, garmin: true, week: false, energyLow: true, dayCheck: true }, dayCheckAt: "20:00", reachesDevice: true, ...over });
+
+    it("stands directly under 'Lage energie', with its label and its sub line (the time of the answer)", async () => {
+      stubBrowser();
+      server(withDayCheck({ dayCheckAt: "19:30" }), []);
+      await ready();
+      const row = screen.getByRole("switch", { name: DC()["notify.type.dayCheck"] });
+      expect(row).toBeChecked();
+      expect(screen.getByText(DC()["notify.type.dayCheck.sub"].replace("{time}", "19:30"))).toBeInTheDocument();
+      const low = screen.getByRole("switch", { name: dictionaries.en.energy.words["notify.type.energyLow"] });
+      const all = screen.getAllByRole("switch");
+      expect(all.indexOf(row)).toBe(all.indexOf(low) + 1);
+    });
+
+    it("an older server (no dayCheckAt): no row", async () => {
+      stubBrowser();
+      server(withDayCheck({ dayCheckAt: undefined }), []);
+      await ready();
+      expect(screen.queryByRole("switch", { name: DC()["notify.type.dayCheck"] })).not.toBeInTheDocument();
+    });
+
+    it("hidden holds dayCheck: no row", async () => {
+      stubBrowser();
+      server(withDayCheck({ hidden: ["dayCheck"] }), []);
+      await ready();
+      expect(screen.queryByRole("switch", { name: DC()["notify.type.dayCheck"] })).not.toBeInTheDocument();
+    });
+
+    it("types.dayCheck missing reads as off", async () => {
+      stubBrowser();
+      server(withDayCheck({ types: { workout: true, weighIn: true, bodyCheck: true, garmin: true, week: false, energyLow: true } }), []);
+      await ready();
+      expect(screen.getByRole("switch", { name: DC()["notify.type.dayCheck"] })).not.toBeChecked();
+    });
+
+    it("the switch goes through the page's own save: the whole settings with the new types.dayCheck, never dayCheckAt or reachesDevice", async () => {
+      stubBrowser();
+      const s = server(withDayCheck(), []);
+      await ready();
+      await userEvent.setup().click(screen.getByRole("switch", { name: DC()["notify.type.dayCheck"] }));
+      await waitFor(() => expect(s.puts).toHaveLength(1));
+      expect(lastPut(s).types).toEqual({ workout: true, weighIn: true, bodyCheck: true, garmin: true, week: false, energyLow: true, dayCheck: false });
+      expect(lastPut(s)).not.toHaveProperty("dayCheckAt");
+      expect(lastPut(s)).not.toHaveProperty("reachesDevice");
+      expect(lastPut(s).language).toBe("en");
+    });
+
+    it("a save of something else leaves the switch out; it goes along only while a save that moved it is open (section 11.16)", async () => {
+      stubBrowser();
+      const held: (() => void)[] = [];
+      const stored = withDayCheck({ types: { ...withDayCheck().types, dayCheck: false } });
+      const s = server(stored, []);
+      const answer = s.routes["PUT /api/notifications/settings"] as (body: unknown, path: string) => unknown;
+      s.routes["PUT /api/notifications/settings"] = ((body: unknown, path: string) => new Promise((done) => held.push(() => done(answer(body, path) as never)))) as never;
+      await ready();
+      const user = userEvent.setup();
+      const low = () => screen.getByRole("switch", { name: dictionaries.en.energy.words["notify.type.energyLow"] });
+      const settle = async (n: number) => {
+        await waitFor(() => expect(held).toHaveLength(n));
+        await act(async () => held[n - 1]());
+        await waitFor(() => expect(s.puts).toHaveLength(n));
+      };
+      await user.click(low());
+      await settle(1);
+      expect(s.puts[0].types).not.toHaveProperty("dayCheck");
+      expect(s.puts[0].types.energyLow).toBe(false);
+      await user.click(screen.getByRole("switch", { name: DC()["notify.type.dayCheck"] }));
+      await user.click(low());
+      await waitFor(() => expect(held).toHaveLength(3));
+      await act(async () => held.slice(1).forEach((go) => go()));
+      await waitFor(() => expect(s.puts).toHaveLength(3));
+      expect(s.puts.slice(1).map((p) => p.types.dayCheck)).toEqual([true, true]);
+      await user.click(low());
+      await settle(4);
+      expect(s.puts[3].types).not.toHaveProperty("dayCheck");
+    });
+
+    it("a failed save puts the switch back and says so", async () => {
+      stubBrowser();
+      server(withDayCheck(), [], { "PUT /api/notifications/settings": json({ code: "BOOM" }, 500) });
+      await ready();
+      await userEvent.setup().click(screen.getByRole("switch", { name: DC()["notify.type.dayCheck"] }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
+      expect(screen.getByRole("switch", { name: DC()["notify.type.dayCheck"] })).toBeChecked();
+    });
+  });
+
   it("each type has one line", async () => {
     stubBrowser();
     server(settings(), []);
@@ -684,6 +774,223 @@ describe("every control saves on its own", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
     expect(screen.getByRole("switch", { name: N()["notify.type.T1"] })).toBeChecked();
     expect(screen.getByRole("alert").closest("section")).toContainElement(toggle);
+  });
+});
+
+describe("overlapping saves (#359, ADR 0035 section 11.16)", () => {
+  /** A server that holds every PUT until the test lets it end; a PUT that ends well stores its body, one that fails stores nothing. GET answers what is stored. */
+  function overlap() {
+    const stored = { current: settings() };
+    const puts: { body: Settings; end: (ok: boolean) => void }[] = [];
+    const reads: { release: (r: Response) => void }[] = [];
+    let holdReads = false;
+    const s = server(stored.current, [], {
+      "GET /api/notifications/settings": () => {
+        if (!holdReads || reads.length > 0) return json(stored.current);
+        return new Promise<Response>((r) => reads.push({ release: r }));
+      },
+      "PUT /api/notifications/settings": (body) =>
+        new Promise<Response>((resolve) => {
+          const b = body as Settings;
+          puts.push({
+            body: b,
+            end: (ok) => {
+              if (ok) stored.current = { ...b, suggestedWeighCadence: "WEEKLY" };
+              resolve(ok ? json(stored.current) : json({ code: "X" }, 500));
+            },
+          });
+        }),
+    });
+    const gets = () => calls().filter((c) => c === "GET /api/notifications/settings").length;
+    return { s, puts, reads, gets, stored, holdReads: () => (holdReads = true) };
+  }
+  type Key = keyof ReturnType<typeof N>;
+  const sw = (key: Key) => screen.getByRole("switch", { name: N()[key] });
+  const tap = (key: Key) => fireEvent.click(sw(key));
+
+  it("the first save fails last: the page reads once and shows what the second stored, with Niet opgeslagen at the first's section", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1"); // A: Training off
+    tap("notify.type.T3"); // B: Lichaam off, its body holds A's value too
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    await act(async () => o.puts[1].end(true));
+    await act(async () => o.puts[0].end(false));
+    await waitFor(() => expect(o.gets()).toBe(2));
+    await waitFor(() => expect(sw("notify.type.T1")).not.toBeChecked()); // the server's value, not the restored old one
+    expect(sw("notify.type.T3")).not.toBeChecked();
+    expect(screen.getByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
+    expect(screen.getByRole("alert").closest("section")).toContainElement(sw("notify.type.T1"));
+  });
+
+  it("the first save fails first: the read comes only after the second has ended", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    await act(async () => o.puts[0].end(false));
+    await act(async () => undefined);
+    expect(o.gets()).toBe(1); // the second is still open
+    await act(async () => o.puts[1].end(true));
+    await waitFor(() => expect(o.gets()).toBe(2));
+    await waitFor(() => expect(sw("notify.type.T1")).not.toBeChecked());
+    expect(screen.getByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
+  });
+
+  it("three saves, one fails in the middle: one read after the last of them", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    tap("notify.type.T4");
+    await waitFor(() => expect(o.puts).toHaveLength(3));
+    await act(async () => o.puts[1].end(false));
+    await act(async () => o.puts[2].end(true));
+    await act(async () => undefined);
+    expect(o.gets()).toBe(1);
+    await act(async () => o.puts[0].end(true));
+    await waitFor(() => expect(o.gets()).toBe(2));
+    await act(async () => undefined);
+    expect(o.gets()).toBe(2);
+    expect(screen.getByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
+  });
+
+  it("a single failed save reads nothing", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    await waitFor(() => expect(o.puts).toHaveLength(1));
+    await act(async () => o.puts[0].end(false));
+    expect(await screen.findByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
+    await act(async () => undefined);
+    expect(o.gets()).toBe(1);
+    expect(sw("notify.type.T1")).toBeChecked();
+  });
+
+  it("overlapping saves that all succeed read nothing", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    await act(async () => o.puts[0].end(true));
+    await act(async () => o.puts[1].end(true));
+    await act(async () => undefined);
+    expect(o.gets()).toBe(1);
+  });
+
+  it("an edit made while the read is out is not overwritten by it", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    o.holdReads();
+    await act(async () => o.puts[1].end(true));
+    await act(async () => o.puts[0].end(false));
+    await waitFor(() => expect(o.reads).toHaveLength(1));
+    tap("notify.type.T4"); // the person edits while the read is out
+    expect(sw("notify.type.T4")).not.toBeChecked();
+    await waitFor(() => expect(o.puts).toHaveLength(3));
+    await act(async () => o.reads[0].release(json(o.stored.current))); // older than the edit: Gesprek over Garmin still on
+    await act(async () => undefined);
+    expect(sw("notify.type.T4")).not.toBeChecked();
+    await act(async () => o.puts[2].end(true));
+    expect(sw("notify.type.T4")).not.toBeChecked();
+    expect(o.stored.current.types.garmin).toBe(false);
+    expect(sw("notify.type.T1").hasAttribute("checked") || (sw("notify.type.T1") as HTMLInputElement).checked).toBe(o.stored.current.types.workout); // the page ends equal to the server
+  });
+
+  it("a read dropped because of an edit stays due: it follows when that edit has ended, also when the edit failed alone", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    o.holdReads();
+    await act(async () => o.puts[1].end(true));
+    await act(async () => o.puts[0].end(false));
+    await waitFor(() => expect(o.reads).toHaveLength(1));
+    tap("notify.type.T4"); // an edit while the read is out
+    await waitFor(() => expect(o.puts).toHaveLength(3));
+    await act(async () => o.reads[0].release(json(o.stored.current))); // dropped
+    await act(async () => undefined);
+    expect(o.gets()).toBe(2);
+    await act(async () => o.puts[2].end(false)); // the edit fails alone
+    await waitFor(() => expect(o.gets()).toBe(3)); // the dropped read follows
+    await waitFor(() => expect(sw("notify.type.T4")).toBeChecked()); // the server's value
+  });
+
+  it("a pause is an edit for the late read: a read under way never lands over it, and follows when the pause has ended", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    o.holdReads();
+    await act(async () => o.puts[1].end(true));
+    await act(async () => o.puts[0].end(false));
+    await waitFor(() => expect(o.reads).toHaveLength(1));
+    let answer: (r: Response) => void = () => undefined;
+    o.s.routes["POST /api/notifications/pause"] = () => new Promise<Response>((r) => (answer = r));
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${N()["notify.pause.morning"]}`) }));
+    await act(async () => o.reads[0].release(json(o.stored.current))); // older than the pause: pausedUntil null
+    await act(async () => undefined);
+    expect(screen.queryByRole("button", { name: N()["notify.resume"] })).toBeNull();
+    expect(o.gets()).toBe(2); // the pause is still out
+    o.stored.current = { ...o.stored.current, pausedUntil: "2026-12-03T07:00:00" };
+    await act(async () => answer(json(o.stored.current)));
+    await waitFor(() => expect(o.gets()).toBe(3));
+    expect(screen.getAllByRole("button", { name: N()["notify.resume"] }).length).toBeGreaterThan(0);
+  });
+
+  it("a pause that has already ended when an older read lands: the read does not land over it, and a new one follows", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    o.holdReads();
+    await act(async () => o.puts[1].end(true));
+    await act(async () => o.puts[0].end(false));
+    await waitFor(() => expect(o.reads).toHaveLength(1));
+    const older = json(o.stored.current); // pausedUntil null
+    o.stored.current = { ...o.stored.current, pausedUntil: "2026-12-03T07:00:00" };
+    o.s.routes["POST /api/notifications/pause"] = () => json(o.stored.current);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${N()["notify.pause.morning"]}`) }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: N()["notify.resume"] }).length).toBeGreaterThan(0));
+    await act(async () => o.reads[0].release(older));
+    await waitFor(() => expect(o.gets()).toBe(3));
+    expect(screen.getAllByRole("button", { name: N()["notify.resume"] }).length).toBeGreaterThan(0);
+  });
+
+  it("the read itself fails: what shows stays, with Niet opgeslagen", async () => {
+    stubBrowser();
+    const o = overlap();
+    await ready();
+    tap("notify.type.T1");
+    tap("notify.type.T3");
+    await waitFor(() => expect(o.puts).toHaveLength(2));
+    o.holdReads();
+    await act(async () => o.puts[1].end(true));
+    await act(async () => o.puts[0].end(false));
+    await waitFor(() => expect(o.reads).toHaveLength(1));
+    await act(async () => o.reads[0].release(json({ code: "X" }, 500)));
+    await act(async () => undefined);
+    expect(screen.getByRole("alert")).toHaveTextContent(W()["action.notSaved"]);
+    // what the failed save restored (a types save restores the whole types object) stays; no read changes it
+    expect(sw("notify.type.T3")).toBeChecked();
+    expect(sw("notify.type.T1")).toBeChecked();
   });
 });
 

@@ -165,6 +165,28 @@ export function NovaItemRow({ id, itemName, value, onPick, busy }: { id: string;
   );
 }
 
+/**
+ * ADR 0042 (2026-12-26): the chip on a product before it is added: at the end of a search or recent row's second line (the spoken text is
+ * part of the button's name) and, with `alone`, on a line of its own in the product's amount step. Nothing without a group.
+ */
+export function RowNova({ nova, alone = false }: { nova: Nova | null | undefined; alone?: boolean }) {
+  const chip = useNovaChip(nova);
+  if (!chip) return null;
+  const drawn = (
+    <>
+      <span aria-hidden="true">
+        {!alone && " "}
+        <NovaChip chip={chip} />
+      </span>
+      <span className="ui-sr">
+        {alone ? "" : ", "}
+        {chip.spoken}
+      </span>
+    </>
+  );
+  return alone ? <p className="fa-foot2">{drawn}</p> : drawn;
+}
+
 /** The chip at the end of a row's note line: inline, never wrapping inside, "± " in front of an estimate (never colour alone). */
 export function NovaChip({ chip }: { chip: { text: string } }) {
   return (

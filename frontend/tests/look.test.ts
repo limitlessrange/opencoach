@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PRIMARY } from "./ui/primary";
 
 // Guards design v5 "Floodlight" (docs/design/v5/system.md, binding for the web from V5-1; v4's type, space and shell stay)
 // and its V5-3 "Floodlight & Cobalt" revision (docs/design/v5/v5-3-floodlight-cobalt.md: slate/cobalt/cyan/volt day ladder,
@@ -187,7 +188,7 @@ describe("tokens (v5 system.md §2) in :root: light, dark, increased contrast", 
 
   it("fills with the accent only on the primary buttons and the selected tab / sidebar item, never in a plot", () => {
     const rules = (src: string) => [...src.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim().replace(/\s+/g, " "), m[2]] as const);
-    const allowed = [".ui-btn, .wk-primary, .v3-btn, .bm-actions .bm-primary", ".ui-tabs a[aria-current]", ".ui-tabs a[aria-current], .ui-nav-settings[aria-current]", ".en-primary"];
+    const allowed = [PRIMARY.join(", "),".ui-tabs a[aria-current]", ".ui-tabs a[aria-current], .ui-nav-settings[aria-current]", ".en-primary"];
     let seen = 0;
     for (const [path, src] of stylesheets) {
       for (const [selector, body] of rules(src)) {

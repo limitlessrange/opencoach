@@ -1,0 +1,42 @@
+// ADR 0051 section 9.2 (words: the Sunday message), Dutch column, copied verbatim by tools/words.mjs (--section 9.2 --web-file weekmessage).
+// tests/planningWordsParity.test.ts parses the table from the ADR and fails when a row differs. Clients set no-break spaces themselves.
+export const weekmessage = {
+  words: {
+    // BEGIN GENERATED words (tools/words.mjs from ADR 0051 section 9.2; do not edit by hand)
+    "week.msg.from.coach": "Van je coach · {time}",
+    "week.msg.from.coach.day": "Van je coach · {day} {time}",
+    "week.msg.from.rules": "{day} {time}",
+    "week.msg.title": "Weekvoorstel, {range}",
+    "week.msg.look": "Bekijk in Week",
+    "week.msg.skip": "Niet deze week",
+    "week.msg.row.spoken": "{date}, {time}, {name}, {intensity}, {n} minuten",
+    "week.msg.eased": "Rustiger gemaakt voor een plek in je lichaam.",
+    "week.msg.meals": "Met {n} maaltijden. Die zie je in Week.",
+    "week.msg.meals.one": "Met 1 maaltijd. Die zie je in Week.",
+    "week.msg.taken": "Je plan staat.",
+    "week.msg.taken.first": "Je plan staat. Je eerste training is {day} om {time}: {name}.",
+    "week.msg.week": "Je week",
+    "week.msg.taken.undo": "Toch niet",
+    "week.msg.skipped": "Geen plan voor die week. Volgende zondag komt er weer een voorstel.",
+    "week.msg.skipped.undo": "Toch bekijken",
+    "week.msg.stop": "Nooit meer sturen",
+    "week.msg.stopped": "Hulp bij plannen staat uit.",
+    "week.msg.stopped.undo": "Zet terug",
+    "week.msg.undo.over": "Terugdraaien kan niet meer. Aanpassen kan in Week.",
+    "week.msg.empty.coach": "Ik weet nog niet wanneer je traint. Kies je vaste dagen, dan maak ik een voorstel.",
+    "week.msg.empty.rules": "We weten nog niet wanneer je traint. Kies je vaste dagen, dan staan ze in je week.",
+    "week.msg.empty.link": "Kies dagen",
+    "week.msg.fixed.next": "Komende week staan je {n} vaste trainingen.",
+    "week.msg.fixed.next.one": "Komende week staat je vaste training.",
+    "week.msg.fixed.this": "Deze week staan je {n} vaste trainingen.",
+    "week.msg.fixed.this.one": "Deze week staat je vaste training.",
+    "week.msg.fixed.nothing.coach": "Ik zet er niets bij.",
+    "week.msg.fixed.nothing.rules": "We zetten er niets bij.",
+    "week.msg.pause.coach": "Ik stuur even geen weekvoorstel.",
+    "week.msg.pause.rules": "We sturen even geen weekvoorstel.",
+    "planning.paused": "Op pauze. Er komt nu geen voorstel op zondag.",
+    "planning.resume": "Weer sturen",
+    "planning.resumed": "Volgende zondag komt er weer een voorstel.",
+    // END GENERATED words
+  },
+};

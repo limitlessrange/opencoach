@@ -193,23 +193,4 @@ export const home = {
     needMany: (n: number) => `Nog ${n} hebben meer gegevens nodig.`,
     closest: (head: string, label: string, n: number, min: number | null | undefined) => `${head} Dichtstbij: ${label}, ${n} van ${min}.`,
   },
-  lastWorkout: {
-    title: "Laatste training",
-    empty: "Er is nog geen training afgerond. Je laatste verschijnt hier na een synchronisatie.",
-    label: (title: string, when: string) => `Laatste training: ${title}, ${when}. Open`,
-    today: (clock: string) => `vandaag ${clock}`,
-    time: "tijd",
-    avgBpm: "gem. bpm",
-    load: "belasting",
-    afterSync: (date: string) => `Herstel verschijnt na de synchronisatie van ${date}.`,
-    morningAfter: (date: string, summary: string) => `De ochtend erna (${date}): ${summary}`,
-    noRecovery: "Geen herstelgegevens vastgelegd.",
-    nothingStandsOut: "Vergeleken met je normale waarden valt niets op.",
-    compared: (words: string) => `Vergeleken met je normale waarden: ${words}.`,
-    rows: {
-      hrv: { name: "HRV", up: "hoger", down: "lager" },
-      restingHr: { name: "rusthartslag", up: "hoger", down: "lager" },
-      sleepDuration: { name: "slaap", up: "langer", down: "korter" },
-    },
-  },
 };

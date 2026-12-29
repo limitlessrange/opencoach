@@ -8,8 +8,10 @@ import { useW } from "@/components/week/useW";
 import { EnergyEnableSheet } from "@/components/energy/EnergySheet";
 import { answerNoGarmin, ApiError, ENERGY_CONSENT_REQUIRED, ENERGY_OFF, getFoodBody, GARMIN_CONNECTED, isDemoRefusal, putFunction, type EnergyRow, type FunctionName, type FunctionRow, type FunctionsView } from "@/lib/api";
 import { refreshDisplay, saveDisplay, useDisplay } from "@/lib/display";
-import { refreshFunctions, useFunctions } from "@/lib/functions";
+import { localToday } from "@/lib/dates";
+import { refreshFunctions, retryPlanning, savePlanning, useFunctions } from "@/lib/functions";
 import { BODY_HREF } from "@/lib/nogarmin";
+import { glueTime, nextWords, planningOf } from "@/lib/planning";
 import { fill } from "@/lib/planWords";
 import { Row } from "./SettingsGroups";
 import { SettingsLoadError } from "./SettingsSkeleton";
@@ -98,12 +100,27 @@ function energyDone(on: boolean, view: FunctionsView): "fn.done.energy.on" | "fn
  * The four switch rows with their save, result line and retry (D93): shared by Instellingen › Functies and flow step 2.
  * `door` is the startdoel door under the Eten row (Functies page only). Energie (ADR 0034 section 1.1) differs in two ways:
  * turning it on without the current consent does NOT flip the switch, it opens the consent sheet (`sheet`, which the page
- * renders), and, while it is on, a second switch under it starts the app with Energie (`PUT /api/display`).
+ * renders), and, while it is on, a second switch under it starts the app with Energie (`PUT /api/display`). `help` adds ADR 0051's
+ * switch "Hulp bij plannen" under Weekplan (Functies only: the setup asks it as a question instead).
  */
-export function useFunctionSwitches(view: FunctionsView, door = false) {
-  const { onboarding, energy, auth } = useT();
+export function useFunctionSwitches(view: FunctionsView, door = false, help = false) {
+  const { onboarding, energy, auth, planning, weekmessage } = useT();
   const o = onboarding.words;
   const e = energy.words;
+  const pw = planning.words;
+  const mw = weekmessage.words;
+  const { planningTap } = useFunctions();
+  // ADR 0051 section 8.2: the help row's own tap lives in the store (it is the one owner); this flag only says whose result line stands: the newest tap of ANY switch
+  const [planLine, setPlanLine] = useState(false);
+  const [resume, setResume] = useState(false); // the newest help tap was "Weer sturen": its result has other words
+  // "Weer sturen" goes with the pause it ends: the focus that stood on it goes to the row's switch
+  const leavesPause = useRef(false);
+  const paused = planningOf(view)?.paused === true;
+  useEffect(() => {
+    if (paused || !leavesPause.current) return;
+    leavesPause.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) panel.current?.querySelector<HTMLInputElement>('[data-fn="planning"] [role="switch"]')?.focus();
+  }, [paused]);
   const [optimistic, setOptimistic] = useState<Partial<Record<FunctionName, boolean>>>({});
   const [result, setResult] = useState<Result | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -130,6 +147,7 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
     const newestTap = () => taps.current === tap;
     setOptimistic((cur) => ({ ...cur, [fn]: next }));
     setResult(null);
+    setPlanLine(false);
     try {
       // the 200 body is the view and is already in the store (E58): no follow-up read, the done line follows its switch
       const v = await putFunction(fn, next);
@@ -225,6 +243,84 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
     );
   };
 
+  /** Help with planning (ADR 0051 H5, 8.2): directly under Weekplan, hidden while Weekplan is off or the server sends no `planning`. */
+  function savePlan(next: boolean, resuming = false) {
+    taps.current += 1; // a newer tap than any switch's: an older switch's late answer never writes its line over this one
+    setResult(null);
+    setPlanLine(true);
+    setResume(resuming);
+    void savePlanning(next);
+  }
+  /** "Weer sturen" (step 2): the switch is on already, so the same yes again ends the pause. */
+  function resumePlan() {
+    if (planningTap?.state === "saving") return;
+    leavesPause.current = true;
+    savePlan(true, true);
+  }
+  function retryPlan() {
+    const row = panel.current?.querySelector('[data-fn="planning"]');
+    const again = resume ? row?.querySelector<HTMLElement>(".fn-pause button") : null;
+    (again ?? row?.querySelector<HTMLElement>('[role="switch"]'))?.focus();
+    taps.current += 1;
+    setPlanLine(true);
+    void retryPlanning();
+  }
+  const planningLine = (): ReactNode => {
+    if (!planLine || !planningTap || planningTap.state === "saving") return null;
+    if (planningTap.state === "done") {
+      const next = view.planning?.nextOn;
+      const words = !planningTap.on ? null : planningTap.weekWasOff ? "week" : next ? nextWords(next, localToday()) : "sunday";
+      return (
+        <p className="fn-result" role="status">
+          {glueTime(!planningTap.on ? pw["planning.done.off"] : resume && words !== "tonight" ? mw["planning.resumed"] : pw[`planning.done.on.${words ?? "sunday"}`])}
+        </p>
+      );
+    }
+    if (planningTap.demo) {
+      return (
+        <p className="fn-result" role="alert">
+          {auth.demo.readOnly}
+        </p>
+      );
+    }
+    return (
+      <p className="fn-result" role="alert">
+        {o["fn.saveFailed"]}{" "}
+        <button type="button" className="wk-textbtn fn-retry" onClick={retryPlan}>
+          {o["fn.retry"]}
+        </button>
+      </p>
+    );
+  };
+  const planningRow = () => {
+    const p = planningOf(view);
+    if (!p) return null;
+    const saving = planningTap?.state === "saving";
+    const checked = saving ? planningTap.on : p.on;
+    const paused = p.paused === true && checked;
+    return (
+      <div className="fn-start" key="planning" data-fn="planning">
+        <Toggle
+          label={pw["planning.name"]}
+          consequence={paused ? undefined : { on: pw["planning.on"], off: pw["planning.off"] }}
+          describedBy={paused ? "fn-pause-line" : undefined}
+          checked={checked}
+          onChange={(next) => savePlan(next)}
+        />
+        {/* the one line of a paused row: it describes the switch, and stands outside its label so that a tap on it or on "Weer sturen" never flips it */}
+        {paused && (
+          <div className="fn-pause">
+            <p id="fn-pause-line">{mw["planning.paused"]}</p>
+            <button type="button" className="wk-textbtn wk-flushr" aria-describedby="fn-pause-line" aria-disabled={saving || undefined} aria-busy={saving || undefined} onClick={resumePlan}>
+              {mw["planning.resume"]}
+            </button>
+          </div>
+        )}
+        {planningLine()}
+      </div>
+    );
+  };
+
   const switchRow = (fn: FunctionName, row: FunctionRow | EnergyRow) => {
     if (fn === "energy") return energyRow(row as EnergyRow);
     const on =
@@ -235,6 +331,7 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
       <div className="fn-item" key={fn} data-fn={fn}>
         <Toggle label={o[`fn.${fn}`]} consequence={{ on, off: o[`fn.${fn}.off`] }} reason={saving ? null : whyLine(o, fn, row as FunctionRow)} checked={optimistic[fn] ?? row.on} onChange={(next) => void save(fn, next)} />
         {line(fn)}
+        {fn === "week" && help && planningRow()}
         {fn === "food" && door && <Row href={BODY_HREF} label={o["fn.bodyData"]} value={null} first />}
       </div>
     );
@@ -251,6 +348,7 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
       onEnabled={(v) => {
         setSheet(false);
         void refreshDisplay();
+        setPlanLine(false); // one result line at a time (8.2): Energie's own now stands
         setResult({ kind: "done", fn: "energy", on: v.energy.on });
         panel.current?.querySelector<HTMLInputElement>('[data-fn="energy"] [role="switch"]')?.focus();
       }}
@@ -269,7 +367,7 @@ function Ready({ view }: { view: FunctionsView }) {
   const body = useQuiet("functions-body", getFoodBody);
   const hasBody = body.state === "ready" && !!body.data?.body;
   const door = view.food.on && (noGarmin || hasBody);
-  const { panel, switchRow, setResult, result, energySheet } = useFunctionSwitches(view, door);
+  const { panel, switchRow, setResult, result, energySheet } = useFunctionSwitches(view, door, true);
 
   async function answerNo() {
     setResult(null);

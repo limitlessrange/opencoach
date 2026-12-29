@@ -323,6 +323,32 @@ class NotificationTablesTest @Autowired constructor(
     }
 
     @Test
+    fun `a full save decides in its one statement, absent keeps the stored dayCheck and energyLow, false on NULL stays NULL, false on a yes is no`() {
+        val full = StoredNotificationSettings(
+            enabled = true, workout = true, bodyCheck = true, garmin = true, week = false, weighCadence = WeighCadence.OFF,
+            quietFrom = LocalTime.of(21, 30), quietTo = LocalTime.of(7, 0), dailyCap = 2, details = false, language = "nl",
+        )
+        UserScope.run(a) {
+            settings.save(UserId(a), full.copy(dayCheck = false), now)
+            assertThat(settings.find(UserId(a))?.dayCheck).describedAs("false without a row: not asked").isNull()
+            settings.saveDayCheck(UserId(a), true, now)
+            // a save built before the yes was given (it sends nothing about it) arrives after it
+            settings.save(UserId(a), full.copy(dayCheck = null, energyLow = false), now)
+            assertThat(settings.find(UserId(a))).describedAs("absent keeps the yes; energyLow was sent").matches { it?.dayCheck == true && it.energyLow == false }
+            settings.save(UserId(a), full.copy(dayCheck = null, energyLow = null), now)
+            assertThat(settings.find(UserId(a))?.energyLow).describedAs("energyLow absent keeps").isFalse()
+            settings.save(UserId(a), full.copy(dayCheck = true, energyLow = true), now)
+            settings.save(UserId(a), full.copy(dayCheck = false), now)
+            assertThat(settings.find(UserId(a))?.dayCheck).describedAs("false on a yes is a real no").isFalse()
+        }
+        UserScope.run(b) {
+            settings.savePause(UserId(b), now, now)
+            settings.save(UserId(b), full.copy(dayCheck = false), now)
+            assertThat(settings.find(UserId(b))?.dayCheck).describedAs("false on a row whose answer is NULL stays NULL").isNull()
+        }
+    }
+
+    @Test
     fun `settings round trip, a language or pause write keeps the other values, and the checks hold`() {
         val full = StoredNotificationSettings(
             enabled = true, workout = false, bodyCheck = true, garmin = true, week = true, weighCadence = WeighCadence.BIWEEKLY,

@@ -178,46 +178,15 @@ class BodyCompositionTest {
     }
 
     @Test
-    fun `the lines exist exactly when the verdict is clear and carry fromKg and toKg from the intercept and slope`() {
-        val clear = checkNotNull(BodyComposition.compute(line(-0.25, -0.25, 0.1), today, null))
-        val fat = checkNotNull(clear.fatLine)
-        val muscle = checkNotNull(clear.muscleLine)
-
-        assertThat(fat.fromDate).isEqualTo(today.minusDays(26))
-        assertThat(fat.toDate).isEqualTo(today)
-        assertThat(fat.fromKg).describedAs("the series is exactly a line: 25 + 0.25/7 * 26").isCloseTo(25.0 + 0.25 / 7 * 26, close)
-        assertThat(fat.toKg).isCloseTo(25.0, close)
-        val days = 26.0
-        assertThat((fat.toKg - fat.fromKg) / days * 7).isCloseTo(checkNotNull(clear.fatChangePerWeekKg), close)
-        assertThat((muscle.toKg - muscle.fromKg) / days * 7).isCloseTo(checkNotNull(clear.muscleChangePerWeekKg), close)
-
-        val unclear = checkNotNull(BodyComposition.compute(line(-0.25, -0.25).take(3), today, null))
-        assertThat(unclear.verdict).isEqualTo(CompositionVerdict.UNCLEAR)
-        assertThat(unclear.fatLine).isNull()
-        assertThat(unclear.muscleLine).isNull()
-        assertThat(unclear.points).hasSize(3)
-    }
-
-    @Test
-    fun `an unclear verdict has no line even when the slope itself exists (three days over 20 days, no grip)`() {
+    fun `an unclear verdict has no change per week even when the slope itself exists (three days over 20 days, no grip)`() {
         val rows = listOf(garmin(20, 90.0, 25.0, 38.0), garmin(10, 90.2, 25.1, 38.0), garmin(0, 90.4, 25.2, 38.0))
 
         val c = checkNotNull(BodyComposition.compute(rows, today, null))
 
         assertThat(c.verdict).isEqualTo(CompositionVerdict.UNCLEAR)
         assertThat(c.fatChangePerWeekKg).isNull()
-        assertThat(c.fatLine).describedAs("the chart never draws a line the readout does not state (S4)").isNull()
-        assertThat(c.muscleLine).isNull()
-    }
-
-    @Test
-    fun `a line ends on the last composition day of the window, not on today`() {
-        val rows = line(-0.25, -0.25).filter { it.date != today }
-
-        val c = checkNotNull(BodyComposition.compute(rows, today, null))
-
-        assertThat(c.latestDate).isEqualTo(today.minusDays(2))
-        assertThat(checkNotNull(c.fatLine).toDate).isEqualTo(today.minusDays(2))
+        assertThat(c.muscleChangePerWeekKg).isNull()
+        assertThat(c.points).hasSize(3)
     }
 
     @Test

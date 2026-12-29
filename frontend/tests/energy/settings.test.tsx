@@ -126,7 +126,7 @@ describe("Instellingen > Energie", () => {
   it("the low-energy switch reads the notification settings again first, so a newer change is not overwritten", async () => {
     let reads = 0;
     const fetch = energyServer(on(), {
-      "GET /api/notifications/settings": () => json(++reads === 1 ? notify : { ...notify, dailyCap: 5, quietFrom: "22:00" }),
+      "GET /api/notifications/settings": () => json(++reads === 1 ? notify : { ...notify, types: { ...notify.types, dayCheck: false }, dailyCap: 5, quietFrom: "22:00" }),
       "PUT /api/notifications/settings": (b) => json(b as object),
     });
     render(<EnergySettings />);
@@ -136,6 +136,7 @@ describe("Instellingen > Energie", () => {
     expect(body.dailyCap).toBe(5); // the newer value, not the 2 this page loaded
     expect(body.quietFrom).toBe("22:00");
     expect(body.types.energyLow).toBe(true);
+    expect(body.types).not.toHaveProperty("dayCheck"); // this save did not move that switch (ADR 0035 section 11.16)
   });
 
   it("the limit moves in steps of 5, waits for the next tap, and says why at the edge", async () => {

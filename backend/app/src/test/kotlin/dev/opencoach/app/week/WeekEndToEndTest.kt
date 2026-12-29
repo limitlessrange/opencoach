@@ -110,7 +110,7 @@ class WeekEndToEndTest {
 
         @Bean
         @Primary
-        fun fixedClock(): Clock = Clock.fixed(NOW, ZoneOffset.UTC)
+        fun fixedClock(): Clock = dev.opencoach.app.support.MutableClock(NOW) // stands on NOW; one test moves it and puts it back
 
         @Bean
         @Primary
@@ -118,6 +118,7 @@ class WeekEndToEndTest {
     }
 
     @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var clock: Clock
     @Autowired lateinit var postgres: TestDatabase
     @Autowired lateinit var models: SwitchableModels
     @Autowired lateinit var plans: JdbcWeekPlanRepository
@@ -129,13 +130,34 @@ class WeekEndToEndTest {
 
     private val server by lazy { mealie }
 
+    /** The context is cached: leave the owner's switches as the bootstrap made them (Weekplan on, help never answered). */
+    @org.junit.jupiter.api.AfterEach
+    fun restoreSwitches() {
+        (clock as dev.opencoach.app.support.MutableClock).now = NOW
+        postgres.owner.update("UPDATE user_functions SET week_on = true, planning_on = false, planning_chosen_at = NULL, planning_asked_on = NULL, planning_paused_at = NULL")
+        postgres.owner.update("DELETE FROM activity WHERE activity_id BETWEEN 71000 AND 71099")
+    }
+
+    /** Twelve runs in the last five weeks: running is a usual sport, so the rules place sessions of their own. */
+    private fun usualRunning() {
+        for (n in 0 until 12) {
+            val start = NOW.minusSeconds(86_400L * (2 + 3 * n) + 3 * 3600)
+            postgres.owner.update(
+                "INSERT INTO activity (user_id, activity_id, name, type_key, start_time, start_time_local, duration_seconds, summary_raw, summary_synced_at) " +
+                    "VALUES (?, ?, 'run', 'running', ?::timestamptz, (?::timestamptz AT TIME ZONE 'UTC'), 2400, '{}', now())",
+                testUser().value, 71_000L + n, start.toString(), start.toString(),
+            )
+        }
+    }
+
     @BeforeEach
     fun clean() {
         server.resetAll()
         listOf(
-            "coach_proposal", "planned_meal", "planned_workout", "week_plan", "coach_profile", "morning_checkin", "weight_goal",
+            "coach_proposal", "planned_meal", "planned_workout", "week_message", "week_plan", "coach_profile", "morning_checkin", "weight_goal",
             "calendar_busy", "mealie_recipe", "mealie_connection", "calendar_feed", "integration_secret",
         ).forEach { postgres.owner.update("DELETE FROM $it") }
+        postgres.owner.update("UPDATE user_functions SET planning_on = false, planning_chosen_at = NULL, planning_asked_on = NULL, planning_paused_at = NULL")
         models.model = FakeLanguageModel(ModelStatus.NOT_CONFIGURED) { _, _ -> error("no model") }
     }
 
@@ -221,7 +243,8 @@ class WeekEndToEndTest {
         val body = week("2026-W48")
         val json = JsonPath.parse(body)
 
-        assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("week", "from", "to", "view", "accepted", "draft", "days", "proposals", "acceptedToday", "coach")
+        assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("week", "from", "to", "view", "accepted", "draft", "days", "proposals", "acceptedToday", "coach", "message")
+        assertThat(json.read<Any?>("$.message")).describedAs("ADR 0051: nobody said yes").isNull()
         assertThat(json.read<String>("$.week")).isEqualTo("2026-W48")
         assertThat(json.read<String>("$.from")).isEqualTo("2026-11-23")
         assertThat(json.read<String>("$.to")).isEqualTo("2026-11-29")
@@ -478,7 +501,8 @@ class WeekEndToEndTest {
         settle()
 
         val done = JsonPath.parse(week())
-        assertThat(done.read<Map<String, Any?>>("$.draft")).containsOnlyKeys("id", "status", "source", "fallbackReason", "focus", "createdAt", "mealieSync")
+        assertThat(done.read<Map<String, Any?>>("$.draft")).containsOnlyKeys("id", "status", "source", "fallbackReason", "focus", "createdAt", "mealieSync", "sunday")
+        assertThat(done.read<Boolean>("$.draft.sunday")).describedAs("ADR 0051: the person's own draft").isFalse()
         assertThat(done.read<String>("$.draft.status")).isEqualTo("DRAFT")
         assertThat(done.read<String>("$.draft.source")).isEqualTo("MODEL")
         assertThat(done.read<Any?>("$.draft.fallbackReason")).isNull()
@@ -786,14 +810,33 @@ class WeekEndToEndTest {
 
     // ------------------------------------------------------------------------------------------------ timers and hooks
 
+    /** ADR 0051: the answer to "Hulp bij plannen" of the test user, stored directly with its time (the fixed clock stands on the tick). */
+    private fun helpAnsweredAt(at: Instant, planningOn: Boolean = true, weekOn: Boolean = true) {
+        postgres.owner.update(
+            "INSERT INTO user_functions (user_id, week_on, food_on, weight_on, defaults_from, fixed_at, updated_at, planning_on, planning_chosen_at) " +
+                "VALUES (?, ?, true, true, 'EXISTING', now(), now(), ?, ?::timestamptz) " +
+                "ON CONFLICT (user_id) DO UPDATE SET week_on = EXCLUDED.week_on, planning_on = EXCLUDED.planning_on, planning_chosen_at = EXCLUDED.planning_chosen_at",
+            testUser().value, weekOn, planningOn, at.toString(),
+        )
+    }
+
     @Test
-    fun `the Sunday timer drafts next week for an enabled user with the model, and nothing for a user without the opt-in`() {
+    fun `the Sunday timer drafts next week for a user who said yes, with the model, and nothing for who never answered even with the coach on`() {
         models.model = model(planJson())
         sunday.runSundayDraft()
         settle()
         assertThat(JsonPath.read<String>(week(), "$.view")).describedAs("not opted in").isEqualTo("NONE")
 
         enableCoach()
+        sunday.runSundayDraft()
+        settle()
+        assertThat(JsonPath.read<String>(week(), "$.view")).describedAs("the coach is on, but nobody said yes").isEqualTo("NONE")
+        helpAnsweredAt(NOW.plusSeconds(180), weekOn = true)
+        sunday.runSundayDraft()
+        settle()
+        assertThat(JsonPath.read<String>(week(), "$.view")).describedAs("yes after the tick of this run").isEqualTo("NONE")
+
+        helpAnsweredAt(NOW.minusSeconds(3600))
         sunday.runSundayDraft()
         settle()
         val json = JsonPath.parse(week())
@@ -804,6 +847,115 @@ class WeekEndToEndTest {
         sunday.runSundayDraft()
         settle()
         assertThat(postgres.owner.queryForObject("SELECT count(*) FROM week_plan WHERE user_id = ?", Long::class.java, testUser().value)).describedAs("a draft exists: skipped").isEqualTo(1L)
+    }
+
+    @Test
+    fun `the tick is taken when the cron fires, not when this person's turn comes, so a yes one minute after the tick gets no plan, a yes one minute before it does`() {
+        models.model = model(planJson())
+        enableCoach()
+        val moving = clock as dev.opencoach.app.support.MutableClock
+        val hold = CountDownLatch(1)
+        coach.submit { hold.await(30, TimeUnit.SECONDS) } // the queue is busy: the person's turn comes later than the tick
+
+        sunday.runSundayDraft() // the tick, NOW = 18:00 in the story
+        helpAnsweredAt(NOW.plusSeconds(60)) // yes at 18:01
+        moving.now = NOW.plusSeconds(180) // the turn comes at 18:03
+        hold.countDown()
+        settle()
+        assertThat(JsonPath.read<String>(week(), "$.view")).describedAs("answered after the tick").isEqualTo("NONE")
+
+        moving.now = NOW
+        val again = CountDownLatch(1)
+        coach.submit { again.await(30, TimeUnit.SECONDS) }
+        sunday.runSundayDraft()
+        helpAnsweredAt(NOW.minusSeconds(60)) // control: yes at 17:59
+        moving.now = NOW.plusSeconds(180)
+        again.countDown()
+        settle()
+        assertThat(JsonPath.read<String>(week(), "$.draft.status")).describedAs("control: answered before the tick").isEqualTo("DRAFT")
+    }
+
+    @Test
+    fun `with the coach off a yes gets a plan from the rules without any model call, a yes with weekplan off or a no gets nothing`() {
+        val recording = FakeLanguageModel { _, _ -> ModelReply(planJson(), emptyList(), ModelStop.END) }
+        models.model = recording
+        usualRunning() // with fixed sessions only there would be nothing to propose (ADR 0051 H19)
+        call("PUT", "/api/coach/profile", profileJson(enabled = false, fixed = "[${session("STRENGTH", 45, weekday = "TUESDAY")}]")).also { assertThat(it.status).isEqualTo(200) }
+
+        helpAnsweredAt(NOW.minusSeconds(3600), planningOn = true, weekOn = false)
+        sunday.runSundayDraft()
+        settle()
+        helpAnsweredAt(NOW.minusSeconds(3600), planningOn = false)
+        sunday.runSundayDraft()
+        settle()
+        assertThat(postgres.owner.queryForObject("SELECT count(*) FROM week_plan WHERE user_id = ?", Long::class.java, testUser().value)).describedAs("Weekplan off, then no").isZero()
+
+        helpAnsweredAt(NOW.minusSeconds(3600))
+        sunday.runSundayDraft()
+        settle()
+
+        val json = JsonPath.parse(week())
+        assertThat(json.read<String>("$.draft.status")).isEqualTo("DRAFT")
+        assertThat(json.read<String>("$.draft.source")).isEqualTo("FALLBACK")
+        assertThat(json.read<String>("$.draft.fallbackReason")).isEqualTo("OFF")
+        assertThat(json.read<List<Any>>("$.days[*].workouts[*]")).isNotEmpty()
+        assertThat(recording.requests).isEmpty()
+    }
+
+    @Test
+    fun `without a coach, a fixed session or a usual sport no plan is made at all`() {
+        models.model = model(planJson())
+        helpAnsweredAt(NOW.minusSeconds(3600))
+        // No coach, no fixed sessions, no history: there is nothing to plan with (ADR 0051 H17.6).
+        sunday.runSundayDraft()
+        settle()
+
+        assertThat(JsonPath.read<String>(week(), "$.view")).isEqualTo("NONE")
+        assertThat(JsonPath.read<String>(week(), "$.message.kind")).isEqualTo("EMPTY")
+        assertThat(postgres.owner.queryForObject("SELECT count(*) FROM week_plan", Long::class.java)).isZero()
+        assertThat(postgres.owner.queryForObject("SELECT count(*) FROM planned_workout", Long::class.java)).isZero()
+    }
+
+    @Test
+    fun `the person's accept and the job's withdrawal of one DRAFT at the same moment, exactly one wins and the plan ends as that winner says`() {
+        models.model = model(planJson())
+        enableCoach()
+        val person = testUser() // read here: the scope of the test belongs to this thread
+        var acceptWins = 0
+        var discardWins = 0
+        repeat(12) {
+            listOf("coach_proposal", "planned_meal", "planned_workout", "week_plan").forEach { postgres.owner.update("DELETE FROM $it") }
+            val id = JsonPath.read<Number>(call("POST", "/api/week/draft", """{"week":"2026-W49"}""").contentAsString, "$.planId").toLong()
+            settle()
+            val start = CountDownLatch(1)
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val accept = pool.submit<Int> {
+                    start.await()
+                    dev.opencoach.app.scope.UserScope.run(person.value) { call("POST", "/api/week/plans/$id/accept").status }
+                }
+                val discard = pool.submit<Boolean> {
+                    start.await()
+                    dev.opencoach.app.scope.UserScope.run(person.value) { plans.discardDraft(person, id, NOW) }
+                }
+                start.countDown()
+                val acceptStatus = accept.get(30, TimeUnit.SECONDS)
+                val discarded = discard.get(30, TimeUnit.SECONDS)
+                val status = postgres.owner.queryForObject("SELECT status FROM week_plan WHERE id = ?", String::class.java, id)
+                if (discarded) {
+                    assertThat(acceptStatus).describedAs("the withdrawal won").isEqualTo(409)
+                    assertThat(status).isEqualTo("DISCARDED")
+                    discardWins++
+                } else {
+                    assertThat(acceptStatus).describedAs("the tap won").isEqualTo(200)
+                    assertThat(status).isEqualTo("ACCEPTED")
+                    acceptWins++
+                }
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+        assertThat(acceptWins + discardWins).isEqualTo(12)
     }
 
     private fun stubWorkIcs(vararg lines: String) = server.stubFor(

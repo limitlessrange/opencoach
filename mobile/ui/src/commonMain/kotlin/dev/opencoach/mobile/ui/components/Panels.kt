@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
 
 /** Loading: static band blocks in the final layout (no shimmer), announced as "Laden". */
@@ -61,6 +63,17 @@ fun WarmingUp(sentence: String, count: String, have: Int, of: Int) {
             repeat(of) { i -> drawRect(if (i < have) c.ink else c.surface2, androidx.compose.ui.geometry.Offset(i * (w + gap), 0f), androidx.compose.ui.geometry.Size(w, size.height)) }
         }
         Text(count, style = Gc.type.footnote, color = c.ink2)
+    }
+}
+
+/** A line with a 3 pt ink rule at its start (the error-line look, not a tinted box). [strong] = weight 640, for a line that must not be missed. */
+@Composable
+internal fun RuledText(text: String, modifier: Modifier = Modifier, strong: Boolean = false, hidden: Boolean = false) {
+    val c = Gc.colors
+    Row(modifier.height(IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(c.ink))
+        // [hidden]: laid out (it reserves the height) but not announced: the text node itself carries no semantics.
+        Text(text, style = if (strong) ET.textStrong else ET.text, color = c.ink, modifier = Modifier.padding(start = Gc.spacing.s12).then(if (hidden) Modifier.clearAndSetSemantics { } else Modifier))
     }
 }
 

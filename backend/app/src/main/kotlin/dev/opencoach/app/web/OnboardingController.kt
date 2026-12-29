@@ -9,6 +9,8 @@ import dev.opencoach.core.onboarding.OnboardingService
 import dev.opencoach.core.onboarding.OnboardingStep
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import java.time.DayOfWeek
+import java.time.LocalDate
 import org.springframework.http.HttpHeaders
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -70,6 +72,29 @@ class FunctionsController(private val service: FunctionsService, private val dis
         val userId = request.userId()
         service.set(userId, function, on)
         if (function == FunctionName.ENERGY) response.addHeader(HttpHeaders.SET_COOKIE, DisplayCookie.header(display.view(userId)))
+        return service.view(userId).toResponse()
+    }
+
+    /**
+     * ADR 0051 section 6.1: the answer to "Hulp bij plannen". The only check is the body (400 `on` missing or not a boolean); nothing else refuses it
+     * (in demo mode the filter answers 403 first). Yes while Weekplan is off turns Weekplan on too (H4).
+     */
+    @PutMapping("/planning")
+    fun setPlanning(@RequestBody(required = false) body: Any?, request: HttpServletRequest): FunctionsResponse {
+        val on = body.field("on") as? Boolean ?: throw InvalidParameterException("on must be true or false")
+        val userId = request.userId()
+        service.setPlanning(userId, on)
+        return service.view(userId).toResponse()
+    }
+
+    /** ADR 0051 H8 and section 6.1: the question was on a screen in the weekend of `friday`. 400 unless a date that is a Friday; every other case is 200. */
+    @PutMapping("/planning/asked")
+    fun reportAsked(@RequestBody(required = false) body: Any?, request: HttpServletRequest): FunctionsResponse {
+        val friday = (body.field("friday") as? String)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }
+            ?: throw InvalidParameterException("friday must be a date that is a Friday")
+        val userId = request.userId()
+        service.reportAsked(userId, friday)
         return service.view(userId).toResponse()
     }
 

@@ -88,7 +88,7 @@ internal fun ColumnScope.AccountGroup(auth: AuthStore?, settings: AppSettings, s
     Column {
         GcListSection(header = a.account) {
             if (canLogOut) GcListItem(username ?: a.account, supporting = a.loggedInAs, onClick = { open("account", "") })
-            else GcListItem(lang.settingsWords.server, supporting = serverUrl, onClick = { open("server", "") })
+            else GcListItem(lang.settingsWords.server, Modifier.savedFocus(FocusKeys.SERVER), supporting = serverUrl, onClick = { open("server", "") })
         }
         if (!canLogOut) ServerState(sync)
     }
@@ -136,8 +136,8 @@ internal fun AccountPage(
         Page(maxWidth = 580.dp) {
             GcListSection {
                 username?.let { GcListItem(a.loggedInAs, value = it) }
-                GcListItem(lang.settingsWords.server, supporting = serverUrl, onClick = { open("server", "") })
-                GcListItem(f["account.changeTitle"], onClick = { open("password", "") })
+                GcListItem(lang.settingsWords.server, Modifier.savedFocus(FocusKeys.SERVER), supporting = serverUrl, onClick = { open("server", "") })
+                GcListItem(f["account.changeTitle"], Modifier.savedFocus(FocusKeys.PASSWORD), onClick = { open("password", "") })
                 // ADR 0049 section 3.6 (#47): "Tweede stap" (value Aan / Uit once read) and "Apparaten", after "Wachtwoord wijzigen"; the page is only reached with a session, so login is on.
                 GcListItem(
                     lang.second["second.title"], onClick = { open("second-step", "") }, modifier = Modifier.testTag(SecondTags.ROW),
@@ -203,7 +203,7 @@ internal class ServerForm(scope: kotlinx.coroutines.CoroutineScope, private val 
 internal fun ServerPage(settings: AppSettings, auth: AuthStore?, onBack: () -> Unit) {
     val w = LocalLang.current.settingsWords
     val scope = rememberCoroutineScope()
-    val form = remember(settings) { ServerForm(scope, settings, auth) }
+    val form = remember(settings) { ServerForm(scope, settings, auth).apply { focusOnSaved { FocusKeys.SERVER } } }
     val saving by form.saving.collectAsState()
     val invalid by form.invalid.collectAsState()
     FormPage(w.server, form, onBack) {
@@ -220,7 +220,7 @@ internal fun PasswordPage(auth: AuthStore, api: OpenCoachApi, onBack: () -> Unit
     val lang = LocalLang.current
     val f = lang.forms
     val scope = rememberCoroutineScope()
-    val form = remember { PasswordForm(scope, api, initial = false) { auth.notePasswordChanged() } }
+    val form = remember { PasswordForm(scope, api, initial = false) { auth.notePasswordChanged() }.apply { focusOnSaved { FocusKeys.PASSWORD } } }
     LaunchedEffect(debug) { if (debug == "error") form.debugState(listOf(dev.opencoach.mobile.state.FormError(Slot.CURRENT, dev.opencoach.mobile.state.Msg.WRONG_CURRENT))) else if (debug == "saving") form.debugState(saving = true) else if (debug == "code") form.ask.debugState() else if (debug == "code-wrong") form.ask.debugState(dev.opencoach.mobile.state.CodeProblem.WRONG) }
     val saving by form.saving.collectAsState()
     FormPage(f["account.changeTitle"], form, onBack) {
@@ -299,11 +299,12 @@ internal fun UsersPage(admin: AdminStore, auth: AuthStore?, open: (String, Strin
                         val you = me != null && u.username.equals(me, ignoreCase = true)
                         val line = (listOf(FormText.userLine(u, lang) + " · " + lastSync(u, lang, today)) + FormText.userNotes(u, lang)).joinToString("\n")
                         GcListItem(
-                            u.username + if (you) " · ${f["users.extra.you"]}" else "", supporting = line, onClick = { open("user", u.id.toString()) },
+                            u.username + if (you) " · ${f["users.extra.you"]}" else "", Modifier.savedFocus(FocusKeys.user(u.id)),
+                            supporting = line, onClick = { open("user", u.id.toString()) },
                             spoken = "${u.username}${if (you) ", ${f["users.extra.you"]}" else ""}, ${line.replace("\n", ", ")}",
                         )
                     }
-                    GcListItem(f["users.add.title"], onClick = { open("users-add", "") })
+                    GcListItem(f["users.add.title"], Modifier.savedFocus(FocusKeys.USERS), onClick = { open("users-add", "") })
                 }
                 LoadState.Loading -> Unit
             }
@@ -355,7 +356,7 @@ internal fun UserPage(admin: AdminStore, auth: AuthStore?, id: Long, open: (Stri
             FormText.userPageNotes(u, lang).forEach { GroupNote(it, modifier = Modifier.testTag(UsersTags.MUST_CHANGE)) }
             if (!own) {
                 GcListSection {
-                    GcListItem(f["users.resetPassword"], onClick = { open("user-password", u.id.toString()) })
+                    GcListItem(f["users.resetPassword"], Modifier.savedFocus(FocusKeys.USER_PASSWORD), onClick = { open("user-password", u.id.toString()) })
                     if (FormText.mayResetSecondFactor(u, own)) {
                         Hairline(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current))
                         GcListItem(
@@ -369,14 +370,21 @@ internal fun UserPage(admin: AdminStore, auth: AuthStore?, id: Long, open: (Stri
                             // Inschakelen gives access back: it commits at once.
                             GcButton(f["users.enable"], { admin.setDisabled(u.id, false) }, busy = busy)
                         } else {
-                            GcButton(f["users.disable"], { confirmer.ask(f.w("users.disableConfirm", "name" to u.username), f["users.disable"]) { admin.setDisabled(u.id, true) } }, busy = busy)
+                            GcButton(f["users.disable"], { confirmer.ask(f.w("users.disableConfirm", "name" to u.username), f["users.disable"]) { admin.setDisabled(u.id, true) } }, busy = busy, destructive = true)
                         }
                     }
                 }
             }
             note?.let { GroupNote(FormText.adminNote(it, lang), polite = true) }
             ConfirmCard(confirmer)
-            if (!own) SetApartAction(f["users.delete"], null, { confirmer.ask(f.w("users.deleteConfirm", "name" to u.username), f["users.delete"]) { admin.delete(u.id, back) } })
+            val listed = (state as? LoadState.Data)?.value.orEmpty()
+            if (!own) SetApartAction(f["users.delete"], null, {
+                confirmer.ask(f.w("users.deleteConfirm", "name" to u.username), f["users.delete"]) {
+                    // #145: the next user's row, else the previous one.
+                    val wish = FocusKeys.afterRemoval(listed, u, { FocusKeys.user(it.id) }, FocusKeys.USERS)
+                    admin.delete(u.id) { SavedFocus.wanted.value = wish; back() }
+                }
+            })
         }
     }
 }
@@ -386,7 +394,12 @@ internal fun UserAddPage(admin: AdminStore, api: OpenCoachApi, onBack: () -> Uni
     val lang = LocalLang.current
     val f = lang.forms
     val scope = rememberCoroutineScope()
-    val form = remember { UserAddForm(scope, api, admin) }
+    val form = remember {
+        UserAddForm(scope, api, admin).apply {
+            val known = (admin.users.state.value as? LoadState.Data)?.value?.map { it.id }
+            focusOnSaved { FocusKeys.added("user", known, FocusKeys.USERS) }
+        }
+    }
     LaunchedEffect(debug) { if (debug == "error") form.debugState(listOf(dev.opencoach.mobile.state.FormError(Slot.USERNAME, dev.opencoach.mobile.state.Msg.USERNAME_TAKEN))) }
     val saving by form.saving.collectAsState()
     val role by form.role.collectAsState()
@@ -414,7 +427,7 @@ internal fun UserResetPage(admin: AdminStore, api: OpenCoachApi, id: Long, onBac
         if (state is LoadState.Error) LoadFailedPage(f["users.title"], onBack) { admin.users.reload() }
         return
     }
-    val form = remember(user.id) { UserResetForm(scope, api, admin, user) }
+    val form = remember(user.id) { UserResetForm(scope, api, admin, user).apply { focusOnSaved { FocusKeys.USER_PASSWORD } } }
     val saving by form.saving.collectAsState()
     FormPage(f["users.resetPassword"], form, onBack) {
         FormTextField(f["users.add.password"], form.password, form::setPassword, enabled = !saving, error = form.errorText(Slot.PASSWORD), secret = true, ime = ImeAction.Done, onDone = { form.save(onBack) }, focusOnStart = true,

@@ -112,9 +112,13 @@ abstract class BaseForm(protected val scope: CoroutineScope) : SaveForm {
                 if (outcome != FormOutcome.STAY) _dirty.value = false
                 _saving.value = false
             }
+            if (outcome == FormOutcome.SAVED) whenSaved?.invoke()
             if (outcome != FormOutcome.STAY) onDone()
         }
     }
+
+    /** #145: runs after a save that did save, before [save]'s `onDone`, whoever pressed Opslaan (the page or the native bar). */
+    var whenSaved: (() -> Unit)? = null
 
     /** The common reading of a failed call: no answer, a server error, anything unknown. */
     protected fun other(e: ApiException, network: Msg = Msg.NOT_SAVED): FormOutcome {

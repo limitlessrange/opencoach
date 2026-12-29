@@ -2,6 +2,10 @@
   "state" : "OK",
   "loggingDays" : 56,
   "since" : "2026-09-14",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 85
+  },
   "cards" : [ {
     "item" : {
       "kind" : "CATEGORY",
@@ -13,13 +17,13 @@
     "strength" : "CLEAR",
     "headline" : {
       "metric" : "MIND_SAME",
-      "delta" : -48.7,
-      "effectSd" : -3.2,
+      "delta" : -47.1,
+      "effectSd" : -3.1,
       "valence" : "WORSE"
     },
     "sampleSize" : 6,
     "withDays" : 6,
-    "withoutDays" : 49
+    "withoutDays" : 74
   }, {
     "item" : {
       "kind" : "CATEGORY",
@@ -32,12 +36,12 @@
     "headline" : {
       "metric" : "FATIGUE_NEXT",
       "delta" : 1.9,
-      "effectSd" : 3.2,
+      "effectSd" : 3.1,
       "valence" : "WORSE"
     },
     "sampleSize" : 5,
     "withDays" : 5,
-    "withoutDays" : 50
+    "withoutDays" : 76
   }, {
     "item" : {
       "kind" : "CATEGORY",
@@ -49,14 +53,16 @@
     "strength" : "CLEAR",
     "headline" : {
       "metric" : "BODY_NEXT",
-      "delta" : -50.0,
-      "effectSd" : -3.0,
+      "delta" : -47.8,
+      "effectSd" : -2.9,
       "valence" : "WORSE"
     },
     "sampleSize" : 8,
     "withDays" : 8,
-    "withoutDays" : 47
+    "withoutDays" : 73
   } ],
   "progress" : [ ],
-  "momentEffects" : [ ]
+  "unclear" : [ ],
+  "momentEffects" : [ ],
+  "measured" : null
 }

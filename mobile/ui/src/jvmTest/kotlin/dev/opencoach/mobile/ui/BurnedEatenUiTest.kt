@@ -107,6 +107,8 @@ class BurnedEatenUiTest {
         /** The text size of the page when it is not an accessibility one (the largest normal size). */
         var a11y: PlatformA11y? = null,
     ) {
+        /** The doors the page asked for. */
+        val opened: MutableList<String> = mutableListOf()
         lateinit var host: AppHost
     }
 
@@ -148,7 +150,7 @@ class BurnedEatenUiTest {
                 LocalLang provides lang, LocalNativeNav provides NativeNav({ _, _ -> }, {}), LocalNoGarmin provides env,
                 LocalLifecycleOwner provides lifeOwner, LocalInputModeManager provides (if (run.touch) touchMode else keyboardMode),
                 androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides registry,
-            ) { if (show) Box(width?.let { Modifier.width(it) } ?: Modifier.fillMaxSize()) { WeightPage(stores.plan, stores.food, stores.coach) { } } }
+            ) { if (show) Box(width?.let { Modifier.width(it) } ?: Modifier.fillMaxSize()) { WeightPage(stores.plan, stores.food, stores.coach) { run.opened += it } } }
         }
     }
 
@@ -212,6 +214,25 @@ class BurnedEatenUiTest {
     fun `an answer without an eaten value shows the chart`() = runDesktopComposeUiTest(393, 2800) {
         open(newRun(mapOf(history to variant { h -> h.copy(days = h.days.map { it.copy(intakeKcal = null) }) })), wait = null)
         assertChartNotSection()
+    }
+
+    // ---- the door to Eten (ADR 0022 F40.3) ----
+
+    @Test
+    fun `a day with nothing written opens and its last line goes to that day in Eten`() = runDesktopComposeUiTest(393, 2800) {
+        dev.opencoach.mobile.ui.screens.today.BurnedSeed.start = dev.opencoach.mobile.text.BurnedState(week = "2026-11-30", open = setOf("2026-12-05"))
+        val run = newRun(mapOf(history to read("food-history-burned")))
+        try {
+            open(run)
+            waitFor { count(BurnedTags.toFood("2026-12-05")) == 1 }
+            assertEquals(nl["burned.day.toFood"], text(BurnedTags.toFood("2026-12-05")))
+            onNodeWithTag(BurnedTags.toFood("2026-12-05")).performClick()
+            waitForIdle()
+            assertEquals(listOf("food-day:2026-12-05"), run.opened)
+            assertEquals(1, count(BurnedTags.open("2026-12-05")), "the day stays open for the way back")
+        } finally {
+            dev.opencoach.mobile.ui.screens.today.BurnedSeed.start = dev.opencoach.mobile.text.BurnedState()
+        }
     }
 
     // ---- the week (design 2, acceptance 3) ----
@@ -1558,7 +1579,10 @@ class BurnedEatenUiTest {
         assertEquals(0, count(btn(d07)))
         onNodeWithTag(BurnedTags.PREV).performClick()
         waitForIdle()
-        assertFalse(clickable(BurnedTags.row("2026-12-04")), "no burned value and no line: plain text")
+        // F40.3: a day "niet volledig" still opens, for its door to Eten; no log line comes with it.
+        openDay("2026-12-04")
+        assertEquals(1, count(BurnedTags.toFood("2026-12-04")))
+        assertEquals(0, count(BurnedTags.log("2026-12-04")))
     }
 
     /** Confirming 12-07: busy (same words, same place) while it saves and while it reads, then the server's numbers with focus still on the button. */

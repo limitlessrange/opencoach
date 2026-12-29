@@ -145,6 +145,20 @@ class EnergyOwnStoreTest {
         assertEquals(4, r.server.count(getList), "right again: no more reads")
     }
 
+    @Test
+    fun `t22 the list answered yesterday stays when a write after midnight and its re-read fail`() = runTest {
+        val dayMs = 86_400_000L
+        var now = 10 * dayMs - 60_000L
+        val server = Server(mapOf(getList to (200 to own(walk)), "POST /api/energy/categories" to (500 to "{}")))
+        val store = EnergyOwnStore(this, server.api(this), nowMs = { now }, dayOf = { it.floorDiv(dayMs) })
+        store.open(); advanceUntilIdle()
+        now += 6 * 60_000L // 00:05
+        server.answers[getList] = 500 to "{}"
+        assertFailsWith<ApiException> { store.create("Tuinieren", EnergyIcon.PLANT) }
+        advanceUntilIdle()
+        assertEquals(listOf(3), (store.list.state.value as? LoadState.Data)?.value?.own?.map { it.id }, "one failed write does not wipe the list")
+    }
+
     /** The second write puts its row in the OLD list: that is not a new list from the server. */
     @Test
     fun `a write that works does not end the read a failed write still owes`() = runTest {

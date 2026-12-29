@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +28,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +40,7 @@ import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.whatWorks
 import dev.opencoach.mobile.text.BodyRowModel
 import dev.opencoach.mobile.text.EffectModel
+import dev.opencoach.mobile.text.evidenceExplain
 import dev.opencoach.mobile.text.MetricLine
 import dev.opencoach.mobile.text.ProgressModel
 import dev.opencoach.mobile.ui.components.Hairline
@@ -69,6 +69,10 @@ internal fun EffectMetric.mark(): Metric? = when (this) {
     EffectMetric.DAY_STRESS, EffectMetric.UNKNOWN -> null
 }
 
+/** The shape of a Wat werkt sign: it grows with the text ([gcIconSize]; its box is 12 at the usual size, 14e). */
+@Composable
+private fun signSize(): Dp = gcIconSize(12.dp) - 2.dp
+
 /** "● Rusthartslag 3,4 bpm hoger de ochtend erna": the mark before the metric name, the "when" in ink2. */
 @Composable
 internal fun EffectHeadline(e: EffectModel, withWhen: Boolean, modifier: Modifier = Modifier) {
@@ -76,8 +80,9 @@ internal fun EffectHeadline(e: EffectModel, withWhen: Boolean, modifier: Modifie
     Row(modifier, verticalAlignment = Alignment.Top) {
         e.metric.mark()?.let { m ->
             // At an accessibility size the headline wraps and the mark stands at its FIRST line, not at the top of a box of one usual line (#323, review 5).
-            if (Gc.a11y.accessibilitySize) Box(Modifier.padding(end = 6.dp).atFirstLine(Gc.type.takeaway, 12.dp)) { MetricMark(m) }
-            else Box(Modifier.heightIn(min = 22.dp).padding(end = 6.dp), contentAlignment = Alignment.Center) { MetricMark(m) }
+            val sign = signSize()
+            if (Gc.a11y.accessibilitySize) Box(Modifier.padding(end = 6.dp).atFirstLine(Gc.type.takeaway, sign + 2.dp)) { MetricMark(m, size = sign) }
+            else Box(Modifier.heightIn(min = 22.dp).padding(end = 6.dp), contentAlignment = Alignment.Center) { MetricMark(m, size = sign) }
         }
         Text(
             buildAnnotatedString {
@@ -91,13 +96,31 @@ internal fun EffectHeadline(e: EffectModel, withWhen: Boolean, modifier: Modifie
 }
 
 internal const val EFFECT_META_TAG = "effect.meta"
+internal const val EFFECT_FIXED_TAG = "effect.fixedDays"
+internal const val EFFECT_GAUGE_TAG = "effect.gauge"
+internal const val EFFECT_STRIP_TAG = "effect.strip"
+internal const val EFFECT_STRIP_EXPLAIN_TAG = "effect.stripExplain"
+
+/**
+ * The sentence under the finding of a clear card on fixed days of the week (ADR 0008 amendment 2026-12-28 point 5): drawn on every form of the card, visible
+ * without a tap. It is a statement of its own, so it stands further from the finding and from the note than the lines inside one do: 8 dp above
+ * it, 16 dp at an accessibility size (4 dp is no more than the line spacing). [style] is the size of the note above it (the evidence sets the
+ * note in `subheadRegular`, so the sentence matches). The card, row and evidence clear their children and speak it themselves, right after the finding.
+ */
+@Composable
+internal fun FixedDaysNote(e: EffectModel, modifier: Modifier = Modifier, style: TextStyle = Gc.type.footnote) {
+    val note = e.fixedNote ?: return
+    Text(
+        note, style = style, color = Gc.colors.ink2,
+        modifier = modifier.fillMaxWidth().padding(top = if (Gc.a11y.accessibilitySize) Gc.spacing.s16 else Gc.spacing.s8).testTag(EFFECT_FIXED_TAG),
+    )
+}
 internal const val PROGRESS_NAME_TAG = "effect.progress.name"
 internal const val PROGRESS_TALLY_TAG = "effect.progress.tally"
 internal const val BODY_TEXT_TAG = "effect.body.text"
 internal const val BODY_TALLY_TAG = "effect.body.tally"
 
 /** "duidelijk · teken van belasting · 6 keer · 5 van 6 hoger": size word bold, the rest ink2. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EffectMeta(e: EffectModel, modifier: Modifier = Modifier) {
     val c = Gc.colors
@@ -107,30 +130,24 @@ internal fun EffectMeta(e: EffectModel, modifier: Modifier = Modifier) {
     if (Gc.a11y.accessibilitySize) {
         val spoken = (listOf(e.sizeWord) + rest).joinToString(" · ")
         Column(modifier.fillMaxWidth().testTag(EFFECT_META_TAG).clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.sizeWord, style = Gc.type.footnoteStrong, color = c.ink)
+            Text(e.sizeWord, style = if (e.sizeWordBold) Gc.type.footnoteStrong else Gc.type.footnote, color = if (e.sizeWordBold) c.ink else c.ink2)
             rest.forEach { Text(it, style = Gc.type.footnote, color = c.ink2) }
         }
         return
     }
-    // Larger than the default but below the accessibility sizes: the parts are ONE text, so the text layer binds each dot to the word before it and a
-    // wrapped line never starts with "·" (separate texts in a FlowRow broke before the dot, review 6). The one spoken line is the same.
-    if (Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) > 1f) {
-        val spoken = (listOf(e.sizeWord) + rest).joinToString(" · ")
-        val strong = Gc.type.footnoteStrong.toSpanStyle()
-        Text(
-            buildAnnotatedString {
-                withStyle(strong.copy(color = c.ink)) { append(e.sizeWord) }
-                rest.forEach { append(" · $it") }
-            },
-            modifier.fillMaxWidth().testTag(EFFECT_META_TAG).clearAndSetSemantics { contentDescription = spoken },
-            style = Gc.type.footnote, color = c.ink2, onTextLayout = dev.opencoach.mobile.ui.components.probeLayout(spoken),
-        )
-        return
-    }
-    FlowRow(modifier.fillMaxWidth().testTag(EFFECT_META_TAG), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(e.sizeWord, style = Gc.type.footnoteStrong, color = c.ink)
-        rest.forEach { Text("· $it", style = Gc.type.footnote, color = c.ink2) }
-    }
+    // Below the accessibility sizes the parts are ONE text: a dot stands only between two parts that exist, with one space on each side, and a
+    // no-break space before it, so a wrapped line never starts with "·" (separate texts in a FlowRow did, 14f).
+    val spoken = (listOf(e.sizeWord) + rest).joinToString(" · ")
+    val strong = Gc.type.footnoteStrong.toSpanStyle()
+    Text(
+        buildAnnotatedString {
+            // a not clear card says "nog geen duidelijk effect" under a bold line that says the same: that line stays plain
+            if (e.sizeWordBold) withStyle(strong.copy(color = c.ink)) { append(e.sizeWord) } else append(e.sizeWord)
+            rest.forEach { append("${Char(0xA0)}· $it") }
+        },
+        modifier.fillMaxWidth().testTag(EFFECT_META_TAG).clearAndSetSemantics { contentDescription = spoken },
+        style = Gc.type.footnote, color = c.ink2, onTextLayout = dev.opencoach.mobile.ui.components.probeLayout(spoken),
+    )
 }
 
 /** The effect strip with the real mean and band; no per-session dots (the API sends aggregates only). */
@@ -144,7 +161,7 @@ internal fun EffectStripFor(e: EffectModel, lang: Lang, modifier: Modifier = Mod
         axisLower = v2.axisLower,
         axisNone = v2.axisNone,
         axisHigher = v2.axisHigher,
-        modifier = modifier,
+        modifier = modifier.testTag(EFFECT_STRIP_TAG),
         dots = dots,
         dotColor = e.metric.mark()?.color(Gc.colors) ?: Gc.colors.ink,
     )
@@ -161,6 +178,7 @@ internal fun EffectCard(e: EffectModel, lang: Lang, dots: List<Double> = emptyLi
         Text(e.kindLine, style = Gc.type.footnoteStrong, color = c.ink2)
         EffectHeadline(e, withWhen = true, modifier = Modifier.padding(top = 2.dp))
         e.note?.let { Text(it, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 2.dp)) }
+        FixedDaysNote(e)
         if (e.clear) EffectStripFor(e, lang, Modifier.padding(top = Gc.spacing.s8, start = 4.dp, end = 4.dp), dots)
         EffectMeta(e, Modifier.padding(top = Gc.spacing.s8))
     }
@@ -174,7 +192,7 @@ internal fun EffectCard(e: EffectModel, lang: Lang, dots: List<Double> = emptyLi
 internal fun EffectGauge(metric: Metric?, effectSd: Double, modifier: Modifier = Modifier, width: Dp = 150.dp) {
     val c = Gc.colors
     val color = metric?.color(c) ?: c.ink
-    Canvas(modifier.width(width).height(28.dp).clearAndSetSemantics { }) {
+    Canvas(modifier.width(width).height(28.dp).testTag(EFFECT_GAUGE_TAG).clearAndSetSemantics { }) {
         val scale = 1.6
         fun x(sd: Double) = ((sd.coerceIn(-scale, scale) + scale) / (2 * scale)).toFloat() * size.width
         val mid = size.height / 2
@@ -201,16 +219,21 @@ internal fun EffectRow(e: EffectModel, selected: Boolean, onSelect: () -> Unit) 
             .drawBehind { if (selected) drawRect(c.ink, Offset.Zero, Size(3.dp.toPx(), size.height)) }
             .gcClickable(role = Role.Button, onClick = onSelect).clearAndSetSemantics { contentDescription = e.rowSpoken; role = Role.Button; this.selected = selected },
     ) {
-        Row(Modifier.weight(1f).padding(start = Gc.spacing.panel, end = Gc.spacing.panel, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = Gc.spacing.s12)) {
-                Text(e.kindLine, style = Gc.type.footnoteStrong, color = c.ink2)
-                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = markAlignment()) {
-                    e.metric.mark()?.let { MetricMark(it, Modifier.padding(end = 6.dp).atFirstLine(Gc.type.bodyStrong, 12.dp)) }
-                    Text(e.headline, style = Gc.type.bodyStrong, color = c.ink)
+        Column(Modifier.weight(1f).padding(start = Gc.spacing.panel, end = Gc.spacing.panel, top = 12.dp, bottom = 12.dp)) {
+            // the kind line and the headline stand in the left column, the gauge on the right; the sentence and the meta line stand under both, at the full width of the row
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = Gc.spacing.s12)) {
+                    Text(e.kindLine, style = Gc.type.footnoteStrong, color = c.ink2)
+                    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = markAlignment()) {
+                        e.metric.mark()?.let { MetricMark(it, Modifier.padding(end = 6.dp).atFirstLine(Gc.type.bodyStrong, signSize() + 2.dp), size = signSize()) }
+                        Text(e.headline, style = Gc.type.bodyStrong, color = c.ink)
+                    }
                 }
-                EffectMeta(e)
+                // the size mark of a row: only a clear card has a size to show (a not clear one would put its difference outside the band beside "niet duidelijk")
+                if (e.clear) EffectGauge(e.metric.mark(), e.effectSd)
             }
-            EffectGauge(e.metric.mark(), e.effectSd)
+            FixedDaysNote(e)
+            EffectMeta(e, Modifier.padding(top = if (e.fixedNote != null) 4.dp else 0.dp))
         }
     }
 }
@@ -223,9 +246,14 @@ internal fun EffectDetail(e: EffectModel, lang: Lang, watZieJeTitle: String) {
     Column(Modifier.fillMaxWidth()) {
         Text(e.takeaway, style = Gc.type.takeaway, color = c.ink)
         e.note?.let { Text(it, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp)) }
-        EffectStripFor(e, lang, Modifier.padding(top = Gc.spacing.s12, start = 4.dp, end = 4.dp))
+        FixedDaysNote(e, style = Gc.type.subheadRegular)
+        if (e.showStrip) EffectStripFor(e, lang, Modifier.padding(top = Gc.spacing.s12, start = 4.dp, end = 4.dp))
         EffectMeta(e, Modifier.padding(top = Gc.spacing.s8))
-        WatZieJe(watZieJeTitle, w.stripExplain(e.clear), Modifier.padding(top = Gc.spacing.s16))
+        // without a strip there is nothing to explain by "de dikke streep": one sentence instead (ADR 0008 amendment #337 point 6)
+        WatZieJe(
+            watZieJeTitle, w.evidenceExplain(e),
+            Modifier.padding(top = Gc.spacing.s16).testTag(EFFECT_STRIP_EXPLAIN_TAG),
+        )
         if (e.metrics.isNotEmpty()) {
             Text(w.tableTitle, style = dev.opencoach.mobile.ui.theme.headingOverText(), color = c.ink, modifier = Modifier.padding(top = Gc.spacing.s16, bottom = 4.dp))
             e.metrics.forEachIndexed { i, m ->
@@ -261,7 +289,7 @@ internal fun MetricTableRow(m: MetricLine, highlight: Boolean) {
         return
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(18.dp)) { m.metric.mark()?.let { MetricMark(it) } }
+        Box(Modifier.width(signSize() + 8.dp)) { m.metric.mark()?.let { MetricMark(it, size = signSize()) } }
         Text(m.label, style = if (highlight) Gc.type.subhead else Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f))
         Text(m.change ?: "", style = if (highlight) Gc.type.subhead else Gc.type.subheadRegular, color = c.ink, textAlign = TextAlign.End, modifier = Modifier.padding(horizontal = Gc.spacing.s8))
         Text(m.count, style = Gc.type.footnote, color = c.ink2, textAlign = TextAlign.End, modifier = Modifier.width(64.dp))

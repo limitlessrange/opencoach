@@ -6,9 +6,9 @@
  * 44/48 px sizes (tests/largeTextTokens.test.ts).
  */
 
-/* ------------------------------------------------------------ the saved tally: ten squares in four groups (3 · 3 · 3 · 1) */
+/* ------------------------------------------------------------ the saved tally: one square per screen in groups of three (3 · 3 · 3 · 1) */
 /* filled ink = a stored answer; ink2 ring = open; the ink bar under a square = the screen you are on. Decoration only: the
-   words beside it ("Vraag 4 van 10", "4 van 10 ingevuld") carry the same facts, so it is aria-hidden. */
+   words beside it ("Vraag 2 van 10", "2 van 10 ingevuld") carry the same facts, so it is aria-hidden. */
 .bt-tally { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
 .bt-tally > span { display: flex; gap: 4px; }
 .bt-tally i { position: relative; display: block; width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--ink2); }
@@ -17,7 +17,7 @@
 .bt-tally[data-here] { padding-bottom: 7px; } /* room for the "here" bar */
 
 /* ------------------------------------------------------------ the card (block 4: the place of the old check card) */
-.bt-card { display: grid; gap: var(--sp-3); min-width: 0; }
+.bt-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .bt-card > h2:focus { outline: none; }
 .bt-card > h2:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .bt-card .en-p, .bt-card .en-p2 { max-width: 34rem; }
@@ -37,10 +37,30 @@
 .bt-track { position: relative; height: 12px; border-radius: 999px; background: var(--surface2); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); overflow: hidden; }
 .bt-track > i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--ink); }
 .bt-row .bt-none { grid-column: 2 / -1; font-size: var(--en-small); line-height: 1.35; color: var(--ink2); }
+/* #357: at 320 with "Grote letters" and the browser's text at 200 % the name column ("Lichaam", 24 px of 32) took 188 of the 248 px, the number column 72 and the track
+   went to 0 while the row ran 36 px out of the card. `rem` is the browser's text size, so the cut moves with the letters: in a card narrower than the three columns need,
+   the name has its own line and the track and the number share the one under it (the same cut as .ed-prog in day.css). */
+.bt-card { container-type: inline-size; container-name: bt; }
+@container bt (max-width: 11rem) {
+  .bt-rows { grid-template-columns: minmax(0, 1fr) 3ch; }
+  .bt-row .bt-name { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .bt-row .bt-track { grid-column: 1; }
+  .bt-row .bt-n { grid-column: 2; }
+  .bt-row .bt-none { grid-column: 1 / -1; }
+  .bt-row { row-gap: var(--sp-1); }
+}
+@container bt (max-width: 15rem) {
+  :root[data-display="large"] .bt-rows { grid-template-columns: minmax(0, 1fr) 3ch; }
+  :root[data-display="large"] .bt-row .bt-name { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  :root[data-display="large"] .bt-row .bt-track { grid-column: 1; }
+  :root[data-display="large"] .bt-row .bt-n { grid-column: 2; }
+  :root[data-display="large"] .bt-row .bt-none { grid-column: 1 / -1; }
+  :root[data-display="large"] .bt-row { row-gap: var(--sp-1); }
+}
 .bt-lines { display: grid; gap: var(--sp-1); }
 .bt-lines .en-p { margin: 0; }
 .bt-verbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-4); }
-.bt-verbs .en-textbtn { margin: 0; padding: 0; }
+.bt-verbs .en-textbtn { margin: 0; padding: 0; max-width: 100%; overflow-wrap: anywhere; hyphens: auto; } /* #357: "Aanpassen" at 200 % text is 3 px wider than the card */
 .bt-verbs .ed-explain { flex: 1 1 100%; }
 /* an old day's answer (battery.old.answer) and its note; under the rows when a day has both, after a hairline */
 .bt-old { display: grid; gap: var(--sp-1); }
@@ -86,9 +106,54 @@
 .bt-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
 .bt-foot .en-textbtn { margin: 0 calc(-1 * var(--sp-2)) 0 0; padding: 0 var(--sp-2); gap: 2px; }
 .bt-foot .bt-next { font-weight: 680; }
-/* the tenth screen: the question is the heading; Ja / Nee side by side (the app's two-answer pattern) */
+/* the last screen (the over-limit question): the question is the heading; Ja / Nee side by side (the app's two-answer pattern) */
 .bt-q.bt-ten { margin-top: var(--sp-5); }
 .bt-q.bt-ten .bt-statement { min-height: 0; font-weight: 600; }
+/* ------------------------------------------------------------ the question about the evening reminder (ADR 0035 section 11.12; design short-check.md section 3)
+   The last thing in the card, after a hairline: when it is answered, nothing above it moves. Plain text and two text verbs, no box and no outline: every
+   filled or outlined thing in this card belongs to the check itself. */
+.br-ask { display: grid; gap: var(--sp-1); padding-top: var(--sp-4); border-top: 1px solid var(--hair); }
+.br-ask > .en-p, .br-ask > .en-p2 { margin: 0; }
+/* "Ja, graag" starts at the text's edge; both targets are 56 high and at least 56 wide, 8 apart, so the words stand 32 apart (they stand under each other when there is no room) */
+.br-verbs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-3)); }
+.br-verbs .en-textbtn { margin: 0; padding: 0 var(--sp-3); min-width: var(--en-tap); justify-content: center; }
+.br-verbs .en-textbtn[aria-disabled="true"] { cursor: default; }
+/* "Niet opgeslagen." with "Opnieuw": the failure line of the check's own slot, here under the verbs */
+.br-ask .bt-fail { margin: 0; padding-left: var(--sp-3); border-left: 3px solid var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); font-size: var(--en-text); line-height: 1.3; font-weight: 640; }
+.br-ask .bt-fail .en-textbtn { margin: 0; padding: 0 var(--sp-2); }
+/* ------------------------------------------------------------ something small at a very low score (ADR 0035 section 12; design something-small.md "Het blok in de stijl van de website", sign-off section 3)
+   In the complete card, between the over-limit line and "Aanpassen": a hairline above and below, no fill, no frame, no picture. Tokens only, no motion. A word is never broken
+   (`break-word`, `hyphens: manual`); with large letters the verbs stand under each other. */
+.bs { display: grid; gap: var(--sp-1); padding: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); overflow-wrap: break-word; hyphens: manual; }
+.bs > .en-p, .bs > .en-p2 { margin: 0; }
+/* the over-limit line is skipped: the last row's hairline is the block's */
+.bt-rows + .bs { margin-top: calc(-1 * var(--sp-3)); border-top: 0; }
+.bs-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: var(--en-tap); padding: var(--sp-1) 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.bs-row[aria-disabled="true"] { cursor: default; }
+.bs-row > span { display: grid; min-width: 0; }
+.bs-row b { font-size: var(--en-text); line-height: 1.25; font-weight: 640; }
+.bs-row small { font-size: var(--en-small); line-height: 1.35; color: var(--ink2); }
+.bs-row svg { flex: none; width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); color: var(--ink2); }
+/* closed again after it was opened: lead and row only */
+.bs > .bs-row:last-child { margin-bottom: var(--sp-1); }
+.bs-body { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-1); }
+.bs-body > .en-p, .bs-body > .en-p2 { margin: 0; }
+.bs-verbs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-3)); }
+.bs-verbs .en-textbtn { margin: 0; padding: 0 var(--sp-3); min-width: var(--en-tap); text-align: left; max-width: 100%; }
+.bs-verbs .en-textbtn[aria-disabled="true"] { cursor: default; }
+/* the line after "Niet nu" or "Nooit meer tonen": plain text in ink, taking focus without a ring for the mouse */
+.bs-line > .en-p:focus { outline: none; }
+.bs-line > .en-p:focus-visible, .bs-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+/* "Niet opgeslagen." with "Opnieuw": the reminder's failure line, last in the block, kept off the hairline */
+.bs .bt-fail { margin: 0 0 var(--sp-2); padding-left: var(--sp-3); border-left: 3px solid var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); font-size: var(--en-text); line-height: 1.3; font-weight: 640; }
+.bs .bt-fail .en-textbtn { margin: 0; padding: 0 var(--sp-2); }
+/* after "Ja, graag": the line is the link to Meldingen: a 56 high row, the text then the chevron (as the doors below), no underline */
+.br-ask a.br-on { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--en-tap); color: inherit; text-decoration: none; }
+.br-ask .br-on .ui-chev { width: calc(24 * var(--gl)); height: calc(24 * var(--gl)); color: var(--ink2); flex: none; }
+/* the question breaks and hyphenates rather than run out of the panel at the largest letters */
+.br-ask { overflow-wrap: break-word; hyphens: auto; }
+.br-ask .br-on:focus { outline: none; }
+.br-ask .br-on:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 @media (min-width: 43.75rem) {
   .bt-in { padding-bottom: var(--sp-7); }
   /* the 38rem panel holds the longest statement (62 characters) in two lines at 20 and at 26 px */

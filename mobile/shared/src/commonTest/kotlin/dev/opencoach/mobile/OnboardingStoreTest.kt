@@ -449,6 +449,40 @@ class OnboardingStoreTest {
     }
 
     @Test
+    fun `the shell hiding the Vandaag tab stops the poll though its composition never said so and showing it starts it again 358`() = runTest {
+        val server = Server(mapOf("GET /api/sync/status" to (200 to status(active = true, complete = false))))
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
+        store.setVisible(dev.opencoach.mobile.state.FirstSyncStore.TODAY_VIEWER, true) // the tab's own composition registered
+        runCurrent()
+        assertTrue(store.polling)
+        store.setTodayShown(false) // another tab was chosen: only the shell's word arrives
+        assertFalse(store.polling, "a tab that is not on show polls nothing")
+        val reads = server.count("GET /api/sync/status")
+        advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals(reads, server.count("GET /api/sync/status"))
+        store.restart() // the app comes to the front while the tab is hidden
+        assertFalse(store.polling, "a return to the front starts nothing for a hidden tab")
+        store.setTodayShown(true)
+        runCurrent()
+        assertTrue(store.polling, "back on the tab the poll goes on")
+        store.setVisible(dev.opencoach.mobile.state.FirstSyncStore.TODAY_VIEWER, false)
+    }
+
+    @Test
+    fun `a flow step still polls while the Vandaag tab is hidden behind its cover`() = runTest {
+        val server = Server(mapOf("GET /api/sync/status" to (200 to status(active = true, complete = false))))
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
+        store.setVisible(dev.opencoach.mobile.state.FirstSyncStore.TODAY_VIEWER, true)
+        store.setVisible("step", true)
+        store.setTodayShown(false)
+        assertTrue(store.polling, "the step shows the strip")
+        store.setVisible("step", false)
+        assertFalse(store.polling)
+        store.setVisible(dev.opencoach.mobile.state.FirstSyncStore.TODAY_VIEWER, false)
+    }
+
+    @Test
     fun `a poll that gave up starts again on the foreground while a strip is visible`() = runTest {
         val server = Server(mapOf("GET /api/sync/status" to (500 to "{}")))
         val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
@@ -553,6 +587,18 @@ class OnboardingStoreTest {
         store.retry()
         advanceUntilIdle()
         assertFalse(store.polling)
+    }
+
+    /** "Starten lukte niet" is about the start only: a run that started and then failed to fetch says nothing here. */
+    @Test
+    fun `a start that worked says nothing when the fetching then fails`() = runTest {
+        val ran = ApiJson.decodeFromString(SyncStatus.serializer(), idle(running = false))
+        val failed = ApiJson.encodeToString(SyncStatus.serializer(), ran.copy(lastRun = dev.opencoach.mobile.api.SyncRun(9, "MANUAL", "FAILED", "2026-12-01T10:00:00Z")))
+        val server = Server(mapOf("POST /api/sync" to (200 to """{"result":"STARTED"}"""), "GET /api/sync/status" to (200 to failed)))
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
+        store.retry()
+        advanceUntilIdle()
+        assertNull(store.retryNote.value)
     }
 
     @Test

@@ -8,6 +8,7 @@ import { itemIcon, itemNames, momentEffectText, patternSentence, type Words } fr
 import { fill } from "@/lib/planWords";
 import { ConsentAgainSheet } from "./ConsentAgainSheet";
 import { EnergyIcon } from "./EnergyIcons";
+import { MeasuredPart } from "./MeasuredPart";
 import "./day.css";
 
 /** At most this many progress lines (ADR 0034 section 9: the server sends at most 5; the page never shows more). */
@@ -123,17 +124,21 @@ function Body({ data: patterns, onAgreed }: { data: EnergyPatterns; onAgreed: ()
   const names = (item: Parameters<typeof itemNames>[2]) => itemNames(e, journal.items, item);
   const { cards, momentEffects: effects } = patterns;
   const progress = patterns.progress.filter((p) => p.sampleSize >= 1).slice(0, PROGRESS_CAP);
+  const unclearNames = patterns.unclear.map((u) => names(u.item).label).filter((l) => l.trim() !== "");
   return (
     <main className="ui-main ed-main" data-state="OK">
       <p className="ed-pnote">{e["energy.patterns.note"]}</p>
       <div className="ed-col">
-        {patterns.loggingDays > 0 && <p className="en-p2">{fill(e["energy.patterns.since"], { n: patterns.loggingDays })}</p>}
+        {patterns.lookback.loggingDays > 0 && (
+          <p className="en-p2">{fill(e["energy.patterns.since"], { weeks: patterns.lookback.weeks, n: patterns.lookback.loggingDays })}</p>
+        )}
         <section className="ed-sec" aria-labelledby="ed-cards-h">
           <h2 id="ed-cards-h" className="ed-h2">
             {e["energy.patterns.cards.title"]}
           </h2>
           {cards.length === 0 ? (
-            <p className="en-p">{b["battery.patterns.empty"]}</p>
+            // somebody with items that show no clear link already logs: never "log what you do" (ADR 0034 19.6)
+            <p className="en-p">{unclearNames.length > 0 ? e["energy.patterns.none"] : b["battery.patterns.empty"]}</p>
           ) : (
             <ul className="ed-finds">
               {cards.map((c, i) => {
@@ -153,6 +158,7 @@ function Body({ data: patterns, onAgreed }: { data: EnergyPatterns; onAgreed: ()
             </ul>
           )}
         </section>
+        {patterns.measured && <MeasuredPart measured={patterns.measured} />}
       </div>
       <div className="ed-col">
         {effects.length > 0 && (
@@ -167,6 +173,15 @@ function Body({ data: patterns, onAgreed }: { data: EnergyPatterns; onAgreed: ()
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+        {unclearNames.length > 0 && (
+          <section className="ed-sec" aria-labelledby="ed-unclear-h">
+            <h2 id="ed-unclear-h" className="ed-h2">
+              {e["energy.patterns.unclear.title"]}
+            </h2>
+            <p className="en-p ed-unclear">{unclearNames.join(", ")}</p>
+            {progress.length === 0 && <p className="en-p2">{e["energy.patterns.how"]}</p>}
           </section>
         )}
         {progress.length > 0 && (

@@ -20,6 +20,7 @@ const FIXED: Record<string, string> = {
   "components/week/week.css :: .wk-mini svg": "a mini chart: its px are data",
   "components/energy/day.css :: .ed-limitkey svg": "the key of the day chart draws the chart's own line",
   "components/energy/day.css :: .ed-marker svg": "a marker in the day chart, placed on its px scale",
+  "components/energy/day.css :: .ed-qdot svg": "the dot of a question in the day chart, placed on the same px scale (24 px, ADR 0034 section 20.14)",
   "components/onboarding/strip.css :: .ob-ticks": "the height of a week strip across the whole width",
   "components/route/route.css :: .rl-swatch-line": "the key of the route map draws the map's own line",
   'components/route/route.css :: .rl-swatch-line[data-tone="5"]': "the key of the route map draws the map's own line",

@@ -166,3 +166,10 @@
 .v2-sm-plot svg { width: 100%; height: 100%; }
 .v2-sm-val { text-align: right; font-size: var(--fs-footnote); color: var(--ink2); line-height: 1.25; }
 .v2-sm-val b { display: block; color: var(--ink); font-size: var(--fs-body); font-weight: 650; font-variant-numeric: tabular-nums; font-stretch: 84%; }
+/* #324, a phone with a much bigger text: the name, the value and its word, then the 14-day chart at the card's full width (beside 7.5rem of words it
+   was a third of the card and the words wrapped) */
+@media (max-width: 18rem) {
+  .v2-sm-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .v2-sm-plot { order: 1; }
+  .v2-sm-val { text-align: left; }
+}

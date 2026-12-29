@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.OpenCoachApi
@@ -83,10 +82,22 @@ class StrengthSnapshotTest {
         assertTrue(files.all { it.length() > 10_000 }, files.map { "${it.name}=${it.length()}" }.toString())
     }
 
+    /** #331: the sheet of a repetition range, and Kracht without data, at the largest text size on the narrowest phone. */
+    @Test
+    fun `the rep range sheet and the empty page at the largest text size`() {
+        val narrow = Variant("320-ax5", 320, 3600, ax5 = true)
+        val files = listOf(
+            render("strength-sheet", "adr-strength-overview", narrow) { s -> StrengthExerciseScreen(s, key, {}, startEditing = true) },
+            render("strength-empty", "adr-strength-empty", narrow) { s -> StrengthScreen(s, {}, {}) },
+        )
+        assertTrue(files.all { it.length() > 5_000 }, files.map { "${it.name}=${it.length()}" }.toString())
+    }
+
     @OptIn(ExperimentalComposeUiApi::class)
     private fun render(screen: String, strength: String, v: Variant, content: @Composable (StrengthStore) -> Unit): File {
         val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", strength))
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, screen))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             val regular = v.width >= 700
             val scope = rememberCoroutineScope()
             val store = remember { StrengthStore(scope, api) }

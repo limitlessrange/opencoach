@@ -1,0 +1,142 @@
+{
+  "date" : "2026-12-07",
+  "state" : "OK",
+  "consentVersion" : "energie-2",
+  "threshold" : 25,
+  "now" : {
+    "level" : 41,
+    "at" : "2026-12-07T13:45:00Z",
+    "ageMinutes" : 10,
+    "stale" : false
+  },
+  "usual" : {
+    "low" : 38,
+    "high" : 45,
+    "days" : 22,
+    "valid" : true,
+    "comparison" : "WITHIN"
+  },
+  "wake" : {
+    "level" : 55,
+    "usualMean" : 66.1,
+    "days" : 28,
+    "comparison" : "BELOW"
+  },
+  "lowest" : {
+    "level" : 41,
+    "at" : "2026-12-07T13:45:00Z"
+  },
+  "curve" : {
+    "source" : "MIXED",
+    "firstOwnAt" : "2026-12-07T13:45:00Z",
+    "points" : [ {
+      "at" : "2026-12-07T06:30:00Z",
+      "level" : 55
+    }, {
+      "at" : "2026-12-07T13:45:00Z",
+      "level" : 41
+    } ]
+  },
+  "moments" : [ ],
+  "ownCategories" : [ ],
+  "garminEvents" : [ ],
+  "check" : null,
+  "rows" : {
+    "sleepMinutes" : 360,
+    "sleep" : "BELOW",
+    "restingHr" : 62,
+    "restingHrCmp" : "ABOVE",
+    "hrv" : 27,
+    "hrvCmp" : "BELOW",
+    "stressAvg" : 34,
+    "stress" : "WITHIN"
+  },
+  "heartRateMedication" : null,
+  "greyed" : [ ],
+  "outlook" : {
+    "state" : "READY",
+    "level" : "LOWER",
+    "signals" : [ {
+      "key" : "SLEEP",
+      "cmp" : "BELOW"
+    }, {
+      "key" : "HRV",
+      "cmp" : "BELOW"
+    }, {
+      "key" : "RESTING_HR",
+      "cmp" : "ABOVE"
+    }, {
+      "key" : "BODY_BATTERY_AT_WAKE",
+      "cmp" : "BELOW"
+    } ],
+    "likeToday" : {
+      "days" : 9,
+      "lowestMedian" : 28,
+      "lowestAtMedian" : "16:00"
+    },
+    "learningDays" : null
+  },
+  "lookAhead" : {
+    "at" : "17:00"
+  },
+  "batteries" : {
+    "editable" : true,
+    "items" : [ {
+      "key" : "BODY_STRENGTH",
+      "battery" : "BODY",
+      "anchor" : true,
+      "answer" : null
+    }, {
+      "key" : "BODY_AFTER_BREAK",
+      "battery" : "BODY",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "BODY_PAIN",
+      "battery" : "BODY",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "FEELING_CALM",
+      "battery" : "FEELING",
+      "anchor" : true,
+      "answer" : null
+    }, {
+      "key" : "FEELING_COPE",
+      "battery" : "FEELING",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "FEELING_NEEDS",
+      "battery" : "FEELING",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "MIND_CLEAR",
+      "battery" : "MIND",
+      "anchor" : true,
+      "answer" : null
+    }, {
+      "key" : "MIND_FOCUS",
+      "battery" : "MIND",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "MIND_CONVERSATION",
+      "battery" : "MIND",
+      "anchor" : false,
+      "answer" : null
+    } ],
+    "scores" : {
+      "BODY" : null,
+      "FEELING" : null,
+      "MIND" : null
+    },
+    "overLimit" : null,
+    "answered" : 0,
+    "total" : 10,
+    "complete" : false,
+    "updatedAt" : null
+  },
+  "questions" : [ ]
+}

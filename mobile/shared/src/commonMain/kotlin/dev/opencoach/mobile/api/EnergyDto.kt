@@ -60,9 +60,12 @@ data class EnergyConsentView(val version: String, val acceptedVersion: String? =
 @Serializable
 data class EnergyConsentInput(val version: String)
 
-/** `GET/PUT /api/energy/settings`: `heartRateMedication` null = not answered (treated as no). Health data: never logged. */
+/**
+ * `GET/PUT /api/energy/settings`: `heartRateMedication` null = not answered (treated as no); `questions` null = an older server, which asks
+ * nothing (ADR 0034 section 20.9). Health data: never logged.
+ */
 @Serializable
-data class EnergySettingsView(val heartRateMedication: Boolean? = null, val threshold: Int = 25) {
+data class EnergySettingsView(val heartRateMedication: Boolean? = null, val threshold: Int = 25, val questions: Boolean? = null, val exercises: Boolean? = null) {
     override fun toString(): String = "EnergySettingsView(redacted)"
 }
 

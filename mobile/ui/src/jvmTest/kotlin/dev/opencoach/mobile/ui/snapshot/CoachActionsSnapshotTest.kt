@@ -8,7 +8,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -81,7 +80,8 @@ class CoachActionsSnapshotTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     private fun render(state: String, api: OpenCoachApi, tap: Boolean = false, shown: List<Variant> = variants): List<File> = shown.map { v ->
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, "coach-action-$state"))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             val regular = v.width >= 700
             val scope = rememberCoroutineScope()
             val stores = remember { AppStores(scope, api, { "2026-12-01" }, { "nl" }) }
@@ -131,6 +131,18 @@ class CoachActionsSnapshotTest {
     @Test
     fun `a done card at the largest text size shows its drawn check on the first line`() =
         check(render("done", api("DONE", "Toegevoegd bij ontbijt.", noPost), shown = listOf(Variant("393-ax5", 393, 2600, ax5 = true))))
+
+    /** #331: the card a person acts on, open, busy and failed, at the largest text size on the narrowest phone. */
+    @Test
+    fun `the open, busy and failed card at the largest text size`() {
+        val narrow = listOf(Variant("320-ax5", 320, 4200, ax5 = true))
+        check(
+            render("open", api("OPEN", null, noPost), shown = narrow) +
+                render("busy", api("OPEN", null) { delay(120_000); HttpStatusCode.OK to "{}" }, tap = true, shown = narrow) +
+                render("error", api("OPEN", null) { HttpStatusCode.InternalServerError to """{"code":"BOOM"}""" }, tap = true, shown = narrow) +
+                render("failed", api("FAILED", "Dit lukte niet meer; er is niets veranderd.", noPost), shown = narrow),
+        )
+    }
 
     @Test
     fun `a dismissed card shows its text and no buttons`() =

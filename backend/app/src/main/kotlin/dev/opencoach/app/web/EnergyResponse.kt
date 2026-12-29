@@ -7,12 +7,14 @@ import dev.opencoach.core.energy.ConsentView
 import dev.opencoach.core.energy.DisplayView
 import com.fasterxml.jackson.annotation.JsonInclude
 import dev.opencoach.core.energy.EnergyDay
+import dev.opencoach.core.energy.EnergyInsightRules
 import dev.opencoach.core.energy.EnergyItem
 import dev.opencoach.core.energy.ItemKind
 import dev.opencoach.core.energy.EnergyMoment
 import dev.opencoach.core.energy.EnergyPatternsResult
 import dev.opencoach.core.energy.EnergySettingsView
 import dev.opencoach.core.energy.FatigueCheck
+import dev.opencoach.core.energy.MeasuredLinks
 import dev.opencoach.core.energy.OwnCategory
 import dev.opencoach.core.energy.StartScreen
 import org.springframework.http.ResponseCookie
@@ -39,11 +41,11 @@ fun ConsentView.toResponse() = ConsentResponse(version, acceptedVersion, accepte
  * ADR 0034 section 9 `GET/PUT /api/energy/settings`. Health data (section 2.4): [toString] prints no value, so a log line of this object or an
  * exception message carrying it says nothing.
  */
-data class EnergySettingsResponse(val heartRateMedication: Boolean?, val threshold: Int) {
+data class EnergySettingsResponse(val heartRateMedication: Boolean?, val threshold: Int, val questions: Boolean, val exercises: Boolean) {
     override fun toString(): String = "EnergySettingsResponse(redacted)"
 }
 
-fun EnergySettingsView.toResponse() = EnergySettingsResponse(heartRateMedication, threshold)
+fun EnergySettingsView.toResponse() = EnergySettingsResponse(heartRateMedication, threshold, questions, exercises)
 
 /** `energy` of `GET /api/functions` (ADR 0034 section 9): the switch, no reason, and the state of the stored consent `NONE | CURRENT | OUTDATED`. */
 data class EnergyFunctionResponse(val on: Boolean, val why: WhyResponse?, val consent: String)
@@ -83,12 +85,21 @@ data class CategoriesResponse(val fixed: List<String>, val own: List<OwnCategory
 
 fun CategoriesView.toResponse() = CategoriesResponse(fixed.map { it.name }, own.map { it.toResponse() }, ownMax)
 
-/** `PUT /api/energy/moments/{uuid}`: [date] is the sync-zone local date of [at]. Redacted in [toString]. */
-data class EnergyMomentResponse(val id: String, val category: String?, val ownCategory: Long?, val at: Instant, val minutes: Int?, val date: String) {
+/** `PUT /api/energy/moments/{uuid}`: [date] is the sync-zone local date of [at]; [asked] = it answers a question (section 20.5). Redacted in [toString]. */
+@Suppress("LongParameterList")
+data class EnergyMomentResponse(
+    val id: String,
+    val category: String?,
+    val ownCategory: Long?,
+    val at: Instant,
+    val minutes: Int?,
+    val date: String,
+    val asked: Boolean,
+) {
     override fun toString(): String = "EnergyMomentResponse(redacted)"
 }
 
-fun EnergyMoment.toResponse() = EnergyMomentResponse(id.toString(), category?.name, ownCategory, at, minutes, localDate.toString())
+fun EnergyMoment.toResponse() = EnergyMomentResponse(id.toString(), category?.name, ownCategory, at, minutes, localDate.toString(), asked)
 
 /**
  * `GET /api/energy/day` (ADR 0034 section 9). [CONSENT_MISSING][EnergyDayConsentMissingResponse] carries only `date`, `state` and `consentVersion`; every
@@ -124,8 +135,15 @@ data class EnergyDayMomentResponse(
     val at: Instant,
     val minutes: Int?,
     val effect: EnergyMomentEffectResponse?,
+    /** Section 20.5: it answers a question. */
+    val asked: Boolean,
 ) {
     override fun toString(): String = "EnergyDayMomentResponse(redacted)"
+}
+
+/** Section 20.9: one open question. [before] and [after] are there only for kind DOWN and UP. Health data: redacted in [toString]. */
+data class EnergyQuestionResponse(val id: String, val kind: String, val start: Instant, val end: Instant, val before: Int?, val after: Int?) {
+    override fun toString(): String = "EnergyQuestionResponse(redacted)"
 }
 
 /** Section 10.1: [excluded] is present (true) only on a signal medication leaves out. */
@@ -142,6 +160,13 @@ data class EnergyOutlookResponse(
     val learningDays: Int?,
 ) {
     override fun toString(): String = "EnergyOutlookResponse(redacted)"
+}
+
+private const val MINUTES_PER_HOUR = 60
+
+/** Section 22.4: the time as local `HH:mm`, null = "within the hour". Health data: redacted in [toString]. */
+data class EnergyLookAheadResponse(val at: String?) {
+    override fun toString(): String = "EnergyLookAheadResponse(redacted)"
 }
 
 data class EnergyDayOwnCategoryResponse(val id: Long, val name: String, val icon: String, val archived: Boolean) {
@@ -185,8 +210,17 @@ data class EnergyDayFullResponse(
     val greyed: List<String>,
     /** Section 10.1; null in the state NO_GARMIN (nothing to compare). */
     val outlook: EnergyOutlookResponse?,
+    /** ADR 0034 section 22.4: `{"at":"16:30"}`, `{"at":null}` for within the hour, or null = nothing is said. The core decides; this only formats. */
+    val lookAhead: EnergyLookAheadResponse?,
     /** ADR 0035 section 5.3; null on a date with an old check and no battery day, or a past date without one. */
     val batteries: BatteryDayResponse?,
+    /** Section 20.9: what is open now, by start, at most two; empty when there is none, for an older date and without a Garmin. */
+    val questions: List<EnergyQuestionResponse>,
+    /**
+     * ADR 0035 section 11.7: "HH:mm" when there is an evening reminder to ask about (today, `batteries` not null, the answer NOT ASKED); **the key is left
+     * out** otherwise. The energy core knows nothing of it: [EnergyDayController] adds it. The PUT of the check does not carry it.
+     */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val askReminderAt: String? = null,
 ) : EnergyDayResponse {
     override fun toString(): String = "EnergyDayFullResponse(redacted)"
 }
@@ -207,6 +241,7 @@ fun EnergyDay.toResponse(): EnergyDayResponse = when (this) {
             EnergyDayMomentResponse(
                 m.id.toString(), m.category?.name, m.ownCategory, m.at, m.minutes,
                 momentEffects[m.id]?.let { EnergyMomentEffectResponse(it.before, it.after, it.delta, it.usualDelta, it.extra) },
+                m.asked,
             )
         },
         ownCategories = ownCategories.map { EnergyDayOwnCategoryResponse(it.id, it.name, it.icon.name, it.archived) },
@@ -226,7 +261,9 @@ fun EnergyDay.toResponse(): EnergyDayResponse = when (this) {
                 learningDays = o.learningDays,
             )
         },
+        lookAhead = lookAhead?.let { l -> EnergyLookAheadResponse(l.minute?.let { "%02d:%02d".format(it / MINUTES_PER_HOUR, it % MINUTES_PER_HOUR) }) },
         batteries = batteries?.toResponse(),
+        questions = questions.map { EnergyQuestionResponse(it.id.toString(), it.kind.name, it.start, it.end, it.before, it.after) },
     )
 }
 
@@ -256,14 +293,44 @@ data class EnergyPatternProgressResponse(val item: EnergyItemResponse, val sampl
 
 data class EnergyMomentEffectMeanResponse(val item: EnergyItemResponse, val extraMean: Int, val n: Int)
 
-/** Health data (section 2.4): [toString] prints no value. */
+/** ADR 0034 section 19.5: the weeks the page looks at and the logging days inside them. */
+data class EnergyPatternsLookbackResponse(val weeks: Int, val loggingDays: Int) {
+    override fun toString(): String = "EnergyPatternsLookbackResponse(redacted)"
+}
+
+/** An item logged on 5 or more logging days without a card (ADR 0034 section 19.4): the item only, no number. */
+data class EnergyPatternUnclearResponse(val item: EnergyItemResponse)
+
+/** ADR 0034 section 21.9: on the days the sentence of [value] names, [part] was filled in [direction]; the days of the two groups that were compared. */
+data class EnergyMeasuredCardResponse(val value: String, val part: String, val direction: String, val lowDays: Int, val highDays: Int) {
+    override fun toString(): String = "EnergyMeasuredCardResponse(redacted)"
+}
+
+/** ADR 0034 section 21.9: the scores against what the watch measured. [excluded] and [unclear] hold value names. */
+data class EnergyMeasuredResponse(
+    val neededDays: Int,
+    val days: Int,
+    val excluded: List<String>,
+    val cards: List<EnergyMeasuredCardResponse>,
+    val unclear: List<String>,
+) {
+    override fun toString(): String = "EnergyMeasuredResponse(redacted)"
+}
+
+/**
+ * Health data (section 2.4): [toString] prints no value. [loggingDays] is the count inside the last 56 days (its old meaning); [lookback] holds the count
+ * inside the 26 weeks the cards look at (ADR 0034 section 19.5). [measured] is null when the watch measured nothing in those weeks (section 21).
+ */
 data class EnergyPatternsOkResponse(
     val state: String,
     val loggingDays: Int,
     val since: String?,
+    val lookback: EnergyPatternsLookbackResponse,
     val cards: List<EnergyPatternCardResponse>,
     val progress: List<EnergyPatternProgressResponse>,
+    val unclear: List<EnergyPatternUnclearResponse>,
     val momentEffects: List<EnergyMomentEffectMeanResponse>,
+    val measured: EnergyMeasuredResponse?,
 ) : EnergyPatternsResponse {
     override fun toString(): String = "EnergyPatternsOkResponse(redacted)"
 }
@@ -277,6 +344,7 @@ fun EnergyPatternsResult.toResponse(): EnergyPatternsResponse = when (this) {
         state = "OK",
         loggingDays = patterns.loggingDays,
         since = patterns.since?.toString(),
+        lookback = EnergyPatternsLookbackResponse(EnergyInsightRules.PATTERN_WEEKS, patterns.lookbackLoggingDays),
         cards = patterns.cards.map {
             EnergyPatternCardResponse(
                 it.item.toResponse(patterns.ownCategoryNames), "OK", it.strength.name,
@@ -285,9 +353,19 @@ fun EnergyPatternsResult.toResponse(): EnergyPatternsResponse = when (this) {
             )
         },
         progress = patterns.progress.map { EnergyPatternProgressResponse(it.item.toResponse(patterns.ownCategoryNames), it.sampleSize) },
+        unclear = patterns.unclear.map { EnergyPatternUnclearResponse(it.toResponse(patterns.ownCategoryNames)) },
         momentEffects = patterns.momentEffects.map { EnergyMomentEffectMeanResponse(it.item.toResponse(patterns.ownCategoryNames), it.extraMean, it.n) },
+        measured = patterns.measured?.toResponse(),
     )
 }
+
+private fun MeasuredLinks.toResponse() = EnergyMeasuredResponse(
+    neededDays = MeasuredLinks.NEEDED_DAYS,
+    days = days,
+    excluded = excluded.map { it.name },
+    cards = cards.map { EnergyMeasuredCardResponse(it.value.name, it.part.name, it.direction.name, it.lowDays, it.highDays) },
+    unclear = unclear.map { it.name },
+)
 
 /** One of the date's nine statements (ADR 0035 section 5.3). The answer is health data. */
 data class BatteryItemResponse(val key: String, val battery: String, val anchor: Boolean, val answer: Int?) {
@@ -307,8 +385,15 @@ data class BatteryDayResponse(
     val total: Int,
     val complete: Boolean,
     val updatedAt: Instant?,
+    /** ADR 0035 section 12.5: **left out** when there is nothing to show, so every other answer keeps its bytes. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val exercise: ExerciseResponse? = null,
 ) {
     override fun toString(): String = "BatteryDayResponse(redacted)"
+}
+
+/** `batteries.exercise` (ADR 0035 section 12.5). Health data: [toString] prints no value. */
+data class ExerciseResponse(val part: String, val number: Int, val state: String) {
+    override fun toString(): String = "ExerciseResponse(redacted)"
 }
 
 fun BatteryDay.toResponse() = BatteryDayResponse(
@@ -320,4 +405,5 @@ fun BatteryDay.toResponse() = BatteryDayResponse(
     total = total,
     complete = complete,
     updatedAt = updatedAt,
+    exercise = exercise?.let { ExerciseResponse(it.part.name, it.number, it.state.name) },
 )

@@ -109,6 +109,8 @@ class AppHost(
             // ADR 0050 A2: an attempt of the old stores never writes into the new ones.
             existing?.push?.stop()
             existing?.api?.close()
+            // #145: a focus wished before a logout or another server is not this session's.
+            if (existing != null) dev.opencoach.mobile.ui.screens.settings.SavedFocus.drop()
             return AppStores(
                 scope, build(now), todayDate ?: ::deviceToday, { settings.lang.value.code }, scanner, minuteOfDay ?: ::deviceMinuteOfDay,
                 deviceCalendars = deviceCalendars, prefs = settings.keyValues, photos = photos,
@@ -122,6 +124,7 @@ class AppHost(
                 deviceScope = { auth.identity()?.let { who -> "$now|$who" } },
                 // v5 §13.5: "still the session the queue was made in", not "is the user's name known" (a launch on a bad line has none).
                 sessionAlive = { auth.generation.value == gen && settings.serverUrl.value == now },
+                server = now,
             ).also { current = it; url = now; generation = gen }
         }
 
@@ -131,6 +134,8 @@ class AppHost(
      * "Opgeslagen." for the page under the sheet (ADR 0024 §4.1).
      */
     fun settingsClosed(keepCoachNotice: Boolean) {
+        // #145: the person has left the settings; no row under the sheet takes a focus wish.
+        dev.opencoach.mobile.ui.screens.settings.SavedFocus.drop()
         val s = stores
         // R35: a Taalmodel form still held (the sheet was dragged away while the list was pushed) ends here, its key with it.
         s.coach.releaseModelForm()
@@ -202,6 +207,16 @@ class AppHost(
      * sets it; false before it says, so no poll runs behind a screen nobody sees.
      */
     val energyVisible = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /**
+     * "Gisteren", the page pushed over the Energie tab, is the screen on show under the SwiftUI shell (the tab selected, Gisteren on top, no sheet, no cover,
+     * the app active). A tab change or the app going away hides it: its question's line and its undo go. The shell sets it; true before it says (the page
+     * has only just been pushed).
+     */
+    val energyYesterdayVisible = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /** "Terugkijken", the page pushed over the Energie tab, is the screen on show (as [energyYesterdayVisible]); true before the shell says. */
+    val energyWeekVisible = kotlinx.coroutines.flow.MutableStateFlow(true)
 
     /**
      * #90: the shell's answer to "does the domain switcher stand in the page?" (a phone, an accessibility size or the large-text switch). False

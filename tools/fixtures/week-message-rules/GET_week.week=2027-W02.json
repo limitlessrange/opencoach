@@ -1,0 +1,143 @@
+{
+  "week" : "2027-W02",
+  "from" : "2027-01-11",
+  "to" : "2027-01-17",
+  "view" : "DRAFT",
+  "accepted" : null,
+  "draft" : {
+    "id" : 412,
+    "status" : "DRAFT",
+    "source" : "FALLBACK",
+    "fallbackReason" : "OFF",
+    "focus" : "Je vaste trainingen, aangevuld met wat je meestal doet.",
+    "createdAt" : "2027-01-10T17:00:04Z",
+    "mealieSync" : "NONE",
+    "sunday" : true
+  },
+  "days" : [ {
+    "date" : "2027-01-11",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-12",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ {
+      "id" : 9001,
+      "kind" : "BASKETBALL",
+      "title" : "Basketbal",
+      "intensity" : "NORMAL",
+      "start" : "19:30",
+      "minutes" : 90,
+      "why" : null,
+      "status" : "PLANNED",
+      "statusManual" : false,
+      "adjustedBy" : [ "G3" ],
+      "activityId" : null,
+      "fixed" : true,
+      "workoutId" : null,
+      "occurrenceId" : null,
+      "fuel" : null
+    } ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-13",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-14",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ {
+      "id" : 9002,
+      "kind" : "RUN",
+      "title" : "Hardlopen",
+      "intensity" : "NORMAL",
+      "start" : "18:15",
+      "minutes" : 40,
+      "why" : null,
+      "status" : "PLANNED",
+      "statusManual" : false,
+      "adjustedBy" : [ ],
+      "activityId" : null,
+      "fixed" : false,
+      "workoutId" : null,
+      "occurrenceId" : null,
+      "fuel" : null
+    } ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-15",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-16",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-17",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ {
+      "id" : 9003,
+      "kind" : "RUN",
+      "title" : "Hardlopen",
+      "intensity" : "NORMAL",
+      "start" : "18:15",
+      "minutes" : 40,
+      "why" : null,
+      "status" : "PLANNED",
+      "statusManual" : false,
+      "adjustedBy" : [ ],
+      "activityId" : null,
+      "fixed" : false,
+      "workoutId" : null,
+      "occurrenceId" : null,
+      "fuel" : null
+    } ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  } ],
+  "proposals" : [ ],
+  "acceptedToday" : [ ],
+  "coach" : {
+    "available" : true,
+    "enabled" : false,
+    "providerName" : "Gemini"
+  },
+  "message" : {
+    "kind" : "PROPOSAL",
+    "state" : "OPEN",
+    "planId" : 412,
+    "fixedCount" : null,
+    "madeAt" : "2027-01-10T17:00:04Z"
+  }
+}

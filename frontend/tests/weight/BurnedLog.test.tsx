@@ -133,7 +133,7 @@ describe("the server-made answer of section 8 (tools/fixtures/burned-eaten-said)
     await user.click(rowButton("2026-12-07", container)!);
     await user.click(rowButton("2026-12-08", container)!);
     expect(plain(block("2026-12-07", container)!.textContent)).toBe(
-      "Verbrand in rust2.410 kcalVerbrand door bewegen1.675 kcalJe schreef 1.300 kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.Ik heb alles ingevuld",
+      "Verbrand in rust2.410 kcalVerbrand door bewegen1.675 kcalJe schreef 1.300 kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.Ik heb alles ingevuldNaar deze dag in Eten",
     );
     expect(dayWord("2026-12-08", container)).toBe("1.390 minder");
     expect(logButton("2026-12-08", container)).toHaveTextContent("Er ontbreekt nog iets");
@@ -142,7 +142,7 @@ describe("the server-made answer of section 8 (tools/fixtures/burned-eaten-said)
     await user.click(rowButton("2026-12-03", container)!);
     await user.click(rowButton("2026-12-04", container)!);
     expect(logButton("2026-12-03", container)).toHaveTextContent("Ik heb alles ingevuld");
-    expect(plain(block("2026-12-04", container)!.textContent)).toBe("Je schreef 1.100 kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.Ik heb alles ingevuld");
+    expect(plain(block("2026-12-04", container)!.textContent)).toBe("Je schreef 1.100 kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.Ik heb alles ingevuldNaar deze dag in Eten");
     expect(rowButton("2026-12-05", container)).not.toBeNull(); // burned, no intake: it opens for the burned lines only
     expect(container.querySelector('button[data-log="2026-12-05"]')).toBeNull();
   });
@@ -158,7 +158,7 @@ describe("which days have a line and a button (design 8 table)", () => {
     expect(dayWord("2026-12-07", container)).toBe("niet volledig");
     await user.click(row);
     const open_ = block("2026-12-07", container)!;
-    expect(plain(open_.textContent)).toBe("Je schreef 1.760 kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.Ik heb alles ingevuld");
+    expect(plain(open_.textContent)).toBe("Je schreef 1.760 kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.Ik heb alles ingevuldNaar deze dag in Eten");
     expect(open_.querySelector(".be-part, .be-noparts")).toBeNull();
     expect(screen.getByRole("button", { name: "Ik heb alles ingevuld" })).toBeInTheDocument();
   });

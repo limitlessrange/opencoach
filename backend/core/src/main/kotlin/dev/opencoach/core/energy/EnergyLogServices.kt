@@ -2,6 +2,7 @@ package dev.opencoach.core.energy
 
 import dev.opencoach.core.energy.port.EnergyCategoryRepository
 import dev.opencoach.core.energy.port.EnergyMomentRepository
+import dev.opencoach.core.energy.port.EnergyQuestionRepository
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
@@ -80,11 +81,16 @@ class EnergyCategoryService(
  * then the fields (400 MOMENT_INVALID with `field`). Writes only for a local date of today or yesterday and an `at` at most 5 minutes ahead; an own
  * category that is unknown, another person's or archived (for a moment that does not already use it) is `ownCategory`. Delete works any time and
  * also when there is no such moment. One `now` and one `today` (in the sync zone) per request. Nothing here logs a value (section 2.4).
+ *
+ * Section 20.5: a moment may name the question it answers. A stored question of the person is then ANSWERED, whatever it was; one that is gone or unknown
+ * changes nothing and the moment is saved all the same. Naming a stored question of two days ago lets the moment lie on that date: midnight loses no answer.
  */
+@Suppress("LongParameterList")
 class EnergyMomentService(
     private val settings: EnergySettingsService,
     private val categories: EnergyCategoryRepository,
     private val moments: EnergyMomentRepository,
+    private val questions: EnergyQuestionRepository,
     private val transactions: TransactionRunner,
     private val clock: Clock,
     private val zone: ZoneId,
@@ -94,26 +100,44 @@ class EnergyMomentService(
         settings.requireConsent(userId)
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, zone)
+        val before = moments.find(userId, id)
+        val named = (input.question as? String)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val answered = named?.let { questions.find(userId, it) }
         val (fixed, own) = categoryOf(input)
         val at = (input.at as? String)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: throw InvalidMomentException("at")
         val minutes = minutesOf(input.minutes)
         val localDate = LocalDate.ofInstant(at, zone)
-        if (localDate != today && localDate != today.minusDays(1)) throw InvalidMomentException("at")
+        val late = answered != null && answered.question.date == localDate && localDate == today.minusDays(EnergyLogRules.LATE_ANSWER_DAYS)
+        if (localDate != today && localDate != today.minusDays(1) && !late) throw InvalidMomentException("at")
         if (at.isAfter(now.plus(EnergyLogRules.FUTURE_SLACK))) throw InvalidMomentException("at")
         if (own != null) {
-            val usable = categories.find(userId, own)?.let { !it.archived || moments.find(userId, id)?.ownCategory == own } ?: false
+            val usable = categories.find(userId, own)?.let { !it.archived || before?.ownCategory == own } ?: false
             if (!usable) throw InvalidMomentException("ownCategory")
         }
-        val moment = EnergyMoment(id, fixed, own, at, localDate, minutes)
+        if (input.question != null && named == null) throw InvalidMomentException("question")
+        val moment = EnergyMoment(id, fixed, own, at, localDate, minutes, named ?: before?.question)
         moments.upsert(userId, moment, now)
+        if (answered != null) questions.setStatus(userId, answered.question.id, QuestionStatus.ANSWERED, answered.nothingAt, now)
         moment
     }
 
-    /** Any time. 204 also when there is no such moment. */
-    fun delete(userId: UserId, id: UUID) = transactions.run {
+    /**
+     * Any time. 204 also when there is no such moment. [undo] takes back the answer too (section 20.5): the question this moment names stays ANSWERED while
+     * another moment names it, else it goes back to what it was: NOTHING when somebody had said that, else OPEN. A plain delete leaves it answered.
+     */
+    fun delete(userId: UserId, id: UUID, undo: Boolean = false) = transactions.run {
         categories.lockWrites(userId)
         settings.requireConsent(userId)
+        val question = if (undo) moments.find(userId, id)?.question else null
         moments.delete(userId, id)
+        if (question != null) reopen(userId, question)
+    }
+
+    private fun reopen(userId: UserId, id: UUID) {
+        val stored = questions.find(userId, id) ?: return
+        if (stored.question.status != QuestionStatus.ANSWERED || moments.namesQuestion(userId, id)) return
+        val back = if (stored.nothingAt != null) QuestionStatus.NOTHING else QuestionStatus.OPEN
+        questions.setStatus(userId, id, back, stored.nothingAt, clock.instant())
     }
 
     /** Exactly one of a fixed category and an own category id (section 4.2); otherwise `category`. */

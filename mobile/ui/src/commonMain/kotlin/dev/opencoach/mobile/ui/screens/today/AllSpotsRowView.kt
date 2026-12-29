@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
+import dev.opencoach.mobile.ui.components.ClickFocus
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -36,7 +36,7 @@ internal fun AllSpotsRowView(
     state: AllSpotsState,
     reserve: List<CheckinLine>,
     onTap: (BodyAnswer) -> Unit,
-    firstAnswer: FocusRequester,
+    firstAnswer: ClickFocus,
     modifier: Modifier = Modifier,
     /** Applied inside the row's own padding: its box is the title down to the answers, so the page moves the title (not the air above it) to the top. */
     placed: Modifier = Modifier,

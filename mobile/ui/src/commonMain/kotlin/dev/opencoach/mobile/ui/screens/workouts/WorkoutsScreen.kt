@@ -33,6 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
@@ -276,7 +282,8 @@ private fun ListBody(state: LoadState<WorkoutPages>, pager: WorkoutPager, select
                         week.items.forEach { w ->
                             val name = formatTypeKey(w.typeKey, lang)
                             GcListItem(
-                                name, supporting = WorkoutText.rowDisplay(w, lang, Gc.a11y.accessibilitySize), leading = { MetricMark(Metric.LOAD) },
+                                name, supporting = WorkoutText.rowDisplay(w, lang, Gc.a11y.accessibilitySize),
+                                leading = { SportBar(MaterialTheme.typography.bodyLarge) }, leadingAtTop = true,
                                 onClick = { onOpen(w.id) }, spoken = WorkoutText.rowSpoken(w, lang),
                             )
                         }
@@ -311,6 +318,27 @@ private fun StrengthDoor(overview: StrengthOverview?, wide: Boolean, onOpen: () 
     }
 }
 
+internal const val SPORT_BAR_TAG = "sport-bar"
+
+/**
+ * Trainingen's sport bar (14e): a data mark beside a row, 4 wide (growing with the text) and as high as the first line of the row's name. Its slot
+ * is the 12 of the mark it replaces, so the words do not move.
+ */
+@Composable
+internal fun SportBar(nameStyle: TextStyle, modifier: Modifier = Modifier) {
+    val color = Metric.LOAD.color(Gc.colors)
+    // The first line as it is drawn (its spare leading is trimmed, so it is less than the style's `lineHeight`), as `tickTop` measures it.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val height = remember(nameStyle, density) {
+        val line = measurer.measure("0\n0", nameStyle)
+        with(density) { (line.getLineBottom(0) - line.getLineTop(0)).toDp() }
+    }
+    Box(modifier.width(12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = gcIconSize(4.dp), height = height).background(color, RoundedCornerShape(1.dp)).clearAndSetSemantics { testTag = SPORT_BAR_TAG })
+    }
+}
+
 /** The tag of the › of a [WorkoutRow] (a position test finds it by it). */
 internal const val WORKOUT_ROW_CHEVRON_TAG = "workout-row-chevron"
 
@@ -331,7 +359,7 @@ internal fun WorkoutRow(w: WorkoutSummary, on: Boolean, chevron: Boolean, onClic
         verticalAlignment = markAlignment(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MetricMark(Metric.LOAD, Modifier.atFirstLine(Gc.type.bodyStrong, 12.dp))
+        SportBar(Gc.type.bodyStrong, Modifier.align(Alignment.Top))
         Column(Modifier.weight(1f)) {
             Text(name, style = Gc.type.bodyStrong, color = c.ink)
             Text(meta, style = Gc.type.footnote, color = c.ink2)

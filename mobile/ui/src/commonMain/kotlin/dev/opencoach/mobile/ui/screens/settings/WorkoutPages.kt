@@ -98,7 +98,7 @@ internal fun ColumnScope.WorkoutsGroup(builder: WorkoutStore, onOpen: (Long) -> 
                     RowWithVerb(
                         body = { m ->
                             Column(
-                                m.heightIn(min = 56.dp).gcClickable(role = Role.Button) { onOpen(w.id) }.testTag(WorkoutSettingsTags.ROW_PREFIX + w.id)
+                                m.heightIn(min = 56.dp).savedFocus(FocusKeys.workout(w.id)).gcClickable(role = Role.Button) { onOpen(w.id) }.testTag(WorkoutSettingsTags.ROW_PREFIX + w.id)
                                     .padding(vertical = Gc.spacing.s8),
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -216,6 +216,7 @@ internal fun WorkoutEditPage(builder: WorkoutStore, id: Long, onBack: () -> Unit
     val error by builder.action.error.collectAsState()
     val conflict by builder.conflict.collectAsState()
     val confirmer = rememberConfirmer()
+    LaunchedEffect(id) { SavedFocus.drop() }
     val w = (state as? LoadState.Data)?.value
     if (w == null) {
         if (state is LoadState.Error) LoadFailedPage(b["workout.edit"], onBack) { loader.reload() }
@@ -226,7 +227,11 @@ internal fun WorkoutEditPage(builder: WorkoutStore, id: Long, onBack: () -> Unit
     Column(Modifier.fillMaxSize()) {
         SubBar(b["workout.edit"], onBack)
         Page(maxWidth = 580.dp) {
-            GcTextField(b["workout.rename"], draft.name, { draft = draft.withName(it) }, Modifier.testTag(WorkoutSettingsTags.NAME), capitalization = KeyboardCapitalization.Sentences, maxLength = 80, enabled = !saving)
+            // At an accessibility size the name wraps over up to three lines instead of scrolling out of sight; the return key is Klaar (14f).
+            GcTextField(
+                b["workout.rename"], draft.name, { draft = draft.withName(it.replace('\n', ' ')) }, Modifier.testTag(WorkoutSettingsTags.NAME), capitalization = KeyboardCapitalization.Sentences, maxLength = 80, enabled = !saving,
+                lines = if (Gc.a11y.accessibilitySize) 1..3 else 1..1, ime = androidx.compose.ui.text.input.ImeAction.Done,
+            )
             draft.steps.forEachIndexed { i, s -> StepEditor(i, s, draft, saving) { draft = it } }
             if (error != null || conflict) FieldHelp(lang.v4.notSaved)
             val save: @Composable (Modifier) -> Unit = { m ->
@@ -235,7 +240,10 @@ internal fun WorkoutEditPage(builder: WorkoutStore, id: Long, onBack: () -> Unit
                         val name = draft.name.trim().takeIf { it != w.name }
                         val steps = draft.steps.takeIf { it != w.steps }
                         // Nothing changed: no request, just back. Else the whole step list goes, checked against the copy the draft is built on.
-                        if (name == null && steps == null) onBack() else builder.save(id, name, steps, base = w.updatedAt) { onBack() }
+                        if (name == null && steps == null) onBack() else builder.save(id, name, steps, base = w.updatedAt) {
+                            SavedFocus.wanted.value = FocusKeys.workout(id)
+                            onBack()
+                        }
                     },
                     m.testTag(WorkoutSettingsTags.SAVE), kind = ActionKind.Primary, busy = saving, enabled = draft.valid,
                 )

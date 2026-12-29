@@ -61,7 +61,7 @@ describe("InsightCardView", () => {
   });
 
   it.each([
-    [f.cardRecoveryMorning1, "After Walking: no dip the day after"],
+    [f.cardRecoveryMorning1, "After Walking: no clear dip the day after"],
     [f.cardRecoveryMorning2, "After Running: HRV back to your normal after 2 days"],
     [f.cardRecoveryNotWithin2, "After Cycling: some measures still below your normal two days after"],
   ])("RECOVERY %#: %s", (card, finding) => {
@@ -70,6 +70,45 @@ describe("InsightCardView", () => {
     expect(screen.getByText(/^First morning: /)).toBeInTheDocument();
     expect(screen.getByText(/2 sessions left out/)).toBeInTheDocument();
     expect(container.querySelector("summary .ui-tally")).toBeNull();
+  });
+
+  it.each([
+    [f.cardTypeUnclearBig, "After Cycling: sleep score not clearly different the next morning"],
+    [f.cardRecoveryMorning1, "After Walking: no clear dip the day after"],
+    [f.cardTimeOfDayUnclear, "Cycling in the evening or the morning: sleep score not clearly different the next morning"],
+    [f.cardBackToBackUnclear, "Two Cycling days in a row: HRV not clearly different the next morning"],
+  ])("not clear %#: the row claims nothing, no strip and no size mark, the numbers stay behind the tap", (card, finding) => {
+    const container = row(card);
+    const summary = container.querySelector("summary") as HTMLElement;
+    expect(summary).toHaveTextContent(finding);
+    expect(summary.querySelector(".wk-finding")?.textContent).not.toMatch(/\d/);
+    expect(container.querySelector(".v2-es")).toBeNull(); // the strip with the mean outside the band
+    expect(container.querySelector(".wk-mark")).toBeNull(); // the size dot on the track
+    const details = container.querySelector("details") as HTMLElement;
+    expect(within(details).getByText(/^No clear effect ·/)).toBeInTheDocument();
+    expect(details).toHaveTextContent(/\d\.\d SD/); // the numbers behind the tap stay
+    expect(container.querySelector(".wk-fixed")).toBeNull();
+  });
+
+  it.each(f.cardsFixedDays.map((c) => [c.kind, c] as const))(
+    "%s CLEAR on fixed days: the sentence stands under the finding in the summary, visible without a tap, read right after the finding",
+    (_, card) => {
+      const container = row(card);
+      const summary = container.querySelector("summary") as HTMLElement;
+      const sentence = within(summary).getByText("This nearly always falls on fixed days of the week. It may also be those days.");
+      expect(sentence).toBeVisible();
+      expect(container.querySelector("details")).not.toHaveAttribute("open");
+      expect(sentence.closest("details")?.querySelector(":scope > summary")).toBe(summary);
+      // read out after the finding: the sentence follows the finding in the document, and a space keeps the two words apart
+      const finding = summary.querySelector(".wk-finding") as HTMLElement;
+      expect(finding.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(summary.textContent).toContain(`${finding.textContent} This nearly always`);
+    },
+  );
+
+  it("fixedDays false and an answer without the field show no sentence", () => {
+    expect(row({ ...f.cardTypeClear, fixedDays: false }).querySelector(".wk-fixed")).toBeNull();
+    expect(row(f.cardTypeClear).querySelector(".wk-fixed")).toBeNull();
   });
 
   it("TIME_OF_DAY: both group sizes, sessions tagged with their group", () => {

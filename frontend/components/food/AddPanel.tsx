@@ -166,11 +166,17 @@ export function AddPanel({
     setPrefill((p) => ({ n: p.n + 1, form: name ? { name } : {} }));
     setChosen("QUICK");
   };
+  // an estimate that landed while a meal page was open waits in the draft and shows at the next return to the root. Handlers and answers read the
+  // ref AT THE MOMENT of the return (an answer asked for before the estimate landed must see it); the render-time close reads the state mirror of it
+  const lateEstimate = useRef(false);
+  const [lateShown, setLateShown] = useState(false);
   const [seenQuick, setSeenQuick] = useState(quick?.n ?? 0);
   if (quick && quick.n !== seenQuick) {
     // a new request from the page: adjust state while rendering (the React-sanctioned way to follow a changed prop)
     setSeenQuick(quick.n);
-    setAside(false);
+    // an estimate that waits (on screen, or landed behind "Mijn maaltijden", #232) is kept: this is the Snel detour, back to it after the add
+    setAside(draftFor(date).estimate !== null);
+    setLateShown(false);
     setStep(null);
     setPrefill((p) => ({ n: p.n + 1, form: quick.form }));
     setChosenRaw("QUICK");
@@ -332,10 +338,6 @@ export function AddPanel({
     setFrozenDoor(null);
     return e !== null;
   };
-  // an estimate that landed while a meal page was open waits in the draft and shows now. Handlers and answers read the ref AT THE MOMENT
-  // of the return (an answer asked for before the estimate landed must see it); the render-time close reads the state mirror of it
-  const lateEstimate = useRef(false);
-  const [lateShown, setLateShown] = useState(false);
   useEffect(() => {
     if (!lateShown) lateEstimate.current = false; // the estimate was shown (by a handler or by the render-time close): nothing waits any more
   }, [lateShown]);

@@ -108,6 +108,9 @@ export function EnergySettings() {
         <div className="es-rows">
           <PushRow notify={loaded.notify} />
           <LimitStepper initial={loaded.settings.threshold} />
+          {/* an older server has no such setting: no switch (ADR 0034 section 20.9) */}
+          {loaded.settings.questions !== undefined && <QuestionsRow initial={loaded.settings.questions} />}
+          {loaded.settings.exercises !== undefined && <ExercisesRow initial={loaded.settings.exercises} />}
         </div>
       </section>
       <MedicationRow initial={loaded.settings.heartRateMedication} />
@@ -150,7 +153,8 @@ function PushRow({ notify }: { notify: NotificationSettings }) {
       // The PUT takes the whole body: read the settings again first, so a change made meanwhile (Meldingen, another device)
       // is not overwritten with the copy this page loaded.
       const fresh = await getNotificationSettings();
-      const body = { ...fresh, types: { ...fresh.types, energyLow: next } };
+      // "Vragen over je dag" is left out: this save did not move it (ADR 0035 section 11.16)
+      const body = { ...fresh, types: { ...fresh.types, energyLow: next, dayCheck: undefined } };
       await putNotificationSettings(body);
     } catch {
       if (saves.current === mine) {
@@ -253,6 +257,77 @@ function LimitStepper({ initial }: { initial: number }) {
       {failed && (
         <p className="fn-result" role="alert">
           {onboarding.words["fn.saveFailed"]}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Vragen bij opvallende momenten (ADR 0034 section 20.14 "The switch"): saves by itself. A tap shows at once and sends `{"questions": ...}`;
+ * a tap while one is open is sent after it, the last one wins; failed = back to what is stored, with the failure line. The line under the
+ * switch follows what is shown.
+ */
+function QuestionsRow({ initial }: { initial: boolean }) {
+  const { energy } = useT();
+  const e = energy.words;
+  return <SwitchRow field="questions" initial={initial} label={e["energy.questions.switch"]} subOf={(on) => e[on ? "energy.questions.on" : "energy.questions.off"]} />;
+}
+
+/**
+ * Something small at a very low score (ADR 0035 section 12.7): saves exactly as the questions switch, it is the same row. Under it in the same group.
+ * Its sub line is one sentence, whatever the switch shows.
+ */
+function ExercisesRow({ initial }: { initial: boolean }) {
+  const { batteries } = useT();
+  const w = batteries.words as Words;
+  return <SwitchRow field="exercises" initial={initial} label={w["battery.small.switch"]} subOf={() => w["battery.small.switch.sub"]} />;
+}
+
+/** One switch of the Energie settings that saves by itself (see `QuestionsRow`); a save sends only its own field, never the other switch. */
+function SwitchRow({ field, initial, label, subOf }: { field: "questions" | "exercises"; initial: boolean; label: string; subOf: (on: boolean) => string }) {
+  const { energy } = useT();
+  const e = energy.words;
+  const [on, setOn] = useState(initial);
+  const [failed, setFailed] = useState(false);
+  const stored = useRef(initial);
+  const wanted = useRef<boolean | null>(null);
+  const sending = useRef(false);
+
+  async function drain() {
+    sending.current = true;
+    try {
+      while (wanted.current !== null) {
+        const next = wanted.current;
+        wanted.current = null;
+        try {
+          const saved = await putEnergySettings({ [field]: next });
+          stored.current = saved[field] ?? next;
+          if (wanted.current === null) setOn(stored.current);
+        } catch {
+          // only the last tap decides what is shown when it ends: back to what is stored
+          if (wanted.current === null) {
+            setOn(stored.current);
+            setFailed(true);
+          }
+        }
+      }
+    } finally {
+      sending.current = false;
+    }
+  }
+  function tap(next: boolean) {
+    setOn(next);
+    setFailed(false);
+    wanted.current = next;
+    if (!sending.current) void drain();
+  }
+  return (
+    <div className="es-item">
+      <Toggle label={label} sub={subOf(on)} checked={on} onChange={tap} />
+      {failed && (
+        <p className="fn-result" role="alert">
+          {e["energy.saveFailed"]}
         </p>
       )}
     </div>

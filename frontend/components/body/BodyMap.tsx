@@ -433,7 +433,8 @@ export function BodyMap({
           ))}
         </ul>
       )}
-      <p className="bm-key">{m.key}</p>
+      {/* #205: with nothing marked there is nothing for the key to explain */}
+      {marked.length > 0 && <p className="bm-key">{m.key}</p>}
     </div>
   );
 

@@ -8,7 +8,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -98,7 +97,8 @@ class PlanChatSnapshotTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     private fun render(state: String, api: OpenCoachApi, send: Boolean = true, looks: List<Variant> = variants): List<File> = looks.map { v ->
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, "plan-chat-$state"))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             val regular = v.width >= 700
             val scope = rememberCoroutineScope()
             val stores = remember { AppStores(scope, api, { "2026-12-01" }, { "nl" }) }

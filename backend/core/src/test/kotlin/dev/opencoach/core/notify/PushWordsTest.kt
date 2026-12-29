@@ -54,12 +54,23 @@ class PushWordsTest {
         return lines.subList(from, to).filter { it.startsWith("| push.") }.associate(::row)
     }
 
+    /** The `| push.* |` rows of ADR 0035 "#### 7.10 Amendment (2026-12-27, issue #245)", which ADR 0031 section 14 points to for T7. */
+    private fun dayCheckTable(): Map<String, PushWords.Entry> {
+        val lines = Files.readAllLines(batteriesAdr)
+        val from = lines.indexOfFirst { it.startsWith("#### 7.10 Amendment") }
+        assertThat(from).describedAs("ADR 0035 has the section \"#### 7.10 Amendment\"").isGreaterThanOrEqualTo(0)
+        val to = (from + 1 until lines.size).firstOrNull { lines[it].startsWith("#") } ?: lines.size
+        return lines.subList(from, to).filter { it.startsWith("| push.") }.associate(::row)
+    }
+
     @Test
-    fun `the templates equal the push words table of ADR 0031 section 9 and ADR 0034 section 12 point 5, key for key and word for word, both ways`() {
+    fun `the templates equal the push words table of ADR 0031 section 9, ADR 0034 section 12 point 5 and ADR 0035 section 7_10, key for key and word for word, both ways`() {
         val energy = energyTable()
         assertThat(energy.keys).describedAs("the T6 rows were found and parsed")
             .containsExactlyInAnyOrder("push.energyLow.title", "push.energyLow.body", "push.energyLow.bodyDetails")
-        val table = adrTable() + energy
+        val dayCheck = dayCheckTable()
+        assertThat(dayCheck.keys).describedAs("the T7 rows were found and parsed").containsExactlyInAnyOrder("push.dayCheck.title", "push.dayCheck.body")
+        val table = adrTable() + energy + dayCheck
 
         assertThat(table).describedAs("the section 9 table was found and parsed").hasSizeGreaterThanOrEqualTo(32)
         assertThat(PushWords.TABLE.keys).describedAs("no template that is not in the ADR, none missing").containsExactlyInAnyOrderElementsOf(table.keys)
@@ -174,6 +185,7 @@ class PushWordsTest {
             add(PushContent.WeighInExtra)
             add(PushContent.BodyCheck)
             add(PushContent.Garmin)
+            add(PushContent.DayCheck)
             for (meters in listOf(0.0, 8_500.0)) add(PushContent.Week(3, 9_000.0, meters, 5))
             for (time in listOf(LocalTime.of(7, 0), LocalTime.of(14, 20), LocalTime.of(23, 55))) for (level in listOf(0, 7, 25, 60)) add(PushContent.EnergyLow(time, level))
         }
@@ -285,6 +297,20 @@ class PushWordsTest {
         assertThat(PushContent.EnergyLow(LocalTime.of(9, 5), 18).toString()).doesNotContain("18").doesNotContain("9:05")
         val printed = PushWords.payload(PushContent.EnergyLow(LocalTime.of(9, 5), 18), "nl", true).toString()
         assertThat(printed).doesNotContain("18").doesNotContain("09:05").doesNotContain("energie")
+    }
+
+    @Test
+    fun `T7 is one fixed text with the tap to today's check, with no detail version, no action and no part, answer or number`() {
+        assertThat(PushWords.payload(PushContent.DayCheck, "nl", false)).isEqualTo(
+            PushPayload("dayCheck", "Hoe was je dag?", "De vragen over je dag staan klaar.", "/energie?check=1", "dayCheck"),
+        )
+        assertThat(PushWords.payload(PushContent.DayCheck, "en", false)).isEqualTo(
+            PushPayload("dayCheck", "How was your day?", "The questions about your day are ready.", "/energie?check=1", "dayCheck"),
+        )
+        for (language in listOf("nl", "en")) assertThat(PushWords.payload(PushContent.DayCheck, language, true)).describedAs("details change nothing")
+            .isEqualTo(PushWords.payload(PushContent.DayCheck, language, false))
+        assertThat(PushType.DAY_CHECK.wire).isEqualTo("dayCheck")
+        assertThat(PushType.entries.last()).describedAs("T7 is last in the priority").isEqualTo(PushType.DAY_CHECK)
     }
 
     @Test

@@ -61,7 +61,7 @@
     "exerciseKey" : "BENCH_PRESS.DUMBBELL_BENCH_PRESS",
     "category" : "BENCH_PRESS",
     "exerciseName" : "DUMBBELL_BENCH_PRESS",
-    "sessions" : 30,
+    "sessions" : 26,
     "lastDate" : "2026-11-26",
     "topKg" : 18.0,
     "plannedKg" : 18.0,
@@ -89,7 +89,7 @@
     "exerciseKey" : "ROW.DUMBBELL_ROW",
     "category" : "ROW",
     "exerciseName" : "DUMBBELL_ROW",
-    "sessions" : 30,
+    "sessions" : 26,
     "lastDate" : "2026-11-26",
     "topKg" : 22.0,
     "plannedKg" : 22.0,
@@ -103,7 +103,7 @@
     "exerciseKey" : "SHOULDER_PRESS.DUMBBELL_SHOULDER_PRESS",
     "category" : "SHOULDER_PRESS",
     "exerciseName" : "DUMBBELL_SHOULDER_PRESS",
-    "sessions" : 30,
+    "sessions" : 26,
     "lastDate" : "2026-11-26",
     "topKg" : 12.0,
     "plannedKg" : 12.0,
@@ -127,5 +127,6 @@
     "pinned" : false,
     "e1rmKg" : 22.5,
     "recent" : [ ]
-  } ]
+  } ],
+  "decided" : [ ]
 }

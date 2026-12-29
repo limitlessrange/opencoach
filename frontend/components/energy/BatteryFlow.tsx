@@ -31,7 +31,7 @@ export function Tally({ stored, here = 0 }: { stored: boolean[]; here?: number }
 }
 
 /**
- * The check, one screen at a time (ADR 0035 section 2; design batteries.md section 2): nine statements, then the over-limit question.
+ * The check, one screen at a time (ADR 0035 section 2; design batteries.md section 2): the date's statements (as many as the server sends), then the over-limit question.
  * One tap saves that statement only and moves on (instantly); one request at a time (the answers, "Vorige" and "Sla over" /
  * "Volgende" are `aria-disabled` meanwhile, never `disabled`, so focus stays; "Sluiten" stays active and does not cancel the PUT: the
  * day takes the 200 body whether or not this dialog is still open). The already stored answer moves on without a request and still
@@ -96,7 +96,7 @@ export function BatteryFlow({
     progress.current?.focus({ preventScroll: true });
   }, [step]);
 
-  const ten = step === last;
+  const ten = step === last; // the over-limit screen, whichever number it has
   const item = ten ? null : batteries.items[step];
   const stored = ten ? (batteries.overLimit === null ? null : batteries.overLimit ? 0 : 1) : (item?.answer ?? null);
   const labels = ten ? [e["energy.check.yes"], e["energy.check.no"]] : [0, 1, 2, 3, 4].map((n) => w[`battery.answer.${n}`]);

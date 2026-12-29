@@ -58,6 +58,8 @@ data class JournalCardResponse(
     val headline: JournalHeadlineResponse?,
     val groups: List<JournalEffectGroupResponse>,
     val days: List<LocalDate>,
+    /** ADR 0008 amendment #337: true only on a CLEAR card whose link may also be the days of the week it falls on. */
+    val fixedDays: Boolean,
 )
 
 data class JournalHeadlineResponse(val metric: String, val delta: Double, val effectSd: Double, val valence: String?)
@@ -87,7 +89,7 @@ fun JournalInsights.toResponse() = JournalInsightsResponse(minDays, startedOn, c
 
 private fun JournalCard.toResponse() = JournalCardResponse(
     id, item.name, status.name, strength?.name, sampleSize, alsoWorkoutDays, headline?.toResponse(),
-    groups.map { it.toResponse() }, days,
+    groups.map { it.toResponse() }, days, fixedDays,
 )
 
 private fun JournalHeadline.toResponse() = JournalHeadlineResponse(metric.name, delta, effectSd, valence?.name)

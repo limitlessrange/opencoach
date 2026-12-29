@@ -215,6 +215,30 @@ class WeekPlannerServiceTest {
         assertThat(world.plans.meals(TEST_USER, id).all { it.mealieEntryId != null }).isTrue()
     }
 
+    /** The sync ends between what a retry reads and what it writes: the second tap of "Opnieuw", while the first one's sync is creating the entry. */
+    @Test
+    fun `a retry prepared while a sync is creating the entry leaves that one entry`() {
+        val world = world(FakeLanguageModel.replying(""))
+        val id = draftOf(world, """{"date":"${day(1)}","slot":"DINNER","recipeId":"r-soup","servings":2}""")
+        world.planner.accept(TEST_USER, id)
+        var ended = false
+        fun firstSyncEnds() {
+            if (!ended) { ended = true; world.planner.syncMeals(TEST_USER, id) }
+        }
+        world.plans.afterMealsRead = ::firstSyncEnds
+
+        world.planner.prepareMealieRetry(TEST_USER, id)
+        world.plans.afterMealsRead = {}
+        firstSyncEnds() // at the latest now
+        world.planner.syncMeals(TEST_USER, id) // the retry's own sync, behind it on the executor
+
+        assertThat(world.writer.created).describedAs("never twice").hasSize(1)
+        assertThat(world.plans.meals(TEST_USER, id).single()).matches { it.mealieEntryId == "entry-1" && it.mealieStatus == MealieSync.DONE }
+        assertThat(world.plans.plan(TEST_USER, id)?.mealieSync).isEqualTo(MealieSync.DONE)
+        world.planner.prepareMealieRetry(TEST_USER, id)
+        assertThat(world.plans.plan(TEST_USER, id)?.mealieSync).describedAs("nothing is open: nothing to send").isEqualTo(MealieSync.DONE)
+    }
+
     @Test
     fun `a plan without meals has mealieSync NONE and the retry needs an accepted plan`() {
         val world = world(FakeLanguageModel.replying(""))

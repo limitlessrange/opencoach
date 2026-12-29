@@ -14,6 +14,7 @@ export const photo = {
     "estimate.pickProduct": "Kies product",
     "estimate.unsure.one": "1 mogelijk product gevonden",
     "estimate.unsure.other": "Meerdere producten gevonden",
+    "estimate.lookupFailed": "Open Food Facts gaf geen antwoord. Dit is de schatting van de coach.",
     "estimate.options": "Welk product is het?",
     "photo.preparing": "Foto voorbereiden…",
   },

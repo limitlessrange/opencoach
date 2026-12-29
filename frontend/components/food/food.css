@@ -149,7 +149,7 @@
 /* the undo verb lives under its result line until the line goes (no timer, D3) */
 .fd-undo { grid-column: 1 / -1; margin: 0 0 4px; }
 .fd-undo .fa-err { margin: 0; }
-.wk-textbtn.fd-undobtn { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; color: var(--ink); }
+.wk-textbtn.fd-undobtn { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; } /* accent-text from the Plain role (#220) */
 /* "Eerder toegevoegd": the round "+" (44, 1 pt edge ring, ink glyph) beside the row body */
 .fa-recentrow { display: flex; align-items: flex-start; gap: var(--sp-2); }
 .fa-recentrow .fa-row { flex: 1 1 auto; min-width: 0; }
@@ -273,7 +273,7 @@
 .fa-searchbox input { padding-right: 4.5rem; text-overflow: ellipsis; }
 /* "Zoek een product of typ een barcode" has to fit a 360 px field next to the button; when it does not (D91), it ends in "…" */
 .fa-searchbox input::placeholder { font-size: var(--fs-foot); text-overflow: ellipsis; }
-.fa-searchgo { position: absolute; top: 4px; right: 4px; bottom: 4px; display: inline-flex; align-items: center; padding: 0 var(--sp-2); border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.fa-searchgo { position: absolute; top: 4px; right: 4px; bottom: 4px; display: inline-flex; align-items: center; padding: 0 var(--sp-2); border: 0; border-radius: 8px; background: transparent; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
 .fa-searchgo:disabled { color: var(--ink2); cursor: default; }
 .fa-rows { margin: 0; padding: 0; list-style: none; }
 .fa-rows > li + li { border-top: 1px solid var(--hair); }

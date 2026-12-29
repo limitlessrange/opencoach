@@ -64,6 +64,10 @@ data class WeekView(
     val providerName: String?,
     /** ADR 0022 F22: the fuelling advice of a long session by item id (`PlanWorkout.id`, negative for an item that is not a plan row); empty with the guide off. */
     val fuel: Map<Long, FuelAdvice> = emptyMap(),
+    /** ADR 0051 section 6.3: the Sunday message, only on this week on a Monday and next week on a Sunday; null = none. */
+    val message: WeekMessage? = null,
+    /** The plan the Sunday job made for this week, whether its message counts or not (`sunday` of `accepted` and `draft`). */
+    val sundayPlanId: Long? = null,
 ) {
     val weekEnd: LocalDate get() = weekStart.plusDays(6)
 }
@@ -87,6 +91,8 @@ class WeekViewService(
     private val weights: WeightService? = null,
     /** ADR 0022 F25.2: the dates of the week that have a Garmin weigh-in (DONE); null = no weigh-in is read (a planned day is PLANNED). */
     private val weighIns: WeightQueries? = null,
+    /** ADR 0051 step 2: the Sunday message; null = none is served. */
+    private val messages: WeekMessageService? = null,
 ) {
     fun currentWeek(): LocalDate = IsoWeeks.mondayOf(LocalDate.now(clock.withZone(zone)))
 
@@ -149,11 +155,12 @@ class WeekViewService(
         val refKg = if (profile.carbGuide) weights?.trend(userId)?.let { it.goalKg ?: it.avg7Kg ?: it.latestKg } else null
         val shownItems = days.flatMap { it.workouts } + effective.filter { it.date == today }
         val fuel = shownItems.mapNotNull { w -> FuelAdvice.of(w, profile.carbGuide, refKg)?.let { w.id to it } }.toMap()
+        val sunday = messages?.of(userId, weekStart, ofWeek) { days.flatMap { it.workouts } }
         return WeekView(
             weekStart, view, accepted, draft, days, proposals,
             acceptedToday = effective.filter { it.date == today }.sortedBy { it.start },
             coachEnabled = profile.enabled, coachAvailable = status.available, providerName = status.providerName,
-            fuel = fuel,
+            fuel = fuel, message = sunday?.message, sundayPlanId = sunday?.sundayPlanId,
         )
     }
 

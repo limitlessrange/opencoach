@@ -40,6 +40,8 @@ import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.Loader
 import dev.opencoach.mobile.text.PlanText
 import dev.opencoach.mobile.ui.LocalLang
+import dev.opencoach.mobile.ui.LocalRegular
+import dev.opencoach.mobile.text.CompositionChart
 import dev.opencoach.mobile.ui.theme.Gc
 
 /**
@@ -82,7 +84,8 @@ private fun WeightContent(r: WeightResponse, card: Boolean, wide: Boolean, modif
                     if (!wide) WeightMini(r, 120.dp, 36.dp)
                 }
                 Text(listOfNotNull(view.trend, view.goal).joinToString(" "), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
-                if (wide) Box(Modifier.padding(top = 8.dp)) { WeightMini(r, 320.dp, 72.dp) }
+                // 360 on a wide window as the charts under it and as on the web (#182.3); the phone keeps 320, which fits its column.
+                if (wide) Box(Modifier.padding(top = 8.dp)) { WeightMini(r, (if (LocalRegular.current) CompositionChart.WIDTH_WIDE else CompositionChart.WIDTH).dp, 72.dp) }
                 Text(view.foot.orEmpty(), style = Gc.type.footnote, color = c.ink3, modifier = Modifier.padding(top = 2.dp))
             }
         }

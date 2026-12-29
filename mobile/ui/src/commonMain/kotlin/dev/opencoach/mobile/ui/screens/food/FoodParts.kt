@@ -32,8 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -53,6 +51,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTag
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.platform.withGcIme
 import dev.opencoach.mobile.ui.components.spokenAs
@@ -81,9 +81,12 @@ import dev.opencoach.mobile.text.FoodField
 import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.text.Lede
 import dev.opencoach.mobile.text.Meter
+import dev.opencoach.mobile.text.Nova
 import dev.opencoach.mobile.ui.LocalLang
+import dev.opencoach.mobile.ui.textFocus
 import dev.opencoach.mobile.ui.components.Spinner
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.pressScale
 import dev.opencoach.mobile.ui.screens.settings.FormTextField
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
@@ -146,11 +149,11 @@ private const val BACK_ARROW = "‹"
 /** The tag of the chevron of a [Verb] that opens a block (a position test finds it by it). */
 internal const val VERB_CHEVRON_TAG = "verb-chevron"
 
-/** An ink 600 text verb, at least 44 pt high. [expanded] (null = it opens nothing in place) draws the disclosure chevron after the words. */
+/** A text verb, `accent-text` 600 (#220; a destructive one passes `ink`), at least 44 pt high. [expanded] (null = it opens nothing in place) draws the disclosure chevron after the words. */
 @Composable
 internal fun Verb(
     text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, expanded: Boolean? = null,
-    color: androidx.compose.ui.graphics.Color = Gc.colors.ink,
+    color: androidx.compose.ui.graphics.Color = dev.opencoach.mobile.ui.components.verbColor(),
     /** The plain verb of a pair with a control in a shape ("Niet gegeten" above "Gegeten"): at an accessibility size no larger than the words in that shape (system.md 15.2). */
     inShape: Boolean = false,
     onClick: () -> Unit,
@@ -298,7 +301,7 @@ internal fun FoodTextArea(label: String, flow: StateFlow<String>, onChange: (Str
             textStyle = Gc.type.body.copy(color = c.ink),
             cursorBrush = SolidColor(c.ink),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default).withGcIme(),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.textFocus().semantics { contentDescription = label },
             decorationBox = { inner ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 96.dp).clip(Gc.shapes.control).background(c.surface2)
@@ -360,41 +363,54 @@ internal fun androidx.compose.ui.text.TextStyle.hyphenated(): androidx.compose.u
 
 /** A row that is one tap target (a result, a recent item, a recipe): name, a second line, › at the end. */
 @Composable
-internal fun PickRow(title: String, second: String?, spoken: String, tag: String? = null, focus: FocusRequester? = null, onClick: () -> Unit) {
+internal fun PickRow(title: String, second: String?, spoken: String, tag: String? = null, focus: ClickFocus? = null, chip: Nova.Chip? = null, onClick: () -> Unit) {
     val c = Gc.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (focus != null) Modifier.clickFocus(focus) else Modifier).gcClickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (tag != null) testTag = tag }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             dev.opencoach.mobile.ui.components.BreakText(title, style = Gc.type.subheadRegular.hyphenated(), color = c.ink)
-            if (second != null) dev.opencoach.mobile.ui.components.BreakText(second, style = Gc.type.footnote, color = c.ink2)
+            SecondLine(second, chip)
         }
         // At an accessibility size the › (decoration) goes: the name gets the whole width and no word of it breaks.
         if (!Gc.a11y.accessibilitySize) Text("›", style = Gc.type.takeaway, color = c.ink3, modifier = Modifier.padding(start = 12.dp).clearAndSetSemantics { })
     }
 }
 
+/** A pick row's second line; with a NOVA group (#238) the chip stands at its end and moves to its own line when it does not fit. */
+@Composable
+internal fun SecondLine(second: String?, chip: Nova.Chip?, style: androidx.compose.ui.text.TextStyle = Gc.type.footnote) {
+    if (chip != null) EntryNoteLine(second, chip, 0L, chipTag = SEARCH_CHIP_TAG, noteColor = Gc.colors.ink2)
+    else if (second != null) dev.opencoach.mobile.ui.components.BreakText(second, style = style, color = Gc.colors.ink2)
+}
+
+/** Test tag of the NOVA chip on a search row, a recent row and the amount step. */
+internal const val SEARCH_CHIP_TAG = "food.search.nova"
+
 /** The pane's one ink capsule (a spinner takes its place while the request runs). */
 @Composable
 internal fun CommitCapsule(text: String, busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val c = Gc.colors
     val outline = LocalCommitOutline.current
+    val shape = dev.opencoach.mobile.ui.theme.lineCapsule(Gc.type.takeaway.inShape(), 10.dp, 52.dp)
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (busy) Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) { Spinner() }
-        else if (outline) Box(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.capsule).border(SecondaryEdgeWidth, c.secondaryEdge(enabled), Gc.shapes.capsule)
-                .gcClickable(role = Role.Button, enabled = enabled, shape = Gc.shapes.capsule, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(text, style = Gc.type.takeaway.inShape(), color = c.ink, textAlign = TextAlign.Center) }
-        else {
+        else if (outline) {
+            val source = remember { MutableInteractionSource() }
+            Box(
+                Modifier.fillMaxWidth().pressScale(source).heightIn(min = 48.dp).clip(shape).border(SecondaryEdgeWidth, c.secondaryEdge(enabled), shape)
+                    .gcClickable(role = Role.Button, enabled = enabled, interactionSource = source, shape = shape, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(text, style = Gc.type.takeaway.inShape(), color = c.ink, textAlign = TextAlign.Center) }
+        } else {
             // V5-3 §2.5: no edge; the light Primary is a lighter ink while pressed (a disabled one: neither).
             val source = remember { MutableInteractionSource() }
             val pressed by source.collectIsPressedAsState()
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.capsule).background(if (enabled) c.primaryFill(pressed) else c.surface2)
-                    .gcClickable(role = Role.Button, enabled = enabled, interactionSource = source, shape = Gc.shapes.capsule, ring = c.onAccent, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().pressScale(source).heightIn(min = 48.dp).clip(shape).background(if (enabled) c.primaryFill(pressed) else c.surface2)
+                    .gcClickable(role = Role.Button, enabled = enabled, interactionSource = source, shape = shape, ring = c.onAccent, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(text, style = Gc.type.takeaway.inShape(), color = if (enabled) c.onAccent else c.ink3, textAlign = TextAlign.Center) }
         }

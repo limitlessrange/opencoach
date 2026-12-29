@@ -29,6 +29,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import dev.opencoach.mobile.text.BurnedLog
+import dev.opencoach.mobile.ui.screens.today.LogBlock
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +62,7 @@ import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.PlannedFocusTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import dev.opencoach.mobile.state.message
 import dev.opencoach.mobile.text.EmptyPages
 import dev.opencoach.mobile.text.FoodText
@@ -72,6 +76,8 @@ import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.CairnPullBox
 import dev.opencoach.mobile.ui.components.ErrorState
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcDayPager
 import dev.opencoach.mobile.ui.components.GcLede
@@ -105,10 +111,15 @@ private val WIDE = 940.dp
  * incomplete toggle and the Open Food Facts attribution. From a content width of 940 pt the add flow is docked on the right.
  */
 @Composable
-fun FoodDayScreen(food: FoodStore, add: FoodAddStore, nav: FoodNav, startDate: String?, coach: CoachStore? = null) {
+fun FoodDayScreen(food: FoodStore, add: FoodAddStore, nav: FoodNav, startDate: String?, coach: CoachStore? = null, givesBack: Boolean = false) {
     val lang = LocalLang.current
     val state by food.day.state.collectAsState()
     val date by food.date.collectAsState()
+    // A day page pushed over another screen (Gewicht's door, a day of Week) uses the tab's store: it gives the tab its day back when it leaves.
+    if (givesBack) {
+        val before = remember { food.keepVisit() }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { food.restore(before) } }
+    }
     LaunchedEffect(startDate) { food.open(startDate ?: food.takeRequestedDay()) }
     // F15.7b: the line of "Maak dit je vaste ..." belongs to the visit of one day.
     LaunchedEffect(date) { coach?.clearFixedMade() }
@@ -290,10 +301,21 @@ private fun DayContent(
             if (notCounted.isNotEmpty()) GarminGroup(food, notCounted, counted = true)
             if (hidden.isNotEmpty()) GarminGroup(food, hidden, counted = false)
         }
+        // ADR 0022 F40: a day before today says why it counts or not, right above the tick, with the block of "Gegeten en verbrand".
+        val logSaving by food.dayLogSaving.collectAsState()
+        val log = BurnedLog.pageView(lang, day, food.today(), logSaving)
+        var logFocused by remember(day.date) { mutableStateOf(false) }
+        val logShown by rememberUpdatedState(log != null)
+        val tickFocus = remember { ClickFocus() }
+        // The block goes when the answer says the tick's own thing (MARKED): focus that was on its button moves to the tick.
+        LaunchedEffect(log != null) { if (log == null && logFocused) { logFocused = false; runCatching { tickFocus.request() } } }
+        log?.let {
+            LogBlock(day.date, it, food::tapDayLog, { _, on -> if (on) logFocused = true else if (logShown) logFocused = false }, Modifier.padding(top = 20.dp))
+        }
         if (day.intakeSource != IntakeSource.NONE) {
             Column(Modifier.padding(top = 16.dp)) {
                 val incomplete = override ?: day.incomplete
-                GcToggleRow(lang.food["food.incomplete"], incomplete, { food.setIncomplete(!incomplete) }, supporting = lang.food["food.incompleteNote"], kind = ToggleKind.Checkbox)
+                GcToggleRow(lang.food["food.incomplete"], incomplete, { food.setIncomplete(!incomplete) }, Modifier.clickFocus(tickFocus), supporting = lang.food["food.incompleteNote"], kind = ToggleKind.Checkbox)
                 if (incompleteFailed) ResultLine(lang.food["food.saveFailed"], action = lang.food["food.saveRetry"], onAction = { food.setIncomplete(!incomplete) })
             }
         }
@@ -391,17 +413,24 @@ private fun SlotSection(
     val plannedFocus by food.plannedFocus.collectAsState()
     // F35.5c: after a 404 on a skip the meal may be gone: focus goes to this slot's heading.
     val headFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // #129: a heading is no Tab stop. It can take focus only while a planned focus asks for it, and keeps that until focus moves on.
+    var headAsked by remember { mutableStateOf(false) }
+    var headFocused by remember { mutableStateOf(false) }
     LaunchedEffect(plannedFocus) {
         val p = plannedFocus
-        if (p != null && p.target == PlannedFocusTarget.HEADING && p.slot == g.slot) { runCatching { headFocus.requestFocus() }; food.plannedFocusTaken() }
+        if (p != null && p.target == PlannedFocusTarget.HEADING && p.slot == g.slot) { headAsked = true; food.plannedFocusTaken() }
     }
+    LaunchedEffect(headAsked) { if (headAsked) runCatching { headFocus.requestFocus() } }
+    val headTarget = Modifier.focusRequester(headFocus)
+        .onFocusChanged { if (it.isFocused) headFocused = true else if (headFocused) { headFocused = false; headAsked = false } }
+        .then(if (headAsked) Modifier.focusable() else Modifier)
     Column(Modifier.fillMaxWidth()) {
         val headSemantics: androidx.compose.ui.semantics.SemanticsPropertyReceiver.() -> Unit = { heading(); contentDescription = FoodText.plain(listOfNotNull(name, total).joinToString(", ")) }
         // Slot totals are `num` (640, tabular) in ink2 (food.md 3.1); at accessibility sizes the total goes under the title.
-        if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).focusRequester(headFocus).focusable().clearAndSetSemantics(headSemantics)) {
+        if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).then(headTarget).clearAndSetSemantics(headSemantics)) {
             Text(name, style = Gc.type.takeaway, color = Gc.colors.ink)
             if (total != null) Text(total, style = Gc.type.num, color = Gc.colors.ink2, softWrap = false)
-        } else Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).focusRequester(headFocus).focusable().clearAndSetSemantics(headSemantics)) {
+        } else Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).then(headTarget).clearAndSetSemantics(headSemantics)) {
             Text(name, style = Gc.type.takeaway, color = Gc.colors.ink, modifier = Modifier.weight(1f))
             if (total != null) Text(total, style = Gc.type.num, color = Gc.colors.ink2, softWrap = false)
         }

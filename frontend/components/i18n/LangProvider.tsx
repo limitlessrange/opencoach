@@ -25,10 +25,16 @@ export function LangProvider({ initial, children }: { initial: Lang; children: R
   );
 }
 
+// The promise a render once waited for, kept beside the dictionary: a render that used it goes on using it, also after it resolved
+// (React then answers at once). A language that was loaded already never gets one, so it never suspends.
+const waited: Partial<Record<Lang, Promise<Dict>>> = {};
+
 function LangProviderInner({ initial, children }: { initial: Lang; children: ReactNode }) {
   const router = useRouter();
   const [lang, setLangState] = useState<Lang>(initial);
-  if (!dictionaries[lang]) use(loadDictionary(lang));
+  if (!dictionaries[lang]) waited[lang] ??= loadDictionary(lang);
+  const loading = waited[lang];
+  if (loading) use(loading);
   setActiveLang(lang);
 
   const setLang = useCallback(

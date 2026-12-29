@@ -109,7 +109,57 @@ class StubEffectScenarioTest {
         fun effects(group: List<Session>, morningOf: (Session) -> LocalDate) = M.entries.map { effect(it, group, morningOf) }
 
         fun ofType(typeKey: String) = sessions.filter { it.typeKey == typeKey }
+
+        // ADR 0008 amendment #337: the four kinds of card, each as the metrics that count. A metric without a value here does not count.
+
+        fun typeCard(typeKey: String): List<Counted> {
+            val eligible = ofType(typeKey).filter { eligibleMorning1(it) }
+            return counting(effects(eligible) { morning1(it) }, eligible.map { morning1(it) }, otherMornings(typeKey))
+        }
+
+        /** Only the metrics below normal can count. */
+        fun recoveryCard(typeKey: String): List<Counted> {
+            val eligible = ofType(typeKey).filter { eligibleMorning2(it) }
+            val second = effects(eligible) { morning1(it).plusDays(1) }.filter { it.effectSd != null }.map { it.metric }
+            val dips = effects(eligible) { morning1(it) }.filter { it.metric in second && it.worse }
+            return counting(dips, eligible.map { morning1(it) }, otherMornings(typeKey))
+        }
+
+        fun timeOfDayCard(typeKey: String): List<Counted> {
+            val eligible = ofType(typeKey).filter { eligibleMorning1(it) }
+            val early = eligible.filter { it.start.atZone(ZONE).toLocalTime() < LocalTime.NOON }
+            val late = eligible.filter { it.start.atZone(ZONE).toLocalTime() >= LocalTime.of(17, 0) }
+            val differences = effects(late) { morning1(it) }.zip(effects(early) { morning1(it) }) { l, e ->
+                Effect(l.metric, minOf(l.sampleSize, e.sampleSize), l.effectSd?.let { a -> e.effectSd?.let { b -> a - b } })
+            }
+            return counting(differences, late.map { morning1(it) }, early.map { morning1(it) })
+        }
+
+        fun backToBackCard(typeKey: String): List<Counted> {
+            val days = ofType(typeKey).map { localDate(it.start) }.toSet()
+            val (second, single) = ofType(typeKey).filter { eligibleMorning1(it) }.partition { localDate(it.start).minusDays(1) in days }
+            return counting(effects(second) { morning1(it) }, second.map { morning1(it) }, single.map { morning1(it) })
+        }
+
+        /** From the first morning after the type to today, without any morning after a session of it. */
+        private fun otherMornings(typeKey: String): List<LocalDate> {
+            val own = ofType(typeKey).map { morning1(it) }.toSet()
+            return dates.filter { it >= own.min() && it !in own }
+        }
+
+        private fun counting(shown: List<Effect>, with: List<LocalDate>, without: List<LocalDate>): List<Counted> = shown.filter { it.clear }.mapNotNull { effect ->
+            fun readings(mornings: List<LocalDate>) = mornings.distinct().mapNotNull { d -> z(effect.metric, d)?.let { d to it } }
+            StubChance.verdict(readings(with), readings(without), up = requireNotNull(effect.effectSd) > 0)?.let { Counted(effect, fixedDays = it) }
+        }
     }
+
+    /** A metric that counts, and whether it may also be the weekday. */
+    private class Counted(val effect: Effect, val fixedDays: Boolean) {
+        override fun toString() = "${effect.metric} ${(requireNotNull(effect.effectSd) * 10).roundToInt() / 10.0}${if (fixedDays) " fixedDays" else ""}"
+    }
+
+    /** What the card names: the largest effect that counts. */
+    private fun List<Counted>.headline(): Counted? = maxByOrNull { abs(requireNotNull(it.effect.effectSd)) }
 
     private class Effect(val metric: M, val sampleSize: Int, val effectSd: Double?) {
         val clear get() = effectSd != null && abs(effectSd) >= CLEAR_SD
@@ -126,7 +176,7 @@ class StubEffectScenarioTest {
     // ---- S2 ----
 
     @Test
-    fun `S2 the Sunday after a rhythm Saturday run has HRV 8 ms lower and resting HR 3 bpm higher than that day's normal, Monday is normal`() {
+    fun `S2 the Sunday after a rhythm Saturday run has HRV 12 ms lower and resting HR 7 bpm higher than a quiet night, Monday is normal`() {
         StubHarness().use { stub ->
             val model = Model(stub)
             val noise = Noise(stub.seed)
@@ -138,14 +188,15 @@ class StubEffectScenarioTest {
             val dipSundays = saturdays.map { it.plusDays(1) }.filter { !it.isAfter(TODAY) && adr.hrvLastNight(it) != null }
             assertThat(dipSundays).describedAs("Sundays after a Saturday run").hasSizeGreaterThanOrEqualTo(8)
             dipSundays.forEach { sunday ->
-                val hrvNormal = 56 + (8 * noise.signed(sunday, "hrv")).roundToInt()
-                assertThat(adr.hrvLastNight(sunday)).describedAs("HRV on $sunday").isEqualTo(hrvNormal - 8)
-                val rhrNormal = 53 + (2 * noise.signed(sunday, "rhr")).roundToInt()
+                val hrvQuiet = 56 + (3 * noise.signed(sunday, "hrv")).roundToInt()
+                assertThat(adr.hrvLastNight(sunday)).describedAs("HRV on $sunday").isEqualTo(hrvQuiet - 12)
+                val rhrQuiet = 53 + noise.signed(sunday, "rhr").roundToInt()
                 // No resting HR is served at the start of history (onboarding).
-                adr.restingHr(sunday)?.let { assertThat(it).describedAs("resting HR on $sunday").isEqualTo(rhrNormal + 3) }
+                adr.restingHr(sunday)?.let { assertThat(it).describedAs("resting HR on $sunday").isEqualTo(rhrQuiet + 7) }
                 val monday = sunday.plusDays(1)
-                // (A Monday inside the yoga week or the streak has that scenario's values.)
-                if (!monday.isAfter(TODAY) && adr.hrvLastNight(monday) != null && Scenarios.rhythmDay(ChronoUnit.DAYS.between(TODAY, monday))) {
+                // (A Monday inside the yoga week or the streak, or after a Sunday of basketball, has that scenario's values.)
+                val sundayRel = ChronoUnit.DAYS.between(TODAY, sunday)
+                if (!monday.isAfter(TODAY) && adr.hrvLastNight(monday) != null && Scenarios.rhythmDay(sundayRel + 1) && Scenarios.roundDay(sundayRel, DayOfWeek.SUNDAY) == null) {
                     val normal = 56 + (8 * noise.signed(monday, "hrv")).roundToInt()
                     assertThat(adr.hrvLastNight(monday)).describedAs("HRV on Monday $monday").isIn(normal, 48 + (2 * noise.signed(monday, "hrv")).roundToInt())
                 }
@@ -165,9 +216,11 @@ class StubEffectScenarioTest {
                 // ADR 0008 section 1: OK when some metric has >= 5 sessions in both groups.
                 assertThat(M.entries.indices.any { m1[it].sampleSize >= MIN_SESSIONS && m2[it].sampleSize >= MIN_SESSIONS }).describedAs(label).isTrue()
                 assertThat(runs.size).describedAs(label).isGreaterThanOrEqualTo(MIN_SESSIONS)
-                // recoveredBy = MORNING_2: something below normal at morning 1 (HRV, resting HR), nothing at morning 2.
                 assertThat(m1.filter { it.worse }.map { it.metric }).describedAs(label).contains(M.HRV, M.RESTING_HR)
-                assertThat(m2.filter { it.worse }).describedAs(label).isEmpty()
+                // recoveredBy = MORNING_2 (amendment #337 point 4): of the dips proven at morning 1, none is left at morning 2.
+                val proven = model.recoveryCard("running").map { it.effect.metric }
+                assertThat(proven).describedAs(label).isNotEmpty()
+                assertThat(m2.filter { it.worse && it.metric in proven }).describedAs(label).isEmpty()
             }
         }
     }
@@ -190,17 +243,21 @@ class StubEffectScenarioTest {
     }
 
     @Test
-    fun `S3 the Wednesday after a Tuesday strength session has a sleep score 6 below that day's normal`() {
+    fun `S3 the night after strength has a sleep score 6 below a quiet night on a Tuesday evening and 6 above it on a Thursday morning`() {
         StubHarness().use { stub ->
             val model = Model(stub)
             val noise = Noise(stub.seed)
             val adr = Adr0004.fromServed(stub)
-            val wednesdays = model.ofType("strength_training").filter { local(it.start).dayOfWeek == DayOfWeek.TUESDAY }
-                .map { model.localDate(it.start).plusDays(1) }.filter { !it.isAfter(TODAY) }
-            assertThat(wednesdays).hasSizeGreaterThanOrEqualTo(8)
-            wednesdays.forEach { wednesday ->
-                val normal = 70 + (10 * noise.signed(wednesday, "sleep")).roundToInt()
-                assertThat(adr.sleepScore(wednesday)).describedAs("sleep score on $wednesday").isEqualTo(normal - 6)
+            for ((weekday, shift) in mapOf(DayOfWeek.TUESDAY to -6, DayOfWeek.THURSDAY to 6)) {
+                // (The first day of the streak follows a strength session, but its night is the streak's.)
+                val mornings = model.ofType("strength_training").filter { local(it.start).dayOfWeek == weekday }
+                    .map { model.localDate(it.start).plusDays(1) }
+                    .filter { !it.isAfter(TODAY) && adr.sleepScore(it) != null && Scenarios.rhythmDay(ChronoUnit.DAYS.between(TODAY, it)) }
+                assertThat(mornings).describedAs("mornings after a $weekday").hasSizeGreaterThanOrEqualTo(8)
+                mornings.forEach { morning ->
+                    val quiet = 70 + (4 * noise.signed(morning, "sleep")).roundToInt()
+                    assertThat(adr.sleepScore(morning)).describedAs("sleep score on $morning").isEqualTo(quiet + shift)
+                }
             }
         }
     }
@@ -286,6 +343,34 @@ class StubEffectScenarioTest {
         }
     }
 
+    // ---- S1 to S4 on the chance bar (ADR 0008 amendment #337 point 8) ----
+
+    /**
+     * The noise of the stub hangs on the date, so one week of dates proves little: five months of them. Not every date can hold: the window has about ten
+     * nights of a scenario, and an unlucky noise in a few of them keeps a card under the bar.
+     */
+    @Test
+    fun `S1 to S4 the served seed shows every kind of card CLEAR on the chance bar, on at least 95 percent of the dates`() {
+        val dates = (-30L..120L).map { NOW.plus(it, ChronoUnit.DAYS) }
+        val missing = mapOf("S1 better" to mutableListOf<String>(), "S1 worse" to mutableListOf(), "S2" to mutableListOf(), "S3" to mutableListOf(), "S4" to mutableListOf())
+        for (now in dates) {
+            StubHarness(seed = DEFAULT_SEED, clock = MutableClock(now)).use { stub ->
+                val model = Model(stub)
+                fun expect(card: String, counted: List<Counted>, asIntended: (Counted) -> Boolean) {
+                    if (counted.headline()?.let(asIntended) != true) missing.getValue(card) += "${model.today} ${model.today.dayOfWeek} $counted"
+                }
+                // yoga and basketball fall on other weekdays every round; the run and the strength sessions never do
+                expect("S1 better", model.typeCard("yoga")) { it.effect.better && !it.fixedDays }
+                expect("S1 worse", model.typeCard("basketball")) { it.effect.worse && !it.fixedDays }
+                expect("S2", model.recoveryCard("running")) { it.effect.worse && it.fixedDays }
+                expect("S3", model.timeOfDayCard("strength_training")) { it.effect.worse && it.fixedDays }
+                expect("S4", model.backToBackCard("basketball")) { it.effect.worse && !it.fixedDays }
+            }
+        }
+        val report = missing.entries.joinToString("\n") { (card, misses) -> "$card misses ${misses.size} of ${dates.size}: $misses" }
+        assertThat(missing.values).describedAs(report).allMatch { it.size * 20 <= dates.size }
+    }
+
     // ---- S6 ----
 
     private val json = JsonMapper.builder().build()
@@ -364,6 +449,9 @@ class StubEffectScenarioTest {
     private companion object {
         const val MIN_SESSIONS = 5
         const val CLEAR_SD = 0.5
+
+        /** What `docker compose --profile stub` serves. */
+        const val DEFAULT_SEED = 20_260_101L
         val GMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     }
 }

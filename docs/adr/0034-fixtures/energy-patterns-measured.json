@@ -1,0 +1,39 @@
+{
+  "state" : "OK",
+  "loggingDays" : 49,
+  "since" : "2026-08-20",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 95
+  },
+  "cards" : [ ],
+  "progress" : [ ],
+  "unclear" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    }
+  } ],
+  "momentEffects" : [ ],
+  "measured" : {
+    "neededDays" : 30,
+    "days" : 94,
+    "excluded" : [ ],
+    "cards" : [ {
+      "value" : "SLEEP",
+      "part" : "MIND",
+      "direction" : "LOWER",
+      "lowDays" : 29,
+      "highDays" : 27
+    }, {
+      "value" : "STRESS",
+      "part" : "FEELING",
+      "direction" : "LOWER",
+      "lowDays" : 38,
+      "highDays" : 29
+    } ],
+    "unclear" : [ "WAKE", "LOWEST" ]
+  }
+}

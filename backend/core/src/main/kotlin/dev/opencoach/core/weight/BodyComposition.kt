@@ -3,7 +3,6 @@ package dev.opencoach.core.weight
 import dev.opencoach.core.weight.port.WeightReading
 import dev.opencoach.core.weight.port.WeightSource
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /** ADR 0036 section 3: where the 28-day weight change sits. Fat against lean mass (everything that is not fat). */
@@ -33,16 +32,10 @@ data class Composition(
     val waterPct: Double? = null,
     /** ADR 0037 section 3: every composition day in the 90-day window, oldest first. */
     val points: List<CompositionPoint> = emptyList(),
-    /** ADR 0037 C5: non-null exactly when [fatChangePerWeekKg] / [muscleChangePerWeekKg] is. */
-    val fatLine: TrendLine? = null,
-    val muscleLine: TrendLine? = null,
 )
 
 /** One composition day for the charts (ADR 0037 section 3); [waterPct] is null when that reading had none. */
 data class CompositionPoint(val date: LocalDate, val fatKg: Double, val muscleKg: Double, val waterPct: Double?)
-
-/** The 28-day Theil-Sen line of one series, from its first to its last composition day in the window (ADR 0037 C5). */
-data class TrendLine(val fromDate: LocalDate, val fromKg: Double, val toDate: LocalDate, val toKg: Double)
 
 /** ADR 0036, pure. Composition never feeds a target or the expenditure estimate (L1). */
 object BodyComposition {
@@ -109,19 +102,7 @@ object BodyComposition {
             course = course(verdict, direction),
             waterPct = latest.waterPct,
             points = days.map { CompositionPoint(it.date, it.fatKg, it.muscleKg, it.waterPct) },
-            fatLine = trendLine(fat, days, today).takeIf { clear },
-            muscleLine = trendLine(muscle, days, today).takeIf { clear },
         )
-    }
-
-    /** ADR 0037 C5: [slope]'s line from its first day to the last composition day in the 28-day window; null without a full line. */
-    private fun trendLine(slope: WeightSlope, days: List<Day>, today: LocalDate): TrendLine? {
-        val from = slope.firstDay ?: return null
-        val intercept = slope.interceptKg ?: return null
-        val perDay = slope.kgPerDay ?: return null
-        val windowStart = today.minusDays(WeightSlopes.WINDOW_DAYS - 1L)
-        val to = days.lastOrNull { !it.date.isBefore(windowStart) }?.date ?: return null
-        return TrendLine(from, intercept, to, intercept + perDay * ChronoUnit.DAYS.between(from, to))
     }
 
     /** Section 3 steps 2 and 3 on unrounded slopes (kg per week) of weight [w], fat [f] and lean [l]. */

@@ -110,6 +110,9 @@ object PlannerPrompts {
         "M2: the same recipe at most ${Guardrails.MAX_SAME_RECIPE} times a week.",
     )
 
+    /** ADR 0051 H30: what the person reads first, in the Sunday message and above the week. The workouts stand under it, so it never lists them. */
+    const val FOCUS_RULE = "focus tells the person why the week looks like this: at most two short sentences, about 110 characters together, no list of the workouts."
+
     fun draftSystem(language: String): String = """
         You are the training coach of one person. You plan their week of workouts in their free time and, when recipes are given, their meals.
         Deterministic rules guard the plan; you cannot overrule them, so follow every rule in the context's "rules" list. Respect the body signals:
@@ -121,6 +124,7 @@ object PlannerPrompts {
         Answer with one JSON object only, no prose, no code fence, in exactly this shape:
         {"focus": string, "workouts": [{"date": "YYYY-MM-DD", "kind": string, "title": string, "intensity": "EASY|NORMAL|HARD", "start": "HH:mm", "minutes": number, "why": string}], "restDays": ["YYYY-MM-DD"], "meals": [{"date": "YYYY-MM-DD", "slot": "BREAKFAST|LUNCH|DINNER|SNACK", "recipeId": string, "servings": number}]}
         "kind" is one of ${PlannedKind.entries.joinToString("|") { it.name }}. Times are local wall-clock times. Write focus, title and why in ${languageName(language)}, short and plain.
+        $FOCUS_RULE
     """.trimIndent()
 
     fun draftUser(ctx: CoachContext): String =

@@ -363,7 +363,14 @@ export function CheckInPanel({
               {/* no mark for a spot that is no longer open: an empty ring would say "licht" */}
               {severity && <SeverityMark severity={severity} />}
               <Link className="v4-q-name" href={`/body/${part}`}>
-                {name} <span aria-hidden="true">›</span>
+                {/* #324: one run of text, so the "›" follows the last word of a name of two lines (a flex link gave each its own box) */}
+                <span>
+                  {name}
+                  {NBSP}
+                  <span className="v4-q-go" aria-hidden="true">
+                    ›
+                  </span>
+                </span>
               </Link>
               <span className="v4-q-d">
                 {kindWord(t, spot?.kind ?? q.kind)}

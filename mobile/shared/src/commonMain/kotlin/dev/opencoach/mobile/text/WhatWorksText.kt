@@ -14,6 +14,7 @@ import dev.opencoach.mobile.api.MetricEffect
 import dev.opencoach.mobile.api.PainPattern
 import dev.opencoach.mobile.api.PainPatterns
 import dev.opencoach.mobile.api.PatternDirection
+import dev.opencoach.mobile.api.RecoveredBy
 import dev.opencoach.mobile.api.Valence
 import dev.opencoach.mobile.format.formatSigned
 import dev.opencoach.mobile.format.formatTypeKey
@@ -44,21 +45,25 @@ data class EffectModel(
     /** The card standing alone, for "Na basketbal · het bewijs". */
     val name: String,
     val metric: EffectMetric,
-    /** "Rusthartslag 3,4 bpm hoger". */
+    /** "Rusthartslag 3,4 bpm hoger"; a card that is not clear names no change: "HRV niet duidelijk anders". */
     val headline: String,
     /** "de ochtend erna" / "die dag". */
     val whenWords: String,
     /** A second line where the kind has one (RECOVERY: "Na 2 dagen weer normaal."). */
     val note: String?,
     val clear: Boolean,
-    /** duidelijk / klein. */
+    /** "duidelijk"; a card that is not clear says "nog geen duidelijk effect" here and nothing in [valenceWord] (one phrase, not two). */
     val sizeWord: String,
-    /** ADR 0008 valence as a neutral word; "nog geen duidelijk effect" for SMALL. */
-    val valenceWord: String,
+    /** ADR 0008 valence as a neutral word; null for a card that is not clear. */
+    val valenceWord: String?,
     /** "6 keer" / "15 en 14 keer". */
     val countText: String,
-    /** "5 van 6 hoger"; null when the API's numbers do not say it (two-group differences). */
+    /** "5 van 6 hoger"; null when the API's numbers do not say it (two-group differences) and always null beside a card that is not clear: a count in one direction would claim what the headline takes back. */
     val consistencyText: String?,
+    /** "Dit valt bijna altijd op vaste dagen in de week. ..." under the finding of a CLEAR card on fixed days; null otherwise. */
+    val fixedNote: String?,
+    /** Whether the evidence draws the strip: always for a clear card; a card that is not clear only when its mean lies inside the band (outside it the strip would contradict "niet duidelijk"). */
+    val showStrip: Boolean,
     val delta: Double,
     val effectSd: Double,
     /** Half the "geen verschil" band in the metric's own units (0.5 × the margin, ADR 0008 I3). */
@@ -74,7 +79,10 @@ data class EffectModel(
     val cardSpoken: String,
     /** What the iPad row says: the same without the note (the row draws none). */
     val rowSpoken: String,
-)
+) {
+    /** The size word stands bold and in ink only for a clear card: "nog geen duidelijk effect" under a bold line that says the same repeats it at full weight. */
+    val sizeWordBold: Boolean get() = clear
+}
 
 /** Not enough data yet (§7 ProgressRow): "Koude douche of ijsbad · Dagboek — 3 van 5". */
 data class ProgressModel(val id: String, val filter: EffectFilter, val name: String, val kindWord: String, val have: Int, val of: Int, val countText: String, val a11y: String)
@@ -86,23 +94,26 @@ data class BodyLogModel(val rows: List<BodyRowModel>, val quiet: Int, val waitin
 
 data class WhatWorksModel(
     val clear: List<EffectModel>,
-    val small: List<EffectModel>,
+    val notClear: List<EffectModel>,
     val waiting: List<ProgressModel>,
     val body: BodyLogModel?,
     val min: Int,
 ) {
-    val isEmpty: Boolean get() = clear.isEmpty() && small.isEmpty() && waiting.isEmpty()
+    val isEmpty: Boolean get() = clear.isEmpty() && notClear.isEmpty() && waiting.isEmpty()
 
-    /** Ranking order for the iPad list: clear first, then small (each already ranked). */
-    val ranked: List<EffectModel> get() = clear + small
+    /** Ranking order for the iPad list: clear first, then the ones that are not clear (each already ranked). */
+    val ranked: List<EffectModel> get() = clear + notClear
 
     fun filtered(filter: EffectFilter): WhatWorksModel = if (filter == EffectFilter.ALL) this else copy(
         clear = clear.filter { it.filter == filter },
-        small = small.filter { it.filter == filter },
+        notClear = notClear.filter { it.filter == filter },
         waiting = waiting.filter { it.filter == filter },
         body = body?.let { b -> b.copy(rows = b.rows.filter { it.filter == filter }, waiting = b.waiting.filter { it.filter == filter }) },
     )
 }
+
+/** What "Wat zie je?" says under the evidence of [e]: the explanation of the strip when there is one, else the one sentence (ADR 0008 amendment #337 point 6). */
+fun dev.opencoach.mobile.i18n.WhatWorksDict.evidenceExplain(e: EffectModel): String = if (e.showStrip) stripExplain(e.clear) else noStripExplain
 
 object WhatWorksText {
     /** The ADR 0008 §1 / ADR 0010 fixed margins, used when the API's numbers cannot give the margin back. */
@@ -140,17 +151,18 @@ object WhatWorksText {
     fun headline(metric: EffectMetric, delta: Double, lang: Lang): String =
         InsightText.metricChange(metric, delta, lang).replaceFirstChar { it.uppercaseChar() }
 
+    /** "duidelijk", or for a card that is not clear the one phrase "nog geen duidelijk effect" (ADR 0008 amendment 2026-12-28 point 6). */
     fun sizeWord(strength: InsightStrength?, lang: Lang): String =
-        if (strength == InsightStrength.CLEAR) lang.whatWorks.sizeClear else lang.whatWorks.sizeSmall
+        if (strength == InsightStrength.CLEAR) lang.whatWorks.sizeClear else lang.whatWorks.notClearYet
 
-    /** ADR 0008 valence as a neutral word; SMALL or no valence = "nog geen duidelijk effect". */
-    fun valenceWord(strength: InsightStrength?, valence: Valence?, lang: Lang): String {
+    /** ADR 0008 valence as a neutral word; null for a card that is not clear (its phrase stands in [sizeWord]) and for a clear one the server gave no valence. */
+    fun valenceWord(strength: InsightStrength?, valence: Valence?, lang: Lang): String? {
         val w = lang.whatWorks
-        if (strength != InsightStrength.CLEAR) return w.valenceNone
+        if (strength != InsightStrength.CLEAR) return null
         return when (valence) {
             Valence.BETTER -> w.valenceBetter
             Valence.WORSE -> w.valenceWorse
-            else -> w.valenceNone
+            else -> null
         }
     }
 
@@ -240,13 +252,17 @@ object WhatWorksText {
         } else {
             w.times(effectOf(main, h.metric)?.sampleSize ?: card.sampleSize)
         }
-        // TIME_OF_DAY's headline is a difference of two groups: no group's sameDirection describes it.
-        val consistency = if (card.kind == InsightKind.TIME_OF_DAY) null else consistency(effectOf(main, h.metric), h.delta, lang)
+        val clear = card.strength == InsightStrength.CLEAR
+        // TIME_OF_DAY's headline is a difference of two groups: no group's sameDirection describes it. Beside a card that is not clear a count in one direction would
+        // claim what the headline takes back: it stays behind the tap (the numbers of the evidence table).
+        val consistency = if (card.kind == InsightKind.TIME_OF_DAY || !clear) null else consistency(effectOf(main, h.metric), h.delta, lang)
         val metricLabel = InsightText.metricLabel(h.metric, lang)
-        val note = if (card.kind == InsightKind.RECOVERY) card.recoveredBy?.let { w.recovered(it, metricLabel) } else null
+        // a card that is not clear shows no dip, whatever the server said about the second morning (the web does the same)
+        val recovered = if (clear) card.recoveredBy else RecoveredBy.MORNING_1
+        val note = if (card.kind == InsightKind.RECOVERY) recovered?.let { w.recovered(it, metricLabel) } else null
         return build(
             id = card.id, kind = kind, name = nameOf(card, lang), shortName = shortNameOf(card, lang), metric = h.metric, delta = h.delta, effectSd = h.effectSd,
-            strength = card.strength, valence = h.valence, whenWords = w.nextMorning, note = note, count = count,
+            strength = card.strength, valence = h.valence, whenWords = w.nextMorning, note = note, count = count, fixedNote = InsightText.fixedDaysNote(card, lang),
             consistency = consistency, takeaway = InsightText.finding(card, min, lang) ?: headline(h.metric, h.delta, lang),
             leftOut = card.excludedOverlap.takeIf { it > 0 }?.let(w::leftOut), metrics = metricLines(main, lang), lang = lang,
         )
@@ -263,8 +279,8 @@ object WhatWorksText {
         return build(
             id = card.id, kind = EffectKind.JOURNAL, name = w.after(lang.dict.journal.items[card.item]?.inline ?: name), shortName = name, metric = h.metric, delta = h.delta, effectSd = h.effectSd,
             strength = card.strength, valence = h.valence, whenWords = if (h.metric in SAME_DAY) w.sameDay else w.nextMorning,
-            note = null, count = w.times(withEffect?.sampleSize?.takeIf { it > 0 } ?: card.sampleSize),
-            consistency = consistency(withEffect, h.delta, lang), takeaway = JournalText.finding(card, lang) ?: headline(h.metric, h.delta, lang),
+            note = null, count = w.times(withEffect?.sampleSize?.takeIf { it > 0 } ?: card.sampleSize), fixedNote = JournalText.fixedDaysNote(card, lang),
+            consistency = if (card.strength == InsightStrength.CLEAR) consistency(withEffect, h.delta, lang) else null, takeaway = JournalText.finding(card, lang) ?: headline(h.metric, h.delta, lang),
             leftOut = null, metrics = metricLines(with, lang), lang = lang,
         )
     }
@@ -272,21 +288,27 @@ object WhatWorksText {
     private fun build(
         id: String, kind: EffectKind, name: String, shortName: String, metric: EffectMetric, delta: Double, effectSd: Double, strength: InsightStrength?,
         valence: Valence?, whenWords: String, note: String?, count: String, consistency: String?, takeaway: String, leftOut: String?,
-        metrics: List<MetricLine>, lang: Lang,
+        metrics: List<MetricLine>, lang: Lang, fixedNote: String?,
     ): EffectModel {
         val w = lang.whatWorks
-        val headline = headline(metric, delta, lang)
+        val clear = strength == InsightStrength.CLEAR
+        // A card that is not clear names no change in numbers (ADR 0008 amendment 2026-12-28 point 2).
+        val headline = if (clear) headline(metric, delta, lang) else w.notClearHeadline(InsightText.metricLabel(metric, lang))
         val valenceWord = valenceWord(strength, valence, lang)
         val lead = "${w.kind(kind)}, $shortName. $headline $whenWords"
-        val size = sizeWord(strength, lang).lowercase()
+        val size = listOfNotNull(sizeWord(strength, lang).lowercase(), valenceWord).joinToString(", ")
+        // what the row says after the finding: the note line it draws (the phone card only), then the fixed-days sentence right after, as the web reads it
+        val fixed = fixedNote?.trimEnd('.')
+        val halfBand = halfBand(metric, delta, effectSd)
         return EffectModel(
             id = id, kind = kind, filter = filterOf(kind), kindLine = "${w.kind(kind)} · $shortName", name = name, metric = metric,
-            headline = headline, whenWords = whenWords, note = note, clear = strength == InsightStrength.CLEAR,
-            sizeWord = sizeWord(strength, lang), valenceWord = valenceWord, countText = count, consistencyText = consistency,
-            delta = delta, effectSd = effectSd, halfBand = halfBand(metric, delta, effectSd), signedDelta = signedDelta(metric, delta, lang),
+            headline = headline, whenWords = whenWords, note = note, clear = clear,
+            sizeWord = sizeWord(strength, lang), valenceWord = valenceWord, countText = count, consistencyText = consistency, fixedNote = fixedNote,
+            showStrip = clear || abs(delta) <= halfBand,
+            delta = delta, effectSd = effectSd, halfBand = halfBand, signedDelta = signedDelta(metric, delta, lang),
             takeaway = takeaway, leftOut = leftOut, metrics = metrics,
-            cardSpoken = spoken(w.cardA11y(if (note != null) "$lead. ${note.trimEnd('.')}" else lead, "$size, $valenceWord", count, consistency), lang),
-            rowSpoken = spoken(w.cardA11y(lead, "$size, $valenceWord", count, consistency), lang),
+            cardSpoken = spoken(w.cardA11y(listOfNotNull(lead, note?.trimEnd('.'), fixed).joinToString(". "), size, count, consistency), lang),
+            rowSpoken = spoken(w.cardA11y(listOfNotNull(lead, fixed).joinToString(". "), size, count, consistency), lang),
         )
     }
 
@@ -351,9 +373,9 @@ object WhatWorksText {
         val journalEffects = insights.journal.cards.mapNotNull { effect(it, lang) }
         fun rank(list: List<EffectModel>) = list.sortedByDescending { abs(it.effectSd) }
         val clear = rank(sessionEffects.filter { it.clear } + journalEffects.filter { it.clear })
-        val small = rank(sessionEffects.filter { !it.clear } + journalEffects.filter { !it.clear })
+        val notClear = rank(sessionEffects.filter { !it.clear } + journalEffects.filter { !it.clear })
         val waiting = (insights.cards.mapNotNull { progress(it, min, lang) } + insights.journal.cards.mapNotNull { progress(it, insights.journal.minDays, lang) })
             .sortedByDescending { it.have }
-        return WhatWorksModel(clear, small, waiting, painPatterns?.let { bodyLog(it, lang) }, min)
+        return WhatWorksModel(clear, notClear, waiting, painPatterns?.let { bodyLog(it, lang) }, min)
     }
 }

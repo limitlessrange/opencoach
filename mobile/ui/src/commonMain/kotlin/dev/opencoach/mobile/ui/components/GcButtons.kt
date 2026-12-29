@@ -54,13 +54,13 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.platform.testTag
 import dev.opencoach.mobile.ui.icons.GcIcons
-import dev.opencoach.mobile.ui.theme.GcCapsule
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.SecondaryEdgeWidth
 import dev.opencoach.mobile.ui.theme.secondaryEdge
@@ -70,7 +70,17 @@ import dev.opencoach.mobile.ui.theme.primaryFill
 // The one button (redesign R19): Material 3 Button / OutlinedButton / TextButton in the v4 skin. Capsules, 44 pt (52 pt for a
 // full-width commit), the label in the theme's `labelLarge` (= the scaled `GcType.button`), no ripple, no elevation.
 
-/** What a button is for: [Primary] is the screen's one ink commit (D6), [Secondary] an outlined action, [Plain] an ink text verb. */
+/**
+ * The colour of a text verb on this surface (#220): null = `accent-text` (`system.md` §2.7); a `<m>-tint` surface provides `ink`, because no
+ * contrast pair for `accent-text` on the tints has been measured and §2.7 gives the tint to its domain.
+ */
+internal val LocalVerbColor = compositionLocalOf<Color?> { null }
+
+/** The colour of a text verb here: what the surface asks for, else `accent-text`. */
+@Composable
+internal fun verbColor(): Color = LocalVerbColor.current ?: Gc.colors.accentText
+
+/** What a button is for: [Primary] is the screen's one ink commit (D6), [Secondary] an outlined action, [Plain] an `accent-text` text verb. */
 enum class ActionKind { Primary, Secondary, Plain }
 
 /** A glyph box that grows with its text role (HIG: a symbol scales with Dynamic Type), clamped to 1-2x so it never dwarfs the row. */
@@ -175,6 +185,9 @@ internal fun StepGlyph(up: Boolean) {
 
 internal const val STEP_GLYPH_TAG = "step-glyph"
 
+/** The edge of a [GcButton] with `heavy` (the web's `en-heavy`): 2.5 dp in `ink`. */
+internal val HeavyEdgeWidth = 2.5.dp
+
 /** The start padding of a Plain button's label ([GcButton]); a flush Plain button is shifted left by it (design pass S6). */
 private val PlainPadding = 10.dp
 
@@ -260,8 +273,20 @@ fun GcButton(
     icon: ImageVector? = null,
     /** A disclosure button: a trailing ⌄ (collapsed) or ⌃ (expanded) and the expand/collapse semantics; null = not a disclosure. */
     expanded: Boolean? = null,
+    /** A Plain verb that takes something away (Verwijderen, Ontkoppelen, Uitschakelen, Overal uitloggen): `ink`, not `accent-text` (#220). */
+    destructive: Boolean = false,
+    /** A Plain verb in a line of small text, not in a body row: it keeps the `button` role's size (14c, "the size of the line it stands in"). */
+    smallLine: Boolean = false,
+    /** A Secondary button that is the chosen one of a pair: its own 2 dp ink edge (the size does not change); the focus ring stands 2 dp inside it, so both show. */
+    chosen: Boolean = false,
+    /** A Secondary with the web's heavy outline (`en-secondary en-heavy`, ADR 0035 section 11.8): 2.5 dp `ink`; the size does not change. Only "Beginnen" and "Verder" of the check's card. */
+    heavy: Boolean = false,
 ) {
     val c = Gc.colors
+    // #330 14c: a Plain verb stands in body rows, so at an accessibility size its label grows on with `body` (53 at AX5) instead of stopping at
+    // the `button` role's AX3 cap of 40; Primary and Secondary stand in a shape and keep it.
+    val labelStyle = if (kind == ActionKind.Plain && !smallLine && Gc.a11y.accessibilitySize) Gc.type.body.copy(fontWeight = FontWeight(640)) else MaterialTheme.typography.labelLarge
+    val plainInk = if (destructive) c.ink else verbColor()
     val minHeight = if (fill && kind == ActionKind.Primary) 52.dp else 44.dp
     val flushStart = kind == ActionKind.Plain && !fill && (flush ?: LocalPlainFlush.current)
     val shift = if (flushStart) Modifier.layout { measurable, constraints ->
@@ -274,9 +299,11 @@ fun GcButton(
         .then(if (expanded != null) Modifier.semantics { if (expanded) collapse { false } else expand { false } } else Modifier)
     // A wrapped label at an accessibility size is taller than wide-ish: a capsule's corner radius then clips the first glyph (the "I" of
     // "Ik heb geen Garmin"). A Plain button has no fill, so a small radius costs nothing.
-    val shape = if (kind == ActionKind.Plain && Gc.a11y.accessibilitySize) androidx.compose.foundation.shape.RoundedCornerShape(8.dp) else GcCapsule
+    val shape = if (kind == ActionKind.Plain && Gc.a11y.accessibilitySize) androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+    // At least 52: a one-line button stretched to the height of the filled one beside it ("Foto") stays a full capsule.
+    else dev.opencoach.mobile.ui.theme.lineCapsule(labelStyle, if (kind == ActionKind.Plain) 8.dp else 10.dp, 52.dp)
     // #295: the keyboard focus ring, on the filled button in the colour of its label.
-    val ringed = size.gcFocusRing(enabled, shape, ring = if (kind == ActionKind.Primary) c.onAccent else null, material = true)
+    val ringed = size.gcFocusRing(enabled, shape, ring = if (kind == ActionKind.Primary) c.onAccent else if (chosen) c.accentText else null, material = true)
     val action = { if (!busy) onClick() }
     val align = if (flushStart) TextAlign.Start else TextAlign.Center
     val glyph = when (expanded) { true -> GcIcons.ChevronUp; false -> GcIcons.ChevronDown; null -> if (chevron) GcIcons.ChevronRight else null }
@@ -294,14 +321,14 @@ fun GcButton(
                 if (inlineGlyph) {
                     // #320: below the accessibility sizes the › is the one of the one-line button and of the rows around it
                     val box = if (Gc.a11y.accessibilitySize) null else gcIconSize(18.dp)
-                    TextWithGlyph(text, glyph, MaterialTheme.typography.labelLarge, LocalContentColor.current, Modifier.weight(1f, fill = false), align, everySize = true, glyphSize = box)
+                    TextWithGlyph(text, glyph, labelStyle, LocalContentColor.current, Modifier.weight(1f, fill = false), align, everySize = true, glyphSize = box)
                 } else {
                     if (icon != null) {
                         Icon(icon, contentDescription = null, modifier = Modifier.size(gcIconSize(20.dp)))
                         Spacer(Modifier.width(8.dp))
                     }
                     val probe = probeLayout(text)
-                    BreakText(text, style = MaterialTheme.typography.labelLarge, textAlign = align, modifier = Modifier.weight(1f, fill = false), onTextLayout = {
+                    BreakText(text, style = labelStyle, textAlign = align, modifier = Modifier.weight(1f, fill = false), onTextLayout = {
                         if (mayFollow && it.lineCount > 1) wrapped = true
                         probe(it)
                     })
@@ -318,21 +345,24 @@ fun GcButton(
             val source = remember { MutableInteractionSource() }
             val pressed by source.collectIsPressedAsState()
             Button(
-                onClick = action, modifier = ringed, enabled = enabled, shape = shape, interactionSource = source,
+                onClick = action, modifier = ringed.pressScale(source), enabled = enabled, shape = shape, interactionSource = source,
                 colors = ButtonDefaults.buttonColors(containerColor = c.primaryFill(pressed), contentColor = c.onAccent, disabledContainerColor = c.surface2, disabledContentColor = c.ink3),
                 border = null,
                 elevation = null, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             ) { content() }
         }
-        ActionKind.Secondary -> OutlinedButton(
-            onClick = action, modifier = ringed, enabled = enabled, shape = shape,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.ink, disabledContentColor = c.ink3),
-            border = BorderStroke(SecondaryEdgeWidth, c.secondaryEdge(enabled)),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        ) { content() }
+        ActionKind.Secondary -> {
+            val source = remember { MutableInteractionSource() }
+            OutlinedButton(
+                onClick = action, modifier = ringed.pressScale(source), enabled = enabled, shape = shape, interactionSource = source,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.ink, disabledContentColor = c.ink3),
+                border = if (heavy) BorderStroke(HeavyEdgeWidth, c.ink) else if (chosen) BorderStroke(2.dp, c.ink) else BorderStroke(SecondaryEdgeWidth, c.secondaryEdge(enabled)),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            ) { content() }
+        }
         ActionKind.Plain -> TextButton(
             onClick = action, modifier = ringed, enabled = enabled, shape = shape,
-            colors = ButtonDefaults.textButtonColors(contentColor = c.accentText, disabledContentColor = c.ink3),
+            colors = ButtonDefaults.textButtonColors(contentColor = plainInk, disabledContentColor = c.ink3),
             contentPadding = PaddingValues(horizontal = PlainPadding, vertical = 8.dp),
         ) { content() }
     } }
@@ -402,7 +432,7 @@ fun GcWeightPair(
 }
 
 /**
- * A consequential action set apart (D12): at least 24 pt of air, a hairline, a Plain ink verb and its consequence in words under it.
+ * A consequential action set apart (D12): at least 24 pt of air, a hairline, a Plain `ink` verb (#220: destructive) and its consequence in words under it.
  * The confirmation is the shell's native destructive dialog; this only draws the verb.
  */
 @Composable
@@ -410,7 +440,7 @@ fun SetApartAction(verb: String, note: String?, onClick: () -> Unit, modifier: M
     Column(modifier.fillMaxWidth().padding(top = Gc.spacing.s24)) {
         Hairline()
         Spacer(Modifier.height(Gc.spacing.s16))
-        GcButton(verb, onClick, kind = ActionKind.Plain, enabled = enabled)
+        GcButton(verb, onClick, kind = ActionKind.Plain, enabled = enabled, destructive = true)
         // The verb is flush with the column (S6), so its note starts at the same edge.
         if (note != null) Text(note, style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.padding(vertical = Gc.spacing.s4))
     }

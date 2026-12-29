@@ -27,6 +27,18 @@ class FoodStoreTest {
     private fun FoodStore.day(): FoodDay = assertIs<LoadState.Data<FoodDay>>(day.state.value).value
 
     @Test
+    fun `a pushed day does not take back a day a door asked for since`() = runTest {
+        val store = store(FoodBackend())
+        store.open(null)
+        advanceUntilIdle()
+        val visit = store.keepVisit()
+        store.open("2026-11-28")
+        store.showDay("2026-11-29")
+        store.restore(visit)
+        assertEquals("2026-11-29", store.date.value)
+    }
+
+    @Test
     fun `the Vandaag row reads today without a date`() = runTest {
         val backend = FoodBackend()
         val store = store(backend)

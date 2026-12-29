@@ -1,0 +1,189 @@
+<!doctype html>
+<!--
+  Energie looks ahead (issue #340): one mock for every picture. Not shipped, not binding. Invented person and data.
+  Built like 2026-12-27-energie-events.html: the web's own class names and its REAL style sheets (v5 tokens); the only new rules are the `la-`
+  ones in <style data-new> and the frame around the phones. The record is the PNG: the sheets move on after this date.
+  Serve the repo root (python3 -m http.server <port> - -bind 127.0.0.1, two dashes), then /docs/design/ux/mocks/2026-12-28-look-ahead.html?p=<picture>
+  p = verhaal (shoot at 2540), stil (1720), vanochtend (1720), groot (860), check (2540: states to look at, not a picture for the owner).
+  It draws at double size, so shoot at twice the stage's width, with -wait-for '[data-ready]' (two dashes) and -schemes light.
+  `?screen=<id>` draws one screen alone at the window's width: time, soon, under, silent, explain, sheet, sheet-now, soon-explain.
+  Add `&mode=dark` or `&large` ("Grote letters"). The wide dark picture is `?screen=time&mode=dark` at 1440.
+  One day in three moments: 41 at 13:10, 30 at 15:40, 24 at 16:40. The limit is 25 and the line reaches it at 16:30.
+-->
+<html lang="nl" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Energie kijkt vooruit</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const alone = q.get('screen');
+  if (alone) {
+    document.documentElement.setAttribute('data-screen', alone);
+    if (q.has('mode')) document.documentElement.setAttribute('data-mode', q.get('mode'));
+    if (q.has('large')) document.documentElement.setAttribute('data-display', 'large');
+    for (const f of ['app/globals.css', 'app/ui.css', 'components/v2/v2.css', 'components/energy/energy.css', 'components/energy/day.css', 'components/energy/batteries.css']) document.write(`<link rel="stylesheet" href="../../../../frontend/${f}">`);
+  }
+</script>
+<style data-new>
+  /* NEW: the sentence that looks ahead. The body text of the block and nothing more; one step of air above it, so now and later are two things */
+  .ed-sentences .la-ahead { margin-top: var(--sp-1); }
+  /* "rond 16:30" is one word for the eye: it never breaks between the two */
+  .la-time { white-space: nowrap; }
+</style>
+<style data-frame>
+  html[data-screen], html[data-screen] body { overflow: hidden; }
+  html[data-stage] * { box-sizing: border-box; }
+  html[data-stage] body { margin: 0; background: #FFFFFF; color: #0B0E14; font: 400 16px/1.45 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { padding: 28px 20px 32px; transform: scale(2); transform-origin: 0 0; display: grid; gap: 22px 30px; align-items: start; }
+  .stage[data-cols="1"] { width: 430px; }
+  .stage[data-cols="2"] { width: 860px; grid-template-columns: 390px 390px; }
+  .stage[data-cols="3"] { width: 1270px; grid-template-columns: 390px 390px 390px; }
+  .stage h1 { grid-column: 1 / -1; margin: 0; font-size: 27px; line-height: 31px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; text-wrap: balance; }
+  .stage .lead { grid-column: 1 / -1; margin: -14px 0 0; color: #444C5C; }
+  .stage h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 720; font-stretch: 90%; }
+  .stage .cap { margin: 4px 0 12px; color: #444C5C; text-wrap: pretty; }
+  .stage:not([data-cols="1"]) section > .cap { min-height: 47px; }
+  .stage iframe { display: block; width: 390px; border: 0; border-radius: 24px; outline: 1px solid #D5DCE5; background: #F2F5F8; }
+  .shot { position: relative; }
+  .shot .new { position: absolute; left: -11px; width: 4px; border-radius: 2px; background: #0B0E14; } /* points at the sentence, beside the phone */
+</style>
+</head>
+<body>
+<script>
+// ------------------------------------------------------------------ parts (the web's own markup)
+const chev = '<svg class="ui-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+const icon = (d, cls = '', w = 1.75) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+// frontend/components/energy/EnergyIcons.tsx
+const PATHS = { VISIT: 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3.5 19c.5-3.5 2.7-5.5 5.5-5.5s5 2 5.5 5.5M19.4 9a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM16.2 13.7c2.5.1 4 1.9 4.4 5.3', plus: 'M12 5v14M5 12h14', chevL: 'M15 5l-7 7 7 7' };
+const en = (name, cls = '') => icon(`<path d="${PATHS[name]}"/>`, cls);
+const TABS = {
+  Vandaag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg>',
+  Energie: icon('<path d="M3 7c3 0 4.5 10 8.5 10S16 9 18 9"/><circle cx="20.5" cy="9" r="1.6"/>'),
+  Coach: icon('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/>'),
+  Week: icon('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  Verloop: icon('<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/>'),
+};
+const SET = icon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>');
+const BRAND = '<svg class="oc-mark" viewBox="0 0 100 100" fill="currentColor"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>';
+const nav = (on) => `<nav class="ui-nav"><span class="ui-brandrow">${BRAND}<span class="ui-brand">OpenCoach</span></span><ul class="ui-tabs">${Object.keys(TABS).map((t) => `<li><a href="#"${t === on ? ' aria-current="page"' : ''}>${TABS[t]}<span>${t}</span></a></li>`).join('')}</ul><a class="ui-nav-settings" href="#">${SET}<span>Instellingen</span></a></nav>`;
+const shell = (head, main, on) => `<div class="ui-shell"><div class="ui-content">${head}${main}</div>${nav(on)}</div>`;
+
+// ------------------------------------------------------------------ the day (invented): key points of the line, read every 15 minutes in whole numbers, as the watch does
+const min = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const LIMIT = 25;
+const KEYS = { '0:00': 45, '1:00': 47, '4:00': 60, '7:00': 71, '8:00': 69, '10:00': 60, '10:45': 53, '13:10': 41, '15:40': 30, '16:30': 25, '16:40': 24 };
+const curve = (until) => {
+  const k = Object.entries(KEYS).map(([t, v]) => [min(t), v]);
+  const end = min(until);
+  const at = [...new Set([...Array.from({ length: Math.floor(end / 15) + 1 }, (_, i) => i * 15), end])];
+  return at.map((x) => { const i = Math.max(1, k.findIndex(([m]) => m >= x)); const [a, b] = [k[i - 1], k[i]]; return { x, level: Math.round(a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0])) }; });
+};
+// ahead: the time that is said, 'soon', or nothing
+const day = (now, age, usual, ahead) => ({ now, age, usual, ahead, line: curve(now) });
+const DAYS = {
+  time: day('13:10', '6 min geleden', '35 tot 47', '16:30'),
+  soon: day('15:40', '9 min geleden', '25 tot 36', 'soon'),
+  under: day('16:40', '4 min geleden', '20 tot 31'),
+  silent: day('13:10', '6 min geleden', '24 tot 58'), // the same number; the wide band is what the days before it look like
+};
+const level = (d) => d.line[d.line.length - 1].level;
+const levelAt = (pts, x) => { const i = pts.findIndex((p) => p.x >= x); const [a, b] = [pts[Math.max(0, i - 1)], pts[i]]; return a === b ? b.level : a.level + ((b.level - a.level) * (x - a.x)) / (b.x - a.x); };
+
+// ------------------------------------------------------------------ the words of section 5
+const AHEAD = (at) => `Als je dag gaat zoals gewoonlijk, kom je <span class="la-time">${at === 'soon' ? 'binnen een uur' : `rond ${at}`}</span> onder jouw grens.`;
+const EXPLAIN = [
+  'Dit getal is je Body Battery: de energie die je Garmin-horloge meet. 100 is vol, 0 is leeg.',
+  'Het zakt als je bezig bent en stijgt als je rust of slaapt.',
+  'Je horloge stuurt het met wat vertraging. Daarom zie je hoe lang geleden het was.',
+];
+const EXPLAIN_AHEAD = 'Wanneer je onder jouw grens komt, is een verwachting uit je eigen laatste 4 weken. Meestal klopt het op een uur na, soms niet. De app weet niet wat je vandaag nog gaat doen.';
+
+// ------------------------------------------------------------------ the day's blocks (EnergyDayView, EnergyPlot, Insights, BatteryCard)
+const chartBox = (d) => {
+  const at = (x, l) => `left:${(x / 1440) * 100}%;top:${100 - l}%`;
+  const last = d.line[d.line.length - 1];
+  return `<p class="ed-limitkey"><svg viewBox="0 0 30 4"><line x1="0" y1="2" x2="30" y2="2"/></svg>Jouw grens ${LIMIT}</p>
+  <figure class="ed-chart"><svg class="ed-plot" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="ed-base" x1="0" y1="100" x2="100" y2="100"/><line class="ed-limit" x1="0" y1="${100 - LIMIT}" x2="100" y2="${100 - LIMIT}"/><path class="ed-line" d="${d.line.map((p, i) => `${i ? 'L' : 'M'}${((p.x / 1440) * 100).toFixed(2)},${100 - p.level}`).join(' ')}"/></svg><span class="ed-nowdot" style="${at(last.x, last.level)}"></span><button type="button" class="ed-marker" style="${at(600, levelAt(d.line, 600))}">${en('VISIT')}</button></figure>
+  <div class="ed-axis"><span style="left:25%">06:00</span><span style="left:50%">12:00</span><span style="left:75%">18:00</span></div>`;
+};
+const panel = (d) => `<section class="ed-panel">${chartBox(d)}<div class="ed-done"><h2>Vandaag gedaan</h2><button type="button" class="ed-mrow"><span class="ed-ic">${en('VISIT')}</span><span class="ed-nm"><b>Bezoek</b><span>45 min</span></span><span class="ed-tm">10:00</span>${chev}</button></div></section>`;
+const number = (d, open) => `<section class="ed-now"><div class="ed-date"><span>Dinsdag 5 januari</span><a class="ed-link" href="#">${en('chevL', 'ed-ico')}Gisteren</a></div>
+  <div class="ed-read"><p class="ed-num"><b>${level(d)}</b><span>van 100</span></p><p class="ed-when"><span>rond ${d.now}</span><span>${d.age}</span></p></div>
+  <div class="ed-sentences">${level(d) <= LIMIT ? `<p class="en-p ed-strong"${d === DAYS.under ? ' data-part' : ''}>Onder jouw grens van ${LIMIT}.</p>` : ''}<p class="en-p">Zoals je gewoon hebt rond deze tijd (${d.usual}).</p>${d.ahead ? `<p class="en-p la-ahead" data-part>${AHEAD(d.ahead)}</p>` : ''}</div>
+  <button type="button" class="ed-outlook"><span><b>Vanochtend:</b> zoals je gewoon hebt.</span>${chev}</button>
+  <details class="ui-explain ed-explain"${open ? ' open' : ''}><summary>Wat is dit?</summary><div class="ui-explain-body">${EXPLAIN.map((t) => `<p>${t}</p>`).join('')}${d.ahead ? `<p data-part>${EXPLAIN_AHEAD}</p>` : ''}</div></details></section>`;
+const ask = `<div class="ed-log"><button type="button" class="en-primary ed-ask">${en('plus')}Wat deed je?</button><p class="ed-result"></p></div>`;
+const parts = `<section class="ed-panel bt-card"><h2 class="ed-h2">Lichaam, gevoel en hoofd</h2><ul class="bt-rows">${[['Lichaam', 42], ['Gevoel', 67], ['Hoofd', 50]].map(([n, v]) => `<li class="bt-row"><span class="bt-name">${n}</span><span class="bt-track"><i style="width:${v}%"></i></span><span class="bt-n">${v}</span></li>`).join('')}</ul><div class="bt-verbs"><button type="button" class="en-textbtn">Aanpassen</button><details class="ui-explain ed-explain"><summary>Wat is dit?</summary></details></div></section>`;
+const figures = (d) => `<section class="ed-sec"><h2 class="ed-h2">Cijfers van vandaag</h2><dl class="ed-rows">${[['Energie bij opstaan', '71', '', 'zoals gewoonlijk'], ['Laagste vandaag', level(d), '', `rond ${d.now}`], ['Slaap', '7 uur 5 min', '', 'zoals gewoonlijk'], ['Stress gemiddeld', '31', 'van 100', 'zoals gewoonlijk'], ['Rusthartslag', '58', 'per min', 'zoals gewoonlijk'], ['HRV', '41', 'ms', 'zoals gewoonlijk']].map(([a, b, u, w]) => `<div class="ed-row"><dt>${a}</dt><dd>${b}${u ? ` <small>${u}</small>` : ''}</dd><p class="ed-w">${w}</p></div>`).join('')}</dl></section>`;
+const doors = `<nav class="ed-doors"><a class="en-door" href="#"><span>Wat je ziet in je gegevens</span>${chev}</a><a class="en-door" href="#"><span>Instellingen voor Energie</span>${chev}</a></nav>`;
+const head = `<header class="ui-head"><div class="ui-head-lead"><h1>Energie</h1></div><div class="ui-actions ed-actions"><a class="ui-setbtn" href="#">${SET}</a></div></header>`;
+const page = (d, open) => shell(head, `<main class="ui-main ed-main"><div class="ed-col">${number(d, open)}${panel(d)}</div><div class="ed-col">${ask}${parts}${figures(d)}${doors}</div></main>`, 'Energie');
+
+// ------------------------------------------------------------------ the sheet behind "Vanochtend" (OutlookSheet in Insights.tsx)
+const sheet = (withLine) => `${page(DAYS.time)}<div class="en-scrim"><div class="en-sheet"><div class="en-sheet-in">
+  <div class="en-sheet-bar"><h1>Vanochtend</h1><button type="button" class="en-textbtn">Sluiten</button></div>
+  <p class="en-p ed-strong"><b>Vanochtend:</b> zoals je gewoon hebt.</p>
+  <div class="ed-sigs">${['Slaap', 'HRV', 'Rusthartslag', 'Energie bij opstaan'].map((n) => `<div class="ed-sig"><span>${n}</span><b>zoals gewoon</b></div>`).join('')}</div>
+  ${withLine ? '<p class="en-p" data-line>Op zulke ochtenden zakte je energie meestal tot rond 20, rond 16:00.</p>' : ''}
+  <p class="en-p2">Vergeleken met je eigen laatste 4 weken.</p></div></div></div>`;
+
+const S = {
+  time: () => page(DAYS.time),
+  soon: () => page(DAYS.soon),
+  under: () => page(DAYS.under),
+  silent: () => page(DAYS.silent),
+  explain: () => page(DAYS.time, true),
+  'soon-explain': () => page(DAYS.soon, true),
+  sheet: () => sheet(false),
+  'sheet-now': () => sheet(true),
+};
+
+// ------------------------------------------------------------------ pictures
+const col = (h, cap, id, tall) => `<section><h2>${h}</h2><p class="cap">${cap}</p><div class="shot"><iframe data-src="${id}" data-h="${tall}" title="${id}"></iframe></div></section>`;
+const P = {
+  verhaal: [3, 'Energie zegt wanneer je onder jouw grens komt', '<p class="lead">Dezelfde dag op drie momenten. De zwarte streep naast de telefoon wijst de zin aan.</p>'
+    + col('Vroeg in de middag', 'De nieuwe zin noemt een tijd, hooguit 4 uur vooruit.', 'time', 990) + col('Binnen een uur', 'Minder dan een uur vooruit staat er geen tijd meer.', 'soon', 990) + col('Je zit eronder', 'De nieuwe zin is weg. Deze zin is er nu ook al.', 'under', 990)],
+  stil: [2, 'Soms staat er niets, en je kunt lezen waar de zin vandaan komt',
+    col('Een dag zonder de zin', 'Je dagen verschillen te veel van elkaar. Dan staat er niets, en ook niet waarom.', 'silent', 1180) + col('‘Wat is dit?’ staat open', 'De uitleg heeft een stukje erbij. Dat staat er alleen als de zin er ook staat.', 'explain', 1180)],
+  vanochtend: [2, 'Achter ‘Vanochtend’ staat geen tweede tijd',
+    '<p class="lead">Dit zie je als je op ‘Vanochtend’ tikt.</p>' + col('Zoals het nu is', 'Onderaan staat 16:00. De nieuwe zin zegt 16:30. Dat past niet bij elkaar.', 'sheet-now', 500) + col('Als de nieuwe zin er staat', 'De regel met 16:00 is weg. De rest blijft.', 'sheet', 500)],
+  groot: [1, 'Met ‘Grote letters’ aan', col('Vroeg in de middag', 'De zin breekt in drie regels. Het getal blijft het eerste wat je ziet.', 'time&large', 1180)],
+  // not for the owner: the states to check by eye
+  check: [3, 'Controle', col('Grote letters, uitleg', '', 'explain&large', 1500) + col('Grote letters, binnen een uur', '', 'soon&large', 1500) + col('Donker, uitleg', '', 'soon-explain&mode=dark', 1500) + col('Grote letters, eronder', '', 'under&large', 844) + col('Donker', '', 'time&mode=dark', 844) + col('Vanochtend, grote letters', '', 'sheet&large', 844)],
+};
+
+if (alone) {
+  document.body.innerHTML = S[alone]();
+  document.fonts.ready.then(() => document.body.setAttribute('data-ready', ''));
+} else {
+  document.documentElement.setAttribute('data-stage', '');
+  const [cols, title, body] = P[q.get('p') ?? 'verhaal'];
+  document.body.innerHTML = `<main class="stage" data-cols="${cols}"><h1>${title}</h1>${body}</main>`;
+  const ready = [...document.querySelectorAll('iframe')].map((el) => new Promise((ok) => {
+    el.addEventListener('load', async () => {
+      const d = el.contentDocument;
+      await d.fonts.ready;
+      el.style.height = `${el.dataset.h}px`;
+      await new Promise((r) => setTimeout(r, 80));
+      if (!el.dataset.src.startsWith('sheet')) for (const p of d.querySelectorAll('[data-part]')) {
+        const r = p.getBoundingClientRect();
+        if (!p.closest('details:not([open])')) el.insertAdjacentHTML('afterend', `<span class="new" style="top:${r.top}px;height:${r.height}px"></span>`);
+      }
+      ok();
+    });
+    el.src = `?screen=${el.dataset.src}`;
+  }));
+  Promise.all([document.fonts.ready, ...ready]).then(() => {
+    document.body.style.height = `${document.querySelector('.stage').getBoundingClientRect().height}px`; // the page's height follows the doubled drawing
+    document.body.style.overflow = 'hidden';
+    document.body.setAttribute('data-ready', '');
+  });
+}
+</script>
+</body>
+</html>

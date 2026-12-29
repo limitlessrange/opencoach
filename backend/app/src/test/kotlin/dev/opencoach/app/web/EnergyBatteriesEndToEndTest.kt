@@ -39,13 +39,23 @@ class EnergyBatteriesEndToEndTest : OnboardingWebTestBase() {
     private val past = "2026-12-03"
 
     private fun clean() {
-        for (table in listOf("energy_battery_answer", "energy_battery_day", "energy_moment", "energy_category", "fatigue_check", "energy_settings")) db.update("DELETE FROM $table")
+        for (table in listOf("energy_exercise", "energy_battery_answer", "energy_battery_day", "energy_question", "energy_moment", "energy_category", "fatigue_check", "energy_settings", "notification_settings")) db.update("DELETE FROM $table")
     }
 
     @BeforeEach
     fun clockAndClean() {
         clean()
         (clock as MutableClock).now = Instant.parse("2026-12-07T15:00:00Z")
+        // The person has answered the reminder question (no), so the older fixtures stay as they were; the tests of the question reopen it with [reopenQuestion].
+        put("/api/notifications/day-check", """{"on":false}""").andExpect { status { isOk() } }
+    }
+
+    private fun reopenQuestion() {
+        db.update("UPDATE notification_settings SET type_day_check = NULL")
+    }
+
+    private fun askDay() {
+        (clock as MutableClock).now = Instant.parse("2026-12-28T15:00:00Z")
     }
 
     @AfterEach
@@ -62,7 +72,7 @@ class EnergyBatteriesEndToEndTest : OnboardingWebTestBase() {
             Files.createDirectories(FIXTURES_0035)
             Files.writeString(FIXTURES_0035.resolve(name), pretty(actual) + "\n")
         }
-        org.springframework.test.json.JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES_0035.resolve(name)), actual)
+        org.springframework.test.json.JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES_0035.resolve(name)), actual)
     }
 
     private fun pretty(json: String): String {
@@ -131,9 +141,11 @@ class EnergyBatteriesEndToEndTest : OnboardingWebTestBase() {
             owner, yesterday, "2026-12-06T19:00:00Z", "2026-12-06T19:00:00Z",
         )
 
+        reopenQuestion()
         val json = day(yesterday)
 
         fixture("battery-day-old-check.json", json)
+        assertThat(json).describedAs("not today: nothing to ask").doesNotContain("askReminderAt")
         assertThat(json).contains("\"batteries\":null", "\"check\":{\"level\":4,\"overLimit\":true,\"answeredAt\":\"2026-12-06T19:00:00Z\"}")
     }
 
@@ -168,6 +180,9 @@ class EnergyBatteriesEndToEndTest : OnboardingWebTestBase() {
 
         fixture("battery-day-no-garmin.json", json)
         assertThat(json).contains("\"state\":\"NO_GARMIN\"", "\"batteries\":{\"editable\":true,")
+        assertThat(json).describedAs("the question was answered").doesNotContain("askReminderAt")
+        reopenQuestion()
+        assertThat(day()).describedAs("also without a Garmin the open question is asked").contains("\"askReminderAt\":\"20:00\"")
     }
 
     @Test
@@ -213,6 +228,96 @@ class EnergyBatteriesEndToEndTest : OnboardingWebTestBase() {
         fixture("battery-put-invalid.json", json)
         assertThat(count("energy_battery_answer")).describedAs("all or nothing: the valid entry of the same body is not stored").isZero()
         assertThat(json).doesNotContain("BODY_WALK")
+    }
+
+    // ------------------------------------------------------------------------------------------------ the reminder question (ADR 0035 section 11)
+
+    @Test
+    fun `a day with nothing answered on 28 December carries nine statements and the reminder question, and matches the contract fixture`() {
+        consent()
+        storeKey()
+        askDay()
+        reopenQuestion()
+
+        val json = day()
+
+        fixture("battery-ask-new.json", json)
+        val keys = Regex("\"key\":\"([A-Z_]+)\"").findAll(json.substringAfter("\"batteries\":")).map { it.groupValues[1] }.toList()
+        assertThat(keys).describedAs("nine, the short list was taken back (section 11.17)").containsExactly(
+            "BODY_STRENGTH", "BODY_AFTER_BREAK", "BODY_PAIN", "FEELING_CALM", "FEELING_COPE", "FEELING_NEEDS", "MIND_CLEAR", "MIND_FOCUS", "MIND_CONVERSATION",
+        )
+        assertThat(json).contains("\"date\":\"2026-12-28\"", "\"answered\":0,\"total\":10,\"complete\":false", "\"askReminderAt\":\"20:00\"")
+    }
+
+    @Test
+    fun `a partly answered day with the question open matches the contract fixture`() {
+        consent()
+        storeKey()
+        askDay()
+        reopenQuestion()
+        put("/api/energy/batteries/2026-12-28", """{"answers":{"BODY_STRENGTH":3,"BODY_AFTER_BREAK":2,"FEELING_CALM":1}}""").andExpect { status { isOk() } }
+
+        val json = day()
+
+        fixture("battery-ask-partial.json", json)
+        assertThat(json).contains("\"scores\":{\"BODY\":63,\"FEELING\":null,\"MIND\":null}", "\"answered\":3,\"total\":10,\"complete\":false", "\"askReminderAt\":\"20:00\"")
+    }
+
+    @Test
+    fun `a complete day with the question open matches the contract fixture`() {
+        consent()
+        storeKey()
+        askDay()
+        reopenQuestion()
+        val json = body(
+            put(
+                "/api/energy/batteries/2026-12-28",
+                """{"answers":{"BODY_STRENGTH":4,"BODY_AFTER_BREAK":3,"FEELING_CALM":2,"FEELING_COPE":2,"FEELING_NEEDS":1,"MIND_CLEAR":4,"MIND_FOCUS":3,"MIND_CONVERSATION":4},"overLimit":true}""",
+            ).andExpect { status { isOk() } },
+        )
+        assertThat(json).describedAs("the PUT does not carry the reminder question").doesNotContain("askReminderAt")
+
+        val read = day()
+
+        fixture("battery-ask-complete.json", read)
+        assertThat(read).contains("\"scores\":{\"BODY\":88,\"FEELING\":42,\"MIND\":92},\"overLimit\":true,\"answered\":9,\"total\":10,\"complete\":true", "\"askReminderAt\":\"20:00\"")
+    }
+
+    @Test
+    fun `the reminder question is asked only for today, only while open, and is left out as a key otherwise`() {
+        consent()
+        storeKey()
+        askDay()
+        reopenQuestion()
+
+        assertThat(day()).describedAs("today, open").contains("\"askReminderAt\":\"20:00\"")
+        assertThat(day("2026-12-27")).describedAs("yesterday").doesNotContain("askReminderAt")
+
+        post("/api/notifications/pause", """{"until":"7d"}""").andExpect { status { isOk() } }
+        assertThat(day()).describedAs("a pause does not change the question").contains("askReminderAt")
+
+        put("/api/notifications/day-check", """{"on":true}""").andExpect { status { isOk() } }
+        assertThat(day()).describedAs("yes").doesNotContain("askReminderAt")
+        put("/api/notifications/day-check", """{"on":false}""").andExpect { status { isOk() } }
+        assertThat(day()).describedAs("no").doesNotContain("askReminderAt")
+
+        reopenQuestion()
+        put("/api/notifications/settings", """{"enabled":true,"types":{"workout":true,"weighIn":false,"bodyCheck":true,"garmin":true,"week":false,"dayCheck":false},"weighCadence":"OFF","quietFrom":"21:30","quietTo":"07:00","dailyCap":2,"details":false,"language":"nl"}""")
+            .andExpect { status { isOk() } }
+        assertThat(day()).describedAs("a settings page that sends dayCheck false is not an answer").contains("\"askReminderAt\":\"20:00\"")
+    }
+
+    @Test
+    fun `without the consent the day has no reminder question and quiet hours over nine in the evening move it earlier`() {
+        reopenQuestion()
+        askDay()
+        assertThat(day()).describedAs("CONSENT_MISSING").isEqualTo("""{"date":"2026-12-28","state":"CONSENT_MISSING","consentVersion":"energie-2"}""")
+
+        consent()
+        put("/api/notifications/settings", """{"enabled":true,"types":{"workout":true,"weighIn":false,"bodyCheck":true,"garmin":true,"week":false},"weighCadence":"OFF","quietFrom":"20:30","quietTo":"07:00","dailyCap":2,"details":false,"language":"nl"}""")
+            .andExpect { status { isOk() } }
+        reopenQuestion()
+        assertThat(day()).describedAs("quiet hours from 20:30: 19:30").contains("\"askReminderAt\":\"19:30\"")
     }
 
     @Test

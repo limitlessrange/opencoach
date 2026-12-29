@@ -20,7 +20,28 @@ the pinned 2026-12-01), `energy-fine` (`-ok-fine`, no check answered), `energy-s
 (`-no-data-yet`). `_base` has `GET_energy_day.json` (= ok-mixed), `GET_energy_day.date=5.json` and `GET_energy_categories.json` (= `energy-categories`).
 Writes (moments, check, categories) echo the request body; a moment echo has no `date` (the screen needs it), so in the fixture server a log tap ends as "Niet vastgelegd" (no fixture name matches a uuid path); shots of the result line use the vitest fixtures.
 
-Energie insights (E10): `_base/GET_energy_patterns.json` is `energy-patterns-ok` (so every Energie scenario's door opens a page); scenarios `energy-insights` (`energy-day-ok-mixed` + `energy-patterns-ok`, medication yes, READY outlook) and `energy-insights-learning` (`energy-day-learning` + `energy-patterns-learning`: LEARNING outlook, no cards). All copied byte for byte from `docs/adr/0034-fixtures/`; re-copy when the backend regenerates them.
+Energie looking ahead (#340, ADR 0034 §22): `energy-ahead` (`energy-day-ahead`: "rond 17:00", outlook READY with `likeToday`), `energy-ahead-soon` (`-ahead-soon`: `lookAhead.at` null, "binnen een uur") and `energy-ahead-waiting` (`-ahead-waiting`: a time while the outlook is WAITING); the other files are those of `energy-fine`, the settings with the limit of the seed (25).
+
+Energie insights (E10): `_base/GET_energy_patterns.json` is `energy-patterns-ok` (so every Energie scenario's door opens a page); scenarios `energy-insights` (`energy-day-ok-mixed` + `energy-patterns-ok`, medication yes, READY outlook), `energy-insights-unclear` and `-unclear-large` (the same day + `energy-patterns-unclear`: three items with no clear link yet, ADR 0034 §19), `energy-insights-none` (the same day, a hand-written patterns file: no card, nothing in progress, five names; what most people read first) and `energy-insights-learning` (`energy-day-learning` + `energy-patterns-learning`: LEARNING outlook, no cards). All copied byte for byte from `docs/adr/0034-fixtures/`; re-copy when the backend regenerates them.
+
+Your watch and what you filled in (ADR 0034 §21, #353): the part "Je horloge en wat jij invulde" of `/energie/gegevens`. Scenarios `energy-measured` (two links, SLEEP and STRESS, and two names with no link),
+`energy-measured-large` (the same, large text; 320 wide is the check for "Boodschappen" in the progress list), `energy-measured-count` (12 days of 30: the count and the squares) and `energy-measured-none`
+(no link, medicine yes: three names and the line that stress does not count). Day, consent and settings come from `energy-insights` by `$extends`; the patterns are the backend's `energy-patterns-measured`,
+`-measured-count` and `-measured-none`, copied byte for byte (listed in `fixture-copies.tsv`; `energy-measured-large` takes the same file as `energy-measured`). The zero state is `energy-insights` itself once its copy of `energy-patterns-ok` has `measured`.
+
+Questions about a moment that stands out (ADR 0034 §20, #339): scenarios `energy-questions` (`GET_energy_day` = `energy-day-questions`, copied byte for byte: a NAP and a DOWN question, one asked moment; setting `questions` on),
+`energy-questions-large` (the same day by `$extends`, large text, five own activities so the sheet shows no add tile) and `energy-questions-one` (the same day by `$extends` with one question and no moments; no line in `fixture-copies.tsv`). For pictures: `energy-questions-yesterday` ("Gisteren" with a NAP question, `GET_energy_day.date=5`), `energy-questions-off` (the setting `questions` off) and `energy-questions-answered` (the day after the answer to the first question: the new moment, the question gone; pair it with `energy-questions`' `PUT_energy_moments_aaaaaaaa-0000-4000-8000-000000000001.json` by stubbing `crypto.randomUUID` in the page, and switch scenario between the PUT and the re-read with `/__set`).
+Pin `now` like Energie day (`/__set?scenario=<name>&now=2026-12-01T12:00:00Z`). A write answers the echo, so an answer does not change the screen in a shot.
+
+Looking back in Energie, seven days and twelve weeks (ADR 0034 §23, #241): `GET_energy_week` is the backend's `energy-week-*` contract file, copied byte for byte (listed in `fixture-copies.tsv`); the other files come from `energy-fine` (`energy-no-garmin` for no Garmin); the settings carry the limit of the week (25). The dates in these files are the real ones (written for 2026-12-16, the day after "yesterday" 2026-12-15), so they need shift 0: pin `now=2026-12-01` (`/__set?scenario=<name>&now=2026-12-01T12:00:00Z`; any other day shifts every date and every weekday). The fixture server ignores `?end=`: a step back ("Eerder", "Later") is shown by switching the scenario first (`/__set?scenario=energy-week-earlier`), then reading again.
+- `energy-week`: a full week to yesterday (2026-12-09 to 2026-12-15), `earlier` set, `later` null, three blocks of weeks; the lowests come at 16:30, 21:00, 20:30, 15:30, 17:00 and 22:00, one night starts lower than the dot, one day has no line, the last day has no BODY score.
+- `energy-week-earlier`: the week 2026-12-02 to 2026-12-08 (`earlier` 2026-12-01 and `later` 2026-12-15 both set): a MIXED day (`firstOwnAt` set), a PART day (a hole, no dot), a NONE day, old check data.
+- `energy-week-little`: one day with a lowest (FULL) and one PART day in the week, so the block means are null, `earlier` null.
+- `energy-week-no-garmin`: no Garmin, all days NONE, three filled-in days, answers over the twelve weeks (BODY and FEELING three averages, MIND two).
+- `energy-week-empty`: nothing at all, every day NONE.
+- `energy-week-quiet`: nothing in the seven days, something in the twelve weeks and `earlier` set.
+- `energy-week-long` (pictures only, `$extends` of `energy-week`, no line in `fixture-copies.tsv`): the same week with an own activity of 23 letters without a space ("Zondagmiddagwandelronde"), a day with eight activities (9 December) and that day without a Lichaam score.
+- `energy-week-clock`: the page of 25 to 31 October 2026 (end 31 October): the day of 25 hours (24 October 22:00Z to 25 October 23:00Z) is FULL with its lowest at 23:30, `later` 2026-11-07. Needs `/__set?scenario=energy-week-clock` and, for the dates to stay put, shift 0 too.
 
 Body composition on Gewicht (ADR 0036 §11): scenarios `weight-composition-gain-mixed` (a realistic case, profile LOSE from `food-capped`),
 `weight-composition-gain-lean` (GAIN, from `food-gain`), `weight-composition-steady-fat-up` (HOLD, from `food-hold`) and `weight-composition-unclear` (LOSE).
@@ -39,6 +60,18 @@ FATIGUE_NEXT). All Energie on (the `energy-med` setup files), copied byte for by
 (`/__set?scenario=<name>&now=2026-12-01T12:00:00Z`). A write answers the scenario's fixed body or the echo, so a tapped answer does not change the screen in a shot (the vitest tests hold the flows).
 `_base/GET_energy_consent.json` is `energy-consent-none` (version energie-2, never agreed), matching `_base`'s consent NONE.
 
+Something small at a very low score (ADR 0035 §12, #362): `battery-small-offered` (`battery-exercise-offered`, BODY 1 offered; with `PUT_energy_exercise_D` = `battery-exercise-put-200`),
+`battery-small-opened` (`battery-exercise-opened`) and `battery-small-never-large` (`battery-exercise-never`, large text) are copies of `docs/adr/0035-fixtures/`; `battery-small-failed` and
+`battery-small-failed-large` are the offered day whose PUT answers 500 (a tap on "Niet nu" shows "Niet opgeslagen."); `battery-small-not-now-failed-large` is `battery-exercise-not-now` (listed copy, large text) with the same 500 (a tap on "Nooit meer tonen" fails); `battery-small-over` (the offered day with `overLimit` true, so the over-limit line is
+there) and `battery-small-mind-large` (MIND 1 "Even zonder geluid en scherm", the longest title; large text) are changed days under names that are not an original's. `GET_energy_settings` has `exercises` true.
+The day is 2026-12-07: pin the server `now` to 2026-12-01 (no shift) and the page clock with `--now 2026-12-07T15:00:00Z`.
+
+The evening reminder (ADR 0035 §11, #245): scenarios `battery-ask-new` (`battery-ask-new`: nothing answered, "Beginnen", the reminder question under "Wat is dit?"),
+`battery-ask-partial` and `battery-ask-complete` (the same question under the rows) and `battery-ask-large` (large text). The day is 2026-12-28 and holds `askReminderAt`; `GET_notifications_settings` has `types.dayCheck` false,
+`dayCheckAt` 20:00 and `reachesDevice` true (the Meldingen row after "Lage energie"). Day and consent are copies of `docs/adr/0035-fixtures/` (listed); the other files are
+those of `battery-new`, with the new settings fields. `PUT /api/notifications/day-check` answers `_base/PUT_notifications_day-check.json` (= `notifications-day-check-on`, a copy). The fixture server answers a
+fixed body, so a tap on "Ja, graag" shows the line only through that PUT's answer; the vitest tests hold the states.
+
 Own data (ADR 0049 §1.3, #45): `_base` answers `GET_account` = `{delete: ALLOWED}`; `POST_account_export` and `POST_account_delete` answer
 `401 INVALID_CREDENTIALS` (the failed state in a shot; the fixture server cannot give a ticket or a ZIP). Scenario `account-owner`: `GET_account` = `{delete: OWNER}`.
 
@@ -50,6 +83,10 @@ the page after a tap shows what the scenario says. Scenario `second-on`: `GET_au
 How long to keep (ADR 0049 §2.5, #46): `_base` answers `GET_account_retention` = everything kept and `GET_account_retention_preview` = the contract's `preview` (412 days, 130 workouts, 210 messages; the
 fixture server ignores the query, so both groups' rows are always there). The PUT has no file: the server echoes the body, whose `history` and `chats` are what the page reads.
 Scenario `retention-none`: the preview of nothing to delete (every number 0), for the "...None" card.
+
+The log state on Eten's own day page (ADR 0022 F40): `food-past-low` and `food-past-confirmed` (`GET_food` = the base day as 2026-11-30 with
+`logStatus`; open `/food?date=2026-11-30`); `food-past` is the marked one. A lookup Open Food Facts did not answer (ADR 0029 P7): `food-lookup-failed`
+(`POST_food_estimate` = `docs/adr/0029-fixtures/estimate-lookup-failed.json`, copied).
 
 Vitamins and minerals (ADR 0041): scenarios `food-micros` (`GET_food` = `food-day-partial`: the partial state with "minstens", coverage and the unknown list;
 `POST_food_estimate` = `estimate-photo`: items with micros for the estimate row) and `food-micros-none` (`food-day-none-known`). Copied byte for byte from
@@ -218,6 +255,13 @@ All with the `accepted` week (plan row and coach note as in part 1) and `_base`'
 - `vandaag-spots-due` (U5): check-in open (`done: false`) and three sore spots due (knee-left, gastrocnemius-right, front-deltoid-right: in
   `recovery.spots` and in `GET /api/home` `body.followUps`): the five words, none selected, "Telt mee in je advies" and "Nog 3 zere plekken ›".
   `GET /api/status` writes the whole `recovery` (`$merge` replaces top-level keys); the writes echo (a tap shows "✓ Opgeslagen").
+- `energy-moment-now` (#355): `energy-day` with one visit logged 15 minutes before "now" (13:30Z, now 13:45Z), for the marker beside the "now" dot; pin now to 2026-12-07T13:55.
+- `battery-large` (#157): `battery-complete` with large text on (`GET_display`), for pictures of the battery card at large text.
+- `weight-empty` (#157): Gewicht without a single weigh-in (`points: []`, no latest weight; the profile goal stays), and a two-week target history without weights (`GET_food_target_history.json`). By hand.
+- `workouts-manual-connected` (#157): a connected Garmin (`_base`) that also has two workouts written by hand (`GET /api/workouts/manual`,
+  30 and 28 Nov): the group "Zelf ingevoerd" under the Garmin rows on `/workouts`. By hand.
+- The history of `_base` (`GET_history.json`, 28 days, and `GET_insights.json` `asOf`) runs to 30 Nov, the day before its status date (#141).
+- `vandaag-large` (#169): `vandaag-spots-due` with large text on (`GET_display`), for the pictures of Vandaag with an open check-in at large text.
 - `vandaag-spots-due-stored` (U5): the same three spots, energy already stored (`checkin {done: true, energy: 4}`): "Fris" selected, "✓ Opgeslagen" beside the link.
 - `vandaag-evening` / `vandaag-evening-answered` (U5): phase EVENING (now 20:40Z); check-in open, and answered (collapsed "Meegenomen" + Wijzig): the journal
   row is the card's last row in both, under "Er doet iets pijn".
@@ -236,7 +280,8 @@ All with the `accepted` week (plan row and coach note as in part 1) and `_base`'
   je antwoord is niet opgeslagen." with no "Opnieuw". (A failed save on that page: `vandaag-save-fails`, 500.)
 - `body-three-marks` (retro 072): `/body` with a mild (left lower calf), a moderate (left knee) and a bad (right knee) spot, all marked today: every look a mark has, for a change to the map.
 - `no-garmin-spots-due` (design review round 2): `no-garmin` (call without Garmin, no level: title "Even checken", an empty status line) plus the three due sore spots of
-  `vandaag-spots-due` (`GET /api/home`), so the spots stand open from the start. Every file `$extends` one of those two scenarios; synthetic.
+  `vandaag-spots-due` (`GET /api/home`), so the spots stand open from the start. Its `GET_status.json` carries the same three spots
+  in `recovery.spots` (#167), so each row has its day and healing word. Every file `$extends` one of those two scenarios; synthetic.
 - `vandaag-sync-fails` (U6): `POST /api/sync` answers 500; `vandaag-sync-disabled`: 503 with a reason (`DISABLED`). Tapping "Bijgewerkt 07:12" reads
   "Ophalen lukte niet · Bijgewerkt 07:12" (the same on Verloop); a fixture with `lastSyncedAt` null would read only "Ophalen lukte niet" (the vitest test holds it).
 
@@ -255,6 +300,8 @@ one heavy 20 kg x 6; push-up: bodyweight, `kg` null, `e1rmKg` null) before the r
 `_base/GET_strength_exercises_BENCH_PRESS.DUMBBELL_BENCH_PRESS.json` is `pinned: true` with `e1rmKg` per session (the 7 Nov session is the heavy
 one: 20 kg x 6, 6, 5). `PUT_` / `DELETE_strength_exercises_BENCH_PRESS.DUMBBELL_BENCH_PRESS_pin.json` answer the exercise with `pinned`
 true / false (stateless: a re-read shows the base again). `strength-pin-limit`: the bench press is not pinned and the PUT answers 409 `PIN_LIMIT`.
+`strength-decided` (ADR 0015, 2026-12-26): one open suggestion and two decided ones (the bench press DONE, the dumbbell row DISMISSED) under the
+closed disclosure "Gedaan of genegeerd (2)".
 
 ## Backlog batch 7: feedback as a GitHub issue (ADR 0032, docs/design/v4/batch7.md)
 
@@ -411,6 +458,7 @@ Settings › Coach › Taalmodel, the "Kosten" row. Each folder replaces only `G
 - `cost-measured-first-day`: MEASURED over 1 day (`connection-measured-first-day.json`).
 - `cost-estimate`, `cost-unknown-price`, `cost-local`: linked without a recorded call / unknown price / a local model.
 - `cost-env`: hand-written, the measured state with `managedBy: ENV`, `priceSource: ENV`, 14 days, 0.30 / 2.50 (the stub ENV of §8).
+- `cost-price-rise`: `gemini-3.8-flash` with a known price rise (`connection-price-rise.json`, #225): the line under the price line.
 
 ## Saved meals (ADR 0022 F36; docs/design/v4/saved-meals.md D97 §9)
 
@@ -447,3 +495,13 @@ burned value (1.300 eaten, 4.085 burned, so the open day has resting, active, th
 The week before: Thu 3 Dec `MARKED`, Fri 4 Dec `LOW` without a burned value (it opens with only the reason and the button), Sat 5 Dec burned and no intake (no line).
 Start: `node tools/fixture-server.mjs --scenario burned-eaten-said` (no `now`), open `/gewicht` with the browser clock pinned to 2026-12-09.
 The PUT answers the echo default (200 with the body), so a tap shows the saving and then a read of the same answer: the stateless server cannot show the result, and the picture of SAVE_FAILED needs a scenario whose `PUT_food_days_D.json` answers an error.
+
+## Help with planning (ADR 0051 step 1; docs/design/ux/2026-12-26-week-planner-look.md)
+`GET_functions.json` comes from `docs/adr/0051-fixtures` (`fixture-copies.tsv`). The question shows only on Friday to Sunday: pin the server and the browser clock to
+2027-01-08, and open `localhost`, not `127.0.0.1` (`next dev` does not hydrate there).
+- Vandaag (`/`): `planning-ask` (the question; "Ja, graag" answers yes), `planning-ask-no` (the PUT answers no), `planning-ask-fails` (it answers 500), `planning-ask-large` ("Grote letters").
+- `/welkom` step Functies: `planning-setup`, `planning-setup-no`, `planning-setup-fails`, `planning-setup-food` (Eten on, so the weight question stands under it).
+- Instellingen › Functies: `planning-never` (off), `planning-never-on` (the tap turns it on), `planning-yes`, `planning-no`.
+- Step 2, the message about the week on Vandaag: `week-message-open`, `-rules` (no coach, a sore spot), `-meals`, `-taken`, `-skipped`, `-empty`, `-fixed`, `-pause` (also Functies), `-monday`, `-night` ("Nu ophalen"),
+  `-fails` (taking it answers 500), `-undo-fails` ("Toch niet" answers 500). The week comes from `week-message-*.json`, written for its real dates: leave the server on its own day (`now=2026-12-01`, no shift) and pin only
+  the browser clock: 2027-01-10T18:30 (`-monday`: 2027-01-11T07:40). The server keeps nothing: after "Niet deze week" its next read is `OPEN` again, so the card comes back; for that line use `-skipped`.

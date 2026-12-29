@@ -38,7 +38,6 @@ class DictTest {
             assertEquals(known(CallLevel.entries), d.day.call.line.levels.keys, "$lang call lines")
             assertEquals(known(CallLevel.entries), d.day.call.short.keys, "$lang call short")
             assertEquals(known(ReadinessBand.entries), d.day.band.keys, "$lang bands")
-            assertEquals(known(ReadinessBand.entries), d.day.call.bandWord.keys, "$lang band words")
             assertEquals(known(FactorKey.entries), d.day.factorLabel.keys, "$lang factor labels")
             assertEquals(known(FactorKey.entries), d.day.rangeName.keys, "$lang range names")
             assertEquals(known(MissingReason.entries), d.day.missing.keys, "$lang missing")

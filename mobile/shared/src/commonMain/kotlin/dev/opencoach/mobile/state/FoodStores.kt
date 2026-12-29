@@ -127,7 +127,7 @@ class FoodStore(val env: FoodEnv) {
     private var viewingToday = true
     val day: Loader<FoodDay> = Loader(scope, env.nowMs, env.dayOf) {
         if (viewingToday) readToday().also { _date.value = it.date; readYesterday(it) } else api.food(_date.value)
-    }
+    }.also { loader -> loader.onLanded = { d -> _dayLog.value = BurnedLog.afterPageLanding(_dayLog.value, d, today()) } }
 
     // ---- D75: "Gisteren ... Ook vandaag" ----
 
@@ -181,7 +181,7 @@ class FoodStore(val env: FoodEnv) {
         val slot = row.slot
         val from = _yesterday.value?.date ?: return
         if (slot in _copying.value) return
-        val date = _date.value
+        val date = rowDate()
         _copyFailed.value -= slot
         _copyStale.value = null
         _copying.value += slot
@@ -307,7 +307,49 @@ class FoodStore(val env: FoodEnv) {
     fun dropLog() { logSeq++; _logSaving.value = null }
 
     /** Log-out: as [dropLog], and nothing that answers later does anything. */
-    fun endLog() { logEnded = true; dropLog() }
+    fun endLog() { logEnded = true; dropLog(); dropDayLog() }
+
+    // ---- ADR 0022 F40: the same block on a day's own page in Eten ----
+
+    private val _dayLog = MutableStateFlow<LogSaving?>(null)
+    /** The saving of the day page's one button; another day, or a new visit, drops it. */
+    val dayLogSaving: StateFlow<LogSaving?> = _dayLog.asStateFlow()
+    private var dayLogSeq = 0
+
+    private fun dropDayLog() { dayLogSeq++; _dayLog.value = null }
+
+    /** A tap on the button of the day page: the PUT, then the day is read again (the server's answer wins, the tick follows). */
+    fun tapDayLog(date: String, sends: LogSend) {
+        if (logEnded) return
+        val tap = BurnedLog.tap(_dayLog.value, date, sends) ?: return
+        val mine = ++dayLogSeq
+        _dayLog.value = tap.next
+        _incompleteFailed.value = false
+        scope.launch {
+            if (tap.put) {
+                try {
+                    if (tap.next.sends == LogSend.COMPLETE) api.putFoodDayComplete(date, true) else api.putFoodDay(date, true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: ApiException) {
+                    if (mine == dayLogSeq) _dayLog.value = BurnedLog.saveFailed(_dayLog.value, tap.next)
+                    return@launch
+                }
+                if (logEnded) return@launch
+                if (mine == dayLogSeq) _dayLog.value = BurnedLog.stored(_dayLog.value, tap.next)
+                rereadHistory()
+            }
+            // She may have paged on and back while the PUT ran: the day on show is read after it, whatever became of the saving.
+            if (_date.value != date) return@launch
+            val before = day.landings
+            day.reload(keepOnError = true)
+            day.awaitRead()
+            if (mine == dayLogSeq && day.landings == before) _dayLog.value = BurnedLog.readFailed(_dayLog.value, tap.next)
+        }
+    }
+
+    /** "Gegeten en verbrand" says the same fact: a history that was read is read again after a statement. */
+    private fun rereadHistory() { if (history.state.value is LoadState.Data) history.reload(keepOnError = true) }
 
     private val _added = MutableStateFlow<AddedLine?>(null)
     /** The polite line `food.added` / `estimate.saved` for this visit. */
@@ -365,7 +407,32 @@ class FoodStore(val env: FoodEnv) {
     /** ADR 0025 §7: the Eten tab on [date]. Shown at once when the root is already up; a root that appears later takes [takeRequestedDay]. */
     fun showDay(date: String) {
         requestedDay = date
+        daysShown++
         open(date)
+    }
+
+    private var daysShown = 0
+
+    /** What the Eten tab showed: its day and the lines of its visit. A pushed day page takes the one store and gives this back ([restore]). */
+    class Visit internal constructor(
+        internal val date: String, internal val viewingToday: Boolean, internal val added: AddedLine?, internal val deleted: AddedLine?,
+        internal val undo: UndoLine?, internal val copyLine: AddedLine?, internal val daysShown: Int,
+    )
+
+    fun keepVisit(): Visit = Visit(_date.value, viewingToday, _added.value, _deleted.value, _undo.value, copyLine, daysShown)
+
+    /** The tab's day is back, with its lines. Not when a door asked for another day since: that day is the newer wish. */
+    fun restore(visit: Visit) {
+        if (visit.daysShown != daysShown) return
+        newVisit()
+        viewingToday = visit.viewingToday
+        _date.value = visit.date
+        _added.value = visit.added
+        _deleted.value = visit.deleted
+        _undo.value = visit.undo
+        copyLine = visit.copyLine
+        day.reload()
+        meals.reload()
     }
 
     /** The day a door asked for, once; null when none. */
@@ -406,6 +473,7 @@ class FoodStore(val env: FoodEnv) {
         _incompleteFailed.value = false
         _incompleteOverride.value = null
         _hideFailed.value = emptySet()
+        dropDayLog()
         closeEditor()
     }
 
@@ -429,6 +497,7 @@ class FoodStore(val env: FoodEnv) {
         _undo.value = null
         _copyStale.value = null
         _incompleteOverride.value = null
+        dropDayLog()
         day.reload()
     }
 
@@ -444,19 +513,22 @@ class FoodStore(val env: FoodEnv) {
     /** The loaded day, if it has arrived. */
     fun loaded(): FoodDay? = (day.state.value as? LoadState.Data)?.value
 
+    /** #235: the date of the rows on screen. While the next day loads they are still the old day's. */
+    private fun rowDate(): String = loaded()?.date ?: _date.value
+
     // ---- planned meals: one tap (food.md 3.1) ----
 
     /** True when the meal has no calories: "Gegeten" then opens Snel with the name (F1.6) instead of posting. */
     fun needsQuick(meal: PlannedMealItem): Boolean = meal.kcalPerServing == null
 
     /** "Gegeten": POST PLANNED with 1 serving, then the day is read again and the polite line shows. */
-    fun eatPlanned(meal: PlannedMealItem) {
+    fun eatPlanned(meal: PlannedMealItem, on: String = rowDate()) {
         val key = meal.key
         if (needsQuick(meal) || key in _busyPlanned.value) return
         _failedPlanned.value -= key
         _failedSkip.value -= key
         _busyPlanned.value += key
-        val sentOn = _date.value
+        val sentOn = on
         scope.launch {
             try {
                 // F21: a fixed meal posts only its id (the server writes one line per item and ignores client values).
@@ -504,7 +576,7 @@ class FoodStore(val env: FoodEnv) {
         _failedPlanned.value -= key
         _failedSkip.value -= key
         _busyPlanned.value += key
-        val date = _date.value
+        val date = rowDate()
         scope.launch {
             try {
                 api.setFoodMealSkipped(date, meal, skipped)
@@ -530,7 +602,7 @@ class FoodStore(val env: FoodEnv) {
     // ---- the incomplete toggle: saves on tap (D59) ----
 
     fun setIncomplete(on: Boolean) {
-        val date = _date.value
+        val date = rowDate()
         _incompleteFailed.value = false
         _incompleteOverride.value = on
         scope.launch {
@@ -538,6 +610,12 @@ class FoodStore(val env: FoodEnv) {
                 api.putFoodDay(date, on)
                 loaded()?.takeIf { it.date == date }?.let { day.set(it.copy(incomplete = on)) }
                 _incompleteOverride.value = null
+                // F40.2: the tick and the line never contradict: a day before today is read again, and its line follows.
+                if (date < today()) {
+                    dropDayLog()
+                    rereadHistory()
+                    if (_date.value == date) day.reload(keepOnError = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ApiException) {
@@ -760,6 +838,7 @@ class FoodAddStore(
     /** The root shows ONE line at any time, the newest: a result takes the place of a notice of the meals flow (review S2). */
     private fun showResult(line: AddedLine) {
         _result.value = line
+        meals.resultShown()
         // The notice of the list page is that page's own line ("back" clears it); only a notice at the root gives way (review N1).
         if (meals.page.value == MealPage.Root) meals.clearNotice()
     }
@@ -835,7 +914,7 @@ class FoodAddStore(
         _date.value.let { on -> QuickForm(env, on, slot, preset, onSaved = { name, s -> committed(AddedLine(name, s, date = on)) }) }
 
     /** food.md 4.2: for today by the clock; for another day no default (a guessed slot for yesterday would be fake data). */
-    fun defaultSlot(): MealSlot? = if (_date.value == food.today()) FoodText.slotByClock(env.minuteOfDay()) else null
+    fun defaultSlot(on: String = _date.value): MealSlot? = if (on == food.today()) FoodText.slotByClock(env.minuteOfDay()) else null
 
     /** The planned meals of this day that are not logged yet. */
     fun planned(): List<PlannedMealItem> = food.loaded()?.takeIf { it.date == _date.value }?.plannedMeals?.filter { !it.logged }.orEmpty()
@@ -895,15 +974,29 @@ class FoodAddStore(
         sessionOpen = true
         settled = null
         lookupJob?.cancel()
-        // F26.5: a fresh process (nothing in memory) reads the stored describe text once; any record that does not fit is deleted by the read.
-        val restored = if (draftAt == null && _estimateText.value.isEmpty()) drafts?.read(date, env.nowMs()) else null
         // F17.3: unsent input of the same date, touched within 3 hours of this session, survives a close and a reopen.
         val keep = draftKept(date)
+        // Another day does not end it: it waits (one, the newest wins) and comes back with its own day. The docked panel changes day by itself (#233).
+        val now = env.nowMs()
+        val leaving = draftAt?.takeIf { !keep && _date.value != date && now - it < DRAFT_KEPT_MS && hasDraft() }?.let {
+            Shelved(_date.value, it, _estimateText.value, _photo.value, parked?.step ?: _step.value as? AddStep.Estimate, userChose, _method.value)
+        }
+        val waiting = shelved?.takeIf { it.date == date }
+        val back = waiting?.takeIf { now - it.at < DRAFT_KEPT_MS }
+        if (waiting != null) {
+            shelved = null
+            if (back == null) drafts?.clear(date)
+        }
+        if (leaving != null) shelved = leaving
+        // F26.5: a fresh process (nothing in memory) reads the stored describe text once; a record that does not fit is deleted by the read.
+        val restored = if (draftAt == null && _estimateText.value.isEmpty() && back == null) drafts?.read(date, now) else null
+        // What is in memory for this day and too old, or emptied, takes its record with it.
+        if (!keep && draftAt != null && leaving == null) drafts?.clear(_date.value)
         _date.value = date
         // F17.6: a flow closed on Snel ("zelf invullen") comes back on its kept estimate.
         if (keep) parked?.let { _step.value = it.step }
         park(null)
-        if (!keep || _step.value !is AddStep.Estimate) _step.value = AddStep.Root
+        if (!keep) _step.value = back?.estimate ?: AddStep.Root else if (_step.value !is AddStep.Estimate) _step.value = AddStep.Root
         _result.value = null
         meals.reset()
         food.meals.ensure()
@@ -914,18 +1007,23 @@ class FoodAddStore(
         _query.value = ""
         _search.value = SearchState.Idle
         if (!keep) {
-            _estimateText.value = ""
+            _estimateText.value = back?.text.orEmpty()
             _estimate.value = EstimateState.Idle
-            _photo.value = null
+            _photo.value = back?.photo
             _photoUnreadable.value = false
-            draftAt = null
-            // The kept text is gone (another date, or too old): so is its record. A restored one is set below.
-            if (restored == null) drafts?.clear()
+            draftAt = back?.at
+            // The other day may have taken the one record: the returned text is kept on the device again.
+            if (back != null) drafts?.write(date, back.text, back.at)
         }
         _photoPreparing.value = false
         _quickReady.value = newQuick()
         _scan.value = if (scanner.supported && scanner.access() == CameraAccess.DENIED) ScanState.DENIED else ScanState.IDLE
         userChose = keep && userChose
+        if (back != null) {
+            val describing = back.text.isNotBlank() || back.photo != null || back.estimate != null
+            userChose = back.userChose || describing
+            _method.value = if (back.userChose) back.method else AddMethod.DESCRIBE
+        }
         if (!userChose) _method.value = defaultMethod()
         // F26.5: the flow opens on Beschrijven with the stored text (the method follows kept text, F17.6), the meal by the clock.
         if (restored != null && !keep) {
@@ -935,7 +1033,12 @@ class FoodAddStore(
             _method.value = AddMethod.DESCRIBE
         }
         // F17.4: "Foto" on the Eten day starts on Beschrijven, whatever the open above decided.
-        if (_photoRequested.value) { userChose = true; _method.value = AddMethod.DESCRIBE }
+        if (_photoRequested.value) {
+            userChose = true
+            _method.value = AddMethod.DESCRIBE
+            // F17.6: a new photo means a new estimate, also for one that waited on this day.
+            if (_step.value is AddStep.Estimate) _step.value = AddStep.Root
+        }
         recent.reload()
         ownProducts.reload()
         env.portions.ensureLoaded()
@@ -945,6 +1048,23 @@ class FoodAddStore(
     // ---- F17.3: unsent input kept in memory ----
 
     private var draftAt: Long? = null
+
+    /** The unsent input of the day the flow left, kept until the flow opens on that day again. The photo stays in memory only. */
+    private class Shelved(
+        val date: String, val at: Long, val text: String, val photo: PhotoAttachment?, val estimate: AddStep.Estimate?,
+        val userChose: Boolean, val method: AddMethod,
+    ) {
+        /** Its estimate answered: the photo leaves memory with the answer (F17.6, ADR 0029). */
+        fun answered(estimate: AddStep.Estimate, at: Long) = Shelved(date, at, text, null, estimate, userChose, method)
+        fun withoutPhoto() = Shelved(date, at, text, null, estimate, userChose, method)
+    }
+    private var shelved: Shelved? = null
+
+    /** The record of the day on show goes; the waiting day's text takes the one record back. */
+    private fun dropRecord() {
+        drafts?.clear(_date.value)
+        shelved?.takeIf { it.text.isNotBlank() }?.let { drafts?.write(it.date, it.text, it.at) }
+    }
 
     private fun hasDraft(): Boolean = _estimateText.value.isNotBlank() || _photo.value != null || _step.value is AddStep.Estimate || parked != null
 
@@ -984,7 +1104,7 @@ class FoodAddStore(
         _photoUnreadable.value = false
         park(null)
         draftAt = null
-        drafts?.clear()
+        dropRecord()
     }
 
     // ---- F17.4: "Foto" on the Eten day ----
@@ -1045,6 +1165,8 @@ class FoodAddStore(
         close()
         meals.setSheetOpen(false)
         meals.reset()
+        // #233: the docked panel stays on screen, so it starts its own session now, on the day Eten shows (the sheet may have added to another).
+        if (meals.docked.value) open(food.date.value)
     }
 
     /** A planned meal without calories: the flow opens on Snel with the recipe name filled in (F1.6). */
@@ -1471,7 +1593,7 @@ class FoodAddStore(
         _estimateText.value = FoodText.capCodePoints(value, FoodText.MAX_ESTIMATE_TEXT)
         touchDraft()
         // F26.4: the record mirrors the kept text: written while it is non-blank, removed when it is blank.
-        drafts?.write(_date.value, _estimateText.value, env.nowMs())
+        if (_estimateText.value.isBlank()) dropRecord() else drafts?.write(_date.value, _estimateText.value, env.nowMs())
         if (_estimate.value is EstimateState.Problem && (_estimate.value as EstimateState.Problem).tooShort) _estimate.value = EstimateState.Idle
     }
 
@@ -1483,20 +1605,34 @@ class FoodAddStore(
         val photo = _photo.value
         if (photo == null && FoodText.codePoints(text) < FoodText.MIN_QUERY) { _estimate.value = EstimateState.Problem(null, tooShort = true); return }
         _estimate.value = EstimateState.Working
+        val sentFor = _date.value
         scope.launch {
             try {
                 val answer = api.foodEstimate(text, env.lang().code, photo?.let { PhotoInput(it.mimeType, it.data) })
+                // The flow moved to another day meanwhile: the answer is not that day's; it waits with its own day's input.
+                if (_date.value != sentFor) {
+                    shelved?.takeIf { it.date == sentFor }?.let {
+                        val form = estimateForm(sentFor, answer.items, answer.dropped, answer.droppedNames, answer.assumption)
+                        shelved = it.answered(AddStep.Estimate(form), env.nowMs())
+                    }
+                    return@launch
+                }
                 _estimate.value = EstimateState.Idle
                 // Never kept after the request: the photo leaves with the answer.
                 _photo.value = null
                 park(null)
-                _step.value = AddStep.Estimate(estimateForm(answer.items, answer.dropped, answer.droppedNames, answer.assumption))
+                _step.value = AddStep.Estimate(estimateForm(sentFor, answer.items, answer.dropped, answer.droppedNames, answer.assumption))
                 touchDraft()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
+                val unusable = e.code == "PHOTO_INVALID" || e.code == "PHOTO_UNSUPPORTED"
+                if (_date.value != sentFor) {
+                    if (unusable) shelved?.takeIf { it.date == sentFor }?.let { shelved = it.withoutPhoto() }
+                    return@launch
+                }
                 // A photo the server cannot use is dropped with its words; any other failure keeps it for "Schat in" again.
-                if (e.code == "PHOTO_INVALID" || e.code == "PHOTO_UNSUPPORTED") _photo.value = null
+                if (unusable) _photo.value = null
                 _estimate.value = EstimateState.Problem(e)
             }
         }
@@ -1511,17 +1647,20 @@ class FoodAddStore(
         quickFor(name.orEmpty(), chosen ?: defaultSlot())
     }
 
-    private fun estimateForm(items: List<EstimateItem>, dropped: Int, droppedNames: List<String>, assumption: String? = null): EstimateConfirmForm {
-        val on = _date.value
+    private fun estimateForm(on: String, items: List<EstimateItem>, dropped: Int, droppedNames: List<String>, assumption: String? = null): EstimateConfirmForm {
         return EstimateConfirmForm(
-            env, on, defaultSlot(), items, dropped, assumption,
+            env, on, defaultSlot(on), items, dropped, assumption,
             droppedNames = droppedNames,
             onSaved = { count, slot, complete ->
                 // Every item that was saved is in the day already; the confirm step closes only when none is left to retry.
-                if (complete) {
+                if (complete && _date.value == on) {
                     showResult(AddedLine(null, slot, count, estimate = true, date = on))
                     clearDraft()
                     _step.value = AddStep.Root
+                } else if (complete && shelved?.date == on) {
+                    // The answer of a save that ends on another day: that day's draft is saved, the one on show is not.
+                    shelved = null
+                    drafts?.clear(on)
                 }
                 food.added(AddedLine(null, slot, count, estimate = true, date = on))
                 recent.reload()

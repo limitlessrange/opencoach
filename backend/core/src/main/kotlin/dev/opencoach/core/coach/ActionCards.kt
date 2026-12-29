@@ -40,6 +40,8 @@ object ActionCards {
     /** The `error_code` of a DONE CHECKIN card whose lines were all answered meanwhile (ADR 0025 A10.6): the card says nothing changed. */
     const val NOTHING_NEW = "NOTHING_NEW"
 
+    /** The kinds whose card says how or whether a workout went. */
+    private val WORKOUT_RESULT_KINDS = setOf(ActionKind.WORKOUT_STATUS, ActionKind.FEEL)
     private val NOTHING_NEW_KINDS = setOf(ActionKind.CHECKIN, ActionKind.JOURNAL, ActionKind.WORKOUT_STATUS, ActionKind.FEEL)
 
     fun render(action: CoachAction, language: String, today: LocalDate): ActionCard {
@@ -66,7 +68,8 @@ object ActionCards {
             ActionStatus.OPEN -> null
             // ADR 0025 A10.6 and A11: a tap that found nothing to do says so (the A11 table has no row of its own: the CHECKIN words are generic).
             ActionStatus.DONE -> if (action.errorCode == NOTHING_NEW && action.payload.kind in NOTHING_NEW_KINDS) CoachActionWords.text("action.CHECKIN.doneNothing", lang) else done
-            ActionStatus.DISMISSED -> CoachActionWords.text("action.dismissed", lang)
+            // Issue #247: under "Ging goed" the words "Niet gedaan" read as if the workout was not done.
+            ActionStatus.DISMISSED -> CoachActionWords.text(if (action.payload.kind in WORKOUT_RESULT_KINDS) "action.dismissed.notSaved" else "action.dismissed", lang)
             ActionStatus.FAILED -> CoachActionWords.text("action.failed", lang)
         }
         return ActionCard(
@@ -222,7 +225,8 @@ object ActionCards {
         return LinkView(route, CoachActionWords.text(key, lang))
     }
 
-    private const val NBSP =" "
+    /** A no-break space, typed as its number: nobody sees the raw character (SourceHygieneTest). */
+    private val NBSP = Char(0xA0)
     private const val SEP = "·"
     private const val DASH = "–"
 }

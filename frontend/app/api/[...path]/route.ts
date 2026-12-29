@@ -19,11 +19,12 @@ async function refusalCode(upstream: Response): Promise<string | null> {
   }
 }
 
-const backToPage = (code: string | null): Response =>
-  new Response(null, {
-    status: 303,
-    headers: { location: `/settings/downloaden?failed=${code ?? "FAILED"}`, "cache-control": "no-store" },
-  });
+const backToPage = (code: string | null, cookies: string[] = []): Response => {
+  const headers = new Headers({ location: `/settings/downloaden?failed=${code ?? "FAILED"}`, "cache-control": "no-store" });
+  // A session that ended must end in the browser too. `Allow` is left out on purpose: it speaks of the refused method, not of the page.
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 303, headers });
+};
 
 async function proxy(req: NextRequest): Promise<Response> {
   const backend = process.env.BACKEND_URL ?? "http://localhost:8080";
@@ -56,7 +57,7 @@ async function proxy(req: NextRequest): Promise<Response> {
 
   try {
     const upstream = await fetch(target, init);
-    if (browserDownload && !upstream.ok) return backToPage(await refusalCode(upstream));
+    if (browserDownload && !upstream.ok) return backToPage(await refusalCode(upstream), upstream.headers.getSetCookie());
     const out = new Headers();
     const type = upstream.headers.get("content-type");
     if (type) out.set("content-type", type);

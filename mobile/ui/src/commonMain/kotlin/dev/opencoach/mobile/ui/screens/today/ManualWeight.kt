@@ -144,7 +144,7 @@ internal fun OwnWeightList(points: List<WeightPoint>, manual: ManualStore, modif
                 GcButton(
                     t["nog.weight.delete"],
                     { confirmer.ask(t["nog.weight.deleteConfirm"], t["nog.weight.delete"], label) { manual.deleteWeight(p.date) } },
-                    Modifier.testTag(ManualWeightTags.DELETE), spoken = "${t["nog.weight.delete"]}, $label", flush = ax,
+                    Modifier.testTag(ManualWeightTags.DELETE), spoken = "${t["nog.weight.delete"]}, $label", flush = ax, destructive = true,
                 )
             }
             if (ax) {

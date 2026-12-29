@@ -46,7 +46,8 @@ cd backend && ./gradlew --continue :core:test --rerun :app:test --rerun --tests 
 ```
 A new `/api` route also needs its `Foreign` case in `CrossUserIsolationTest` (add that class to the targeted run).
 Add to the targeted run, also when the brief lists fewer: for a changed response body (a new nullable field counts) every
-test class that calls the route (`grep -rln '<route>' backend/*/src/test`; retro 029); for a changed constructor or a renamed
+test class that calls the route (`grep -rln '<route>' backend/*/src/test`; retro 029), and where that names a base class every class
+that extends it (`grep -rl ': <Base>()' backend/*/src/test`; retro 080); for a changed constructor or a renamed
 class every test class that names it (`grep -rlw '<old name>' backend/*/src/test`: also `::class` and file names in strings; retro 065).
 Report counts from `*/build/test-results/test/*.xml`. Order: fixes, then the revert checks (logged), then ONE final run
 that names every test class changed since the ADR SHA in your brief, an earlier task's in this tree included

@@ -23,10 +23,11 @@ class BatteriesTest {
         "MIND" to ("MIND_CLEAR" to listOf(listOf("MIND_STIMULI", "MIND_PLAN"), listOf("MIND_FOCUS", "MIND_CONVERSATION"), listOf("MIND_SWITCH", "MIND_READ_TV"))),
     )
 
+    /** The epoch, the far edges, and four years from the day the short list would have started (taken back, ADR 0035 section 11.17: every date has nine). */
     private val interesting: List<LocalDate> =
-        (-1500L..1500L).map { LocalDate.ofEpochDay(it) } + listOf(
-            LocalDate.parse("1970-01-01"), LocalDate.parse("1969-12-31"), LocalDate.parse("1900-03-01"), LocalDate.parse("2100-12-31"),
-            LocalDate.parse("2026-12-06"), LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-08"),
+        (-1500L..1500L).map { LocalDate.ofEpochDay(it) } + (0L..1500L).map { LocalDate.parse("2026-12-28").plusDays(it) } + listOf(
+            LocalDate.parse("1900-03-01"), LocalDate.parse("2026-12-06"), LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-08"),
+            LocalDate.parse("2026-12-27"), LocalDate.parse("2100-12-31"),
         )
 
     private fun expected(date: LocalDate): List<String> {
@@ -105,6 +106,19 @@ class BatteriesTest {
         }
         assertThat(nulls).isGreaterThan(0)
         assertThat(scored).isGreaterThan(0)
+    }
+
+    @Test
+    fun `the three fixed statements alone are a part-filled day without a score, also from 2026-12-28 on (ADR 0035 section 11_17)`() {
+        val anchors = mapOf(BatteryItem.BODY_STRENGTH to 4, BatteryItem.FEELING_CALM to 2, BatteryItem.MIND_CLEAR to 0)
+        for (date in listOf("2026-12-27", "2026-12-28", "2027-06-01")) {
+            val day = BatteryDay.of(LocalDate.parse(date), StoredBatteryDay(true, Instant.EPOCH, anchors), editable = true)
+            assertThat(day.items).describedAs(date).hasSize(9)
+            assertThat(day.total).isEqualTo(10)
+            assertThat(day.answered).describedAs("three answers and the over-limit answer").isEqualTo(4)
+            assertThat(day.scores.values).describedAs("one of three is too few").containsOnlyNulls()
+            assertThat(day.complete).isFalse()
+        }
     }
 
     private fun combinations(values: List<Int>, size: Int): List<List<Int>> =

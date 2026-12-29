@@ -7,6 +7,7 @@ import type {
   InsightGroup,
   InsightGroupKey,
   InsightKind,
+  JournalCard,
   JournalMetric,
   MetricEffect,
 } from "@/lib/api";
@@ -139,21 +140,28 @@ export function findingText(card: InsightCard, min: number = MIN_SESSIONS): stri
     return T().insights.finding.notEnough(subject, card.sampleSize, min);
   }
   const f = T().insights.finding;
+  // A card that is not clear claims nothing: no number and no direction in its sentence, for every kind (ADR 0008 amendment 2026-12-28 point 2).
+  const clear = card.strength === "CLEAR";
   switch (card.kind) {
     case "TYPE":
-      return card.strength === "CLEAR" ? f.typeClear(type, metricChange(h.metric, h.delta)) : f.typeUnclear(type, metricLabel(h.metric));
+      return clear ? f.typeClear(type, metricChange(h.metric, h.delta)) : f.typeUnclear(type, metricLabel(h.metric));
     case "RECOVERY": {
-      if (card.recoveredBy === "MORNING_1") return f.recovery1(type);
+      if (!clear || card.recoveredBy === "MORNING_1") return f.recovery1(type);
       // The headline is the worst metric at MORNING_1 (ADR 0008 section 1). The "below normal" threshold is the
       // backend's: the frontend does not re-derive it from the rounded effectSd.
       if (card.recoveredBy === "MORNING_2") return f.recovery2(type, metricLabel(h.metric));
       return f.recovery3(type);
     }
     case "TIME_OF_DAY":
-      return f.timeOfDay(type, metricChange(h.metric, h.delta));
+      return clear ? f.timeOfDay(type, metricChange(h.metric, h.delta)) : f.timeOfDayUnclear(type, metricLabel(h.metric));
     case "BACK_TO_BACK":
-      return f.backToBack(type, metricChange(h.metric, h.delta));
+      return clear ? f.backToBack(type, metricChange(h.metric, h.delta)) : f.backToBackUnclear(type, metricLabel(h.metric));
   }
+}
+
+/** The sentence under a CLEAR finding that falls on fixed days of the week; null when the card does not say so (a missing field reads false). */
+export function fixedDaysText(card: Pick<InsightCard, "fixedDays" | "strength"> | Pick<JournalCard, "fixedDays" | "strength">): string | null {
+  return card.fixedDays === true && card.strength === "CLEAR" ? T().insights.fixedDays : null;
 }
 
 /** "yoga" / "yoga, evening sessions": what a card is about, for the one progress line ("Closest: Hiking, 3 of 5"). */
@@ -166,7 +174,8 @@ export function waitingLabel(card: InsightCard): string {
 export function findingTally(card: InsightCard): { on: number; n: number } | null {
   const h = card.headline;
   if (card.status !== "OK" || h === null) return null;
-  if (card.kind !== "TYPE" && card.kind !== "BACK_TO_BACK") return null;
+  // beside "not clearly different" a count in one direction would claim what the sentence takes back; it stays behind the tap (ADR 0008 amendment 2026-12-28 point 6)
+  if (card.strength !== "CLEAR" || (card.kind !== "TYPE" && card.kind !== "BACK_TO_BACK")) return null;
   const e = effectOf(card, card.kind === "TYPE" ? "ALL" : "BACK_TO_BACK", h.metric);
   return e?.sameDirection != null && e.sampleSize > 0 ? { on: e.sameDirection, n: e.sampleSize } : null;
 }
@@ -257,13 +266,9 @@ export function sessionWindow<T>(sessions: T[]): { shown: T[]; earlier: number }
   return { shown: sessions.slice(0, MAX_SESSIONS_SHOWN), earlier: Math.max(0, sessions.length - MAX_SESSIONS_SHOWN) };
 }
 
-/** Below this many SD the change is shown as "no effect" (display only; the card's CLEAR/SMALL decision is the backend's). */
-const NO_EFFECT_SD = 0.2;
-
-/** The size of a finding in one phrase: clear, small or no effect (OK cards only; null while still waiting for data). */
+/** The size of a finding in one phrase: clear or not clear (OK cards only; null while still waiting for data). "Not proven" is not "no effect": there is no split by size (ADR 0008 amendment 2026-12-28 point 6). */
 export function effectWord(card: Pick<InsightCard, "status" | "strength" | "headline">): string | null {
   const t = T().insights.effect;
   if (card.status !== "OK" || card.headline === null) return null;
-  if (card.strength === "CLEAR") return t.CLEAR;
-  return Math.abs(card.headline.effectSd) < NO_EFFECT_SD ? t.NONE : t.SMALL;
+  return card.strength === "CLEAR" ? t.CLEAR : t.NOT_CLEAR;
 }

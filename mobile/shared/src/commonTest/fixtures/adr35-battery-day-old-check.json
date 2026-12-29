@@ -57,5 +57,7 @@
     "likeToday" : null,
     "learningDays" : null
   },
-  "batteries" : null
+  "lookAhead" : null,
+  "batteries" : null,
+  "questions" : [ ]
 }

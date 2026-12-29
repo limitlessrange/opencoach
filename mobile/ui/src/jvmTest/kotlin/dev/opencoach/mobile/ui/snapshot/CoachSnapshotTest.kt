@@ -9,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -86,7 +85,8 @@ class CoachSnapshotTest {
         content: @Composable (TodayStore, BodyCoachStore, OpenCoachApi) -> Unit,
     ): File {
         val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", strength, spotEpisodes = true))
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, screen))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             val regular = v.width >= 700
             val scope = rememberCoroutineScope()
             val today = remember { TodayStore(scope, api) }

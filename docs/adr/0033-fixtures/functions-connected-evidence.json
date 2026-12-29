@@ -31,5 +31,12 @@
   "onCount" : 2,
   "onCountAll" : 2,
   "coachSends" : [ "RECOVERY", "FEEL", "WORKOUTS", "SPOTS", "JOURNAL", "GOALS", "FREE_TIME", "RECIPES", "FOOD", "ESTIMATES", "CHAT" ],
-  "coachOff" : [ "WEIGHT" ]
+  "coachOff" : [ "WEIGHT" ],
+  "planning" : {
+    "on" : false,
+    "chosen" : false,
+    "ask" : false,
+    "nextOn" : "2026-12-06",
+    "paused" : false
+  }
 }

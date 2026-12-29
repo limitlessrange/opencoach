@@ -43,7 +43,7 @@ import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.json.JsonAssert
+import org.springframework.test.json.JsonComparator
 import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
@@ -297,7 +297,24 @@ class PhotoEndToEndTest {
 
         assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
         val expected = java.nio.file.Files.readString(java.nio.file.Path.of("../../docs/adr/0029-fixtures/estimate-options.json"))
-        JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(expected, r.contentAsString)
+        JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(expected, r.contentAsString)
+    }
+
+    /** `docs/adr/0029-fixtures/estimate-lookup-failed.json`: the key is there for the named product only, and absent for the item that named none. */
+    @Test
+    fun `Open Food Facts without an answer is said at the item it was asked for, exactly as the contract fixture (ADR 0029 P7)`() {
+        models.model = FakeLanguageModel { _, _ ->
+            answer("""{"items":[${entryJson("Calvé pindakaas", """{"brand":"Calvé","name":"pindakaas"}""")},{"name":"Brood","amount":70,"unit":"g","kcal":170,"protein":7,"carbs":30,"fat":2,"product":null}]}""")
+        }
+        for (status in listOf(503, 429)) {
+            off.stubFor(get(urlPathEqualTo("/search")).willReturn(aResponse().withStatus(status)))
+
+            val r = estimate(text = "brood met calvé pindakaas", photo = null)
+
+            assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+            val expected = java.nio.file.Files.readString(java.nio.file.Path.of("../../docs/adr/0029-fixtures/estimate-lookup-failed.json"))
+            JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(expected, r.contentAsString)
+        }
     }
 
     @Test

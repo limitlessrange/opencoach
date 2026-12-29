@@ -8,6 +8,7 @@ import dev.opencoach.core.journal.InsightsPageService
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.journal.StretchingJournal
+import dev.opencoach.core.journal.port.ClosedQuestionQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository
 import dev.opencoach.core.effect.port.InsightsQueries
@@ -24,9 +25,10 @@ class JournalConfiguration {
         repo: JournalRepository,
         queries: JournalQueries,
         insights: InsightsQueries,
+        answered: ClosedQuestionQueries,
         clock: Clock,
         sync: SyncProperties,
-    ) = JournalService(repo, queries, insights, clock, sync.zone)
+    ) = JournalService(repo, queries, insights, answered, clock, sync.zone)
 
     /** The body coach's way into the journal (ADR 0016 section 4). */
     @Bean

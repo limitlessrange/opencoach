@@ -1,0 +1,11 @@
+{
+  "fixed" : [ "VISIT", "GROCERIES", "THERAPY", "NAP", "REST", "SCREEN" ],
+  "own" : [
+    { "id" : 1, "name" : "Wandelen", "icon" : "WALK" },
+    { "id" : 2, "name" : "Tuinieren", "icon" : "WALK" },
+    { "id" : 3, "name" : "Schilderen", "icon" : "WALK" },
+    { "id" : 4, "name" : "Koken voor vrienden", "icon" : "WALK" },
+    { "id" : 5, "name" : "Fietsen naar de markt", "icon" : "WALK" }
+  ],
+  "ownMax" : 5
+}

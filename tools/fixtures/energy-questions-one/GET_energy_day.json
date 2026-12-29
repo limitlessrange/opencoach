@@ -1,0 +1,1 @@
+{"$extends":"energy-questions/GET_energy_day.json","$merge":{"moments":[],"questions":[{"id":"0b7e4c1a-6f52-4d38-8a90-1c3e5d7f9b02","kind":"DOWN","start":"2026-12-07T11:00:00Z","end":"2026-12-07T11:45:00Z","before":52,"after":43}]}}

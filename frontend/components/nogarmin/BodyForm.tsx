@@ -274,7 +274,7 @@ function Form({ body, weight, back, onWeight, done, words }: { body: BodyData | 
                 </div>
               </div>
             ) : (
-              <button type="button" className="wk-textbtn fd-deleteverb" disabled={busy} onClick={() => setConfirming(true)}>
+              <button type="button" className="wk-textbtn wk-del fd-deleteverb" disabled={busy} onClick={() => setConfirming(true)}>
                 {n("nog.body.remove")}
               </button>
             )}

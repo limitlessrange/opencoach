@@ -107,7 +107,7 @@ class EnergyDayServiceTest {
     private val modes = FakeGarminModes(GarminMode.CONNECTED)
     private val queries = FakeEnergyQueries()
     private val inputs = FakeDashboardInputs()
-    private val service = EnergyDayService(settings, modes, queries, DashboardService(inputs), inputs, Clock.fixed(now, ZoneOffset.UTC), ZoneOffset.UTC)
+    private val service = EnergyDayService(settings, modes, queries, DashboardService(inputs), inputs, questionFinder(settings, queries, inputs),Clock.fixed(now, ZoneOffset.UTC), ZoneOffset.UTC)
 
     init {
         consent(u)
@@ -248,6 +248,35 @@ class EnergyDayServiceTest {
     }
 
     @Test
+    fun `the low of the evening before, just after midnight, is not the lowest of the day`() {
+        val yesterday = today.minusDays(1)
+        report(p(yesterday, "00:15", 12), p(yesterday, "07:00", 70), p(yesterday, "17:30", 31), p(yesterday, "22:00", 35))
+        own(p(today, "00:15", 14), p(today, "09:00", 66), p(today, "13:30", 48))
+
+        assertThat(full(yesterday).lowest).isEqualTo(p(yesterday, "17:30", 31))
+        val day = full()
+        assertThat(day.lowest).isEqualTo(p(today, "13:30", 48))
+        assertThat(day.curve.first()).describedAs("the line itself still starts at midnight").isEqualTo(p(today, "00:15", 14))
+    }
+
+    @Test
+    fun `the lowest counts from 08 00 in the sync zone, that minute included, and is empty before it`() {
+        // 7 December in Amsterdam is one hour ahead of UTC: 06:59Z is 07:59 there, 07:00Z is 08:00.
+        own(p(today, "05:00", 20), p(today, "06:59", 10), p(today, "07:00", 30), p(today, "09:00", 45), p(today, "11:00", 30))
+        fun dayAt(time: String) = EnergyDayService(
+            settings, modes, queries, DashboardService(inputs), inputs, questionFinder(settings, queries, inputs),
+            Clock.fixed(at(today, time), ZoneOffset.UTC), java.time.ZoneId.of("Europe/Amsterdam"),
+        ).day(u, null) as EnergyDay.Full
+
+        val early = dayAt("06:59")
+        assertThat(early.state).isEqualTo(EnergyDayState.OK)
+        assertThat(early.now?.level).describedAs("the reading itself is there").isEqualTo(10)
+        assertThat(early.lowest).describedAs("before 08:00 the day has no lowest yet").isNull()
+        assertThat(dayAt("07:00").lowest).isEqualTo(p(today, "07:00", 30))
+        assertThat(dayAt("13:55").lowest).describedAs("of two equal ones the earliest").isEqualTo(p(today, "07:00", 30))
+    }
+
+    @Test
     fun `a past date has no now and no comparison, and its line runs to the end of that day`() {
         val yesterday = today.minusDays(1)
         report(p(yesterday, "06:00", 90), p(yesterday, "20:00", 30), p(yesterday, "23:30", 22))
@@ -276,7 +305,7 @@ class EnergyDayServiceTest {
     fun `the date is judged in the sync zone`() {
         // 2026-12-07 23:30Z is 8 December 00:30 in Amsterdam: the 8th is today there, the 9th is not.
         val late = Clock.fixed(Instant.parse("2026-12-07T23:30:00Z"), ZoneOffset.UTC)
-        val amsterdam = EnergyDayService(settings, modes, queries, DashboardService(inputs), inputs, late, java.time.ZoneId.of("Europe/Amsterdam"))
+        val amsterdam = EnergyDayService(settings, modes, queries, DashboardService(inputs), inputs, questionFinder(settings, queries, inputs),late, java.time.ZoneId.of("Europe/Amsterdam"))
 
         assertThat((amsterdam.day(u, null)).date).isEqualTo(LocalDate.parse("2026-12-08"))
         assertThatThrownBy { amsterdam.day(u, LocalDate.parse("2026-12-09")) }.isInstanceOf(EnergyDayDateException::class.java)
@@ -501,7 +530,7 @@ class EnergyDayServiceTest {
     @Test
     fun `without a Garmin the day still carries the statements`() {
         val noGarmin = FakeGarminModes(GarminMode.NONE)
-        val svc = EnergyDayService(settings, noGarmin, queries, DashboardService(inputs), inputs, Clock.fixed(now, ZoneOffset.UTC), ZoneOffset.UTC)
+        val svc = EnergyDayService(settings, noGarmin, queries, DashboardService(inputs), inputs, questionFinder(settings, queries, inputs),Clock.fixed(now, ZoneOffset.UTC), ZoneOffset.UTC)
 
         val day = svc.day(u, null) as EnergyDay.Full
 

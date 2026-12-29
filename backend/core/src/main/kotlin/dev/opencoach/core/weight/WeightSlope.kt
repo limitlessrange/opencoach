@@ -42,9 +42,6 @@ data class WeightSlope(
     val seKgPerDay: Double?,
     val grip: WeightGrip,
     val weighIns: Int,
-    /** ADR 0037 section 3: the first weigh-in day of the window and the line's value (kg) on it; null on every SPARSE early return. */
-    val firstDay: LocalDate? = null,
-    val interceptKg: Double? = null,
     /** F24.10: what [seKgPerDay] would be without scatter above the sigma floor; null when there is no line. */
     val floorSeKgPerDay: Double? = null,
 ) {
@@ -130,7 +127,7 @@ object WeightSlopes {
             residualSd > sigmaFloorKg -> WeightGrip.NOISY
             else -> WeightGrip.SPARSE
         }
-        return WeightSlope(slope, se, grip, n, first, intercept, sigmaFloorKg / spread)
+        return WeightSlope(slope, se, grip, n, sigmaFloorKg / spread)
     }
 
     /** The weight's own limit (F24.9.1): [seKgPerDay] is worth more than [NOISY_ABOVE_KCAL_PER_DAY]. */

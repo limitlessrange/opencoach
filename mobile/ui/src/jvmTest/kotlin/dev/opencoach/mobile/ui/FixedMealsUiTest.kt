@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -340,5 +342,24 @@ class FixedMealsUiTest {
         assertTrue(has("De coach kon dit niet goed schatten."))
         assertTrue(onAllNodesWithTag(bananaLink).fetchSemanticsNodes().isEmpty())
         assertTrue(has("alleen calorieën"), "the marker stays")
+    }
+
+    /** F34.6e (#154): a silent refusal (404) takes the link away and leaves no line to focus, so the item's amount field gets the focus. */
+    @Test
+    fun `after a silent removal of the link the focus is on the amount field`() = runDesktopComposeUiTest(393, 2200) {
+        val routes = mapOf("/api/coach/profile" to gapProfile, "POST /api/food/estimate-macros" to "404 {}")
+        setContent { Host(null, routes, mutableListOf()) { h ->
+            androidx.compose.runtime.LaunchedEffect(h) { h.stores.coach.profile.reload() }
+            FixedMealPage(h.stores.coach, gapId, onBack = {})
+        } }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(bananaLink).fetchSemanticsNodes().isNotEmpty() }
+        val amount = androidx.compose.ui.test.hasSetTextAction() and
+            (androidx.compose.ui.test.hasTestTag(FixedMealTags.ITEM_AMOUNT_PREFIX + 2) or androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(FixedMealTags.ITEM_AMOUNT_PREFIX + 2)))
+        onNode(amount).assertIsNotFocused()
+        onNodeWithTag(bananaLink).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(bananaLink).fetchSemanticsNodes().isEmpty() }
+        waitForIdle()
+        assertTrue(onAllNodesWithTag(FixedMealTags.ITEM_PROBLEM_PREFIX + 2).fetchSemanticsNodes().isEmpty(), "silent: no line")
+        onNode(amount).assertIsFocused()
     }
 }

@@ -1,18 +1,28 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { Disclosure } from "@/components/ui/Disclosure";
-import { BATTERY_PARTS, type Batteries, type BatteriesWrite, type EnergyCheck } from "@/lib/api";
+import { BATTERY_PARTS, type Batteries, type BatteriesWrite, type BatteryExercise, type EnergyCheck } from "@/lib/api";
 import { cardKind, firstOpen, tallyOf } from "@/lib/batteries";
 import type { Words } from "@/lib/energy";
 import { fill } from "@/lib/planWords";
 import { BatteryFlow, Tally } from "./BatteryFlow";
+import { BatterySmall, type Small, type SmallAct } from "./BatterySmall";
 import "./day.css";
 import "./batteries.css";
 
-/** Set by a card that unmounts with its flow open (the date passed); the next card takes focus on its heading. */
-let focusNext = false;
+/** What the page hands the card for something small: the exercise as last applied, the visit's state, and the taps. */
+export interface SmallBlock {
+  exercise: BatteryExercise;
+  state: Small;
+  /** A sheet of the page is open: focus does not move. */
+  quiet: boolean;
+  onRow: () => void;
+  onOther: () => void;
+  onVerb: (a: SmallAct, again: boolean) => void;
+  onFocused: () => void;
+}
 
 /**
  * Block 4 of the day (ADR 0035 sections 2.5, 3; design batteries.md section 3): "Lichaam, gevoel en hoofd". Not started: the intro and
@@ -21,7 +31,31 @@ let focusNext = false;
  * `date`): `battery.error.date` where relevant, the rows, no verb. An old day (`batteries` null, `check` set) shows "Moeheid: ..." and
  * its note and no verb; a day with both shows the rows first. Nothing at all when the day has neither (an older server).
  */
-export function BatteryCard({ batteries, check, yesterday, onSave }: { batteries: Batteries | null; check: EnergyCheck | null; yesterday: boolean; onSave: (patch: BatteriesWrite) => Promise<void> }) {
+export function BatteryCard({
+  batteries,
+  check,
+  yesterday,
+  onSave,
+  focusNext: focusNextRef,
+  reminder = null,
+  autoOpen = false,
+  onAutoOpened,
+  small = null,
+}: {
+  batteries: Batteries | null;
+  check: EnergyCheck | null;
+  yesterday: boolean;
+  onSave: (patch: BatteriesWrite) => Promise<void>;
+  /** Held by the page, which stays while the date's card is replaced: set by a card that unmounts with its flow open, the next one takes focus on its heading. */
+  focusNext: RefObject<boolean>;
+  /** The question about the evening reminder (ADR 0035 section 11.12), drawn as the last block of every kind of card that has `batteries`. The page owns its state. */
+  reminder?: ReactNode;
+  /** `?check=1` (section 11.13): the page's verdict that the check opens at its first statement. It acts only while the flow is closed; the card says when it took it. */
+  autoOpen?: boolean;
+  onAutoOpened?: () => void;
+  /** Something small at a very low score (ADR 0035 section 12.12): the page's state and handlers; drawn only in the complete card of an editable day. null = none. */
+  small?: SmallBlock | null;
+}) {
   const t = useT();
   const w = t.batteries.words as Words;
   const e = t.energy.words as Words;
@@ -44,15 +78,39 @@ export function BatteryCard({ batteries, check, yesterday, onSave }: { batteries
     flowOpen.current = flow !== null;
   }, [flow]);
   useEffect(() => {
-    if (focusNext) {
-      focusNext = false;
+    if (focusNextRef.current) {
+      focusNextRef.current = false;
       heading.current?.focus();
     }
     const open = flowOpen;
     return () => {
-      if (open.current) focusNext = true;
+      if (open.current) focusNextRef.current = true;
     };
-  }, []);
+  }, [focusNextRef]);
+
+  // the question went and focus went with it (its element is gone, so focus is on <body>): the heading takes it. The card is gone with the page, so this only runs while it is on show
+  // something small (ADR 0035 section 12.12): drawn in the complete card of an editable day only; a date error shows the rows and no verb
+  const smallDrawn = small !== null && !yesterday && batteries !== null && batteries.editable && batteries.complete && !dateError;
+  const hadSmall = useRef(smallDrawn);
+  const hasReminder = reminder !== null;
+  const hadReminder = useRef(hasReminder);
+  useLayoutEffect(() => {
+    // the block came and the question went to wait: that is no focus of its own (a block that appears moves nothing)
+    const waited = smallDrawn && !hadSmall.current;
+    if (hadReminder.current && !hasReminder && !waited && (document.activeElement === document.body || document.activeElement === null)) heading.current?.focus({ preventScroll: true });
+    hadReminder.current = hasReminder;
+  }, [hasReminder, smallDrawn]);
+  // the block went (corrected, switched off, another device) and focus went with it: the heading takes it, while the check is closed and the page is on show
+  useLayoutEffect(() => {
+    if (hadSmall.current && !smallDrawn && flow === null && document.visibilityState !== "hidden" && (document.activeElement === document.body || document.activeElement === null)) heading.current?.focus({ preventScroll: true });
+    hadSmall.current = smallDrawn;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the block's going is the event; the flow is read as it stands
+  }, [smallDrawn]);
+  // `?check=1` (11.13): the page's verdict opens the check at the first statement, only while it is closed (already open: it stays as it is)
+  if (autoOpen && flow === null) setFlow({ start: 0 });
+  useEffect(() => {
+    if (autoOpen) onAutoOpened?.();
+  }, [autoOpen, onAutoOpened]);
 
   // a date error keeps the card on screen: the re-read of that date may hold nothing (batteries null, no old check) and the words must show
   if (!batteries && !check && !dateError) return null;
@@ -123,6 +181,8 @@ export function BatteryCard({ batteries, check, yesterday, onSave }: { batteries
       <p>{w["battery.explain.1"]}</p>
       <p>{w["battery.explain.2"]}</p>
       <p>{w["battery.explain.3"]}</p>
+      {/* its last sentence only while the block is there, and not beside the `NEVER` line, which says the opposite (section 12.12) */}
+      {smallDrawn && small?.exercise.state !== "NEVER" && <p>{w["battery.small.explain"]}</p>}
     </Disclosure>
   );
   const verb = (label: string, start: number, cls: string): ReactNode => (
@@ -175,6 +235,9 @@ export function BatteryCard({ batteries, check, yesterday, onSave }: { batteries
         {rows}
         {over && <div className="bt-lines">{over}</div>}
         {oldLines()}
+        {smallDrawn && small && (
+          <BatterySmall exercise={small.exercise} small={small.state} quiet={small.quiet || flow !== null} onRow={small.onRow} onOther={small.onOther} onVerb={small.onVerb} onFocused={small.onFocused} />
+        )}
         <div className="bt-verbs">
           {editable && verb(w["battery.card.change"], 0, "en-textbtn")}
           {explain}
@@ -209,6 +272,7 @@ export function BatteryCard({ batteries, check, yesterday, onSave }: { batteries
     <section className="ed-panel bt-card" aria-labelledby={id}>
       {heading2}
       {body}
+      {reminder}
       {flow && <BatteryFlow batteries={batteries} yesterday={yesterday} start={flow.start} onSave={onSave} onClose={close} onDateError={dateClosed} />}
     </section>
   );

@@ -1,5 +1,9 @@
 package dev.opencoach.core.notify
 
+import dev.opencoach.core.body.FakeBodyLogRepository
+import dev.opencoach.core.bodycoach.DirectTransactions
+import dev.opencoach.core.profile.port.CoachProfileQueries
+import java.time.ZoneOffset
 import dev.opencoach.core.food.TargetLearning
 import dev.opencoach.core.food.TargetLearningSource
 import dev.opencoach.core.model.UserId
@@ -33,12 +37,24 @@ class TestClock(var now: Instant, private val zone: ZoneId = ZoneId.of("UTC")) :
 class FakeNotificationSettings : NotificationSettingsRepository {
     val rows = mutableMapOf<UserId, StoredNotificationSettings>()
     override fun find(userId: UserId) = rows[userId]
-    /** A4.3: never writes the pause. */
+    /**
+     * A4.3: never writes the pause. The rule of the one upsert: `energyLow` and `dayCheck` are what was SENT; absent (null) keeps the stored value, a
+     * dayCheck true is true, a dayCheck false is false only when the stored value is not NULL.
+     */
     override fun save(userId: UserId, settings: StoredNotificationSettings, now: Instant) {
-        rows[userId] = settings.copy(pausedUntil = rows[userId]?.pausedUntil)
+        val before = rows[userId]
+        val dayCheck = when {
+            settings.dayCheck == null -> before?.dayCheck
+            settings.dayCheck -> true
+            else -> before?.dayCheck?.let { false }
+        }
+        rows[userId] = settings.copy(pausedUntil = before?.pausedUntil, energyLow = settings.energyLow ?: before?.energyLow, dayCheck = dayCheck)
     }
     override fun saveLanguage(userId: UserId, language: String, now: Instant) {
         rows[userId] = (rows[userId] ?: StoredNotificationSettings()).copy(language = language)
+    }
+    override fun saveDayCheck(userId: UserId, on: Boolean, now: Instant) {
+        rows[userId] = (rows[userId] ?: StoredNotificationSettings()).copy(dayCheck = on)
     }
     override fun savePause(userId: UserId, pausedUntil: Instant?, now: Instant) {
         rows[userId] = (rows[userId] ?: StoredNotificationSettings()).copy(pausedUntil = pausedUntil)
@@ -166,6 +182,15 @@ class FakeTargetLearning : TargetLearningSource {
  * ADR 0031 A6: the Garmin refresh of today's weigh-ins. [result] is what it answers; [arrives] are weigh-ins Garmin has but the last
  * sync did not see yet, stored into [weights] by a REFRESHED call (as the sync's replace of today would). [calls] counts the users.
  */
+/** A notification service over empty fakes, for tests of a service that needs one and does not look at it. */
+fun emptyNotificationService(profiles: CoachProfileQueries, clock: Clock): NotificationService {
+    val weighIns = FakeWeighIns()
+    return NotificationService(
+        FakeNotificationSettings(), FakePushDevices(), FakeLedger(), FakeFeels(), FakeNotificationReads(), weighIns, profiles, FakeBodyLogRepository(),
+        FakeTargetLearning(), FakePushSender(), FakeWeighInRefresher(weighIns), DirectTransactions, clock, ZoneOffset.UTC,
+    )
+}
+
 class FakeWeighInRefresher(private val weights: FakeWeighIns) : WeighInRefresher {
     var result = WeighInRefresh.REFRESHED
     val arrives = mutableMapOf<UserId, LocalDate>()

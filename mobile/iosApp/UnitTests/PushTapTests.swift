@@ -156,6 +156,7 @@ final class PushTapTests: XCTestCase {
         XCTAssertEqual(PushTapPage(token: "journal:body"), .dagboekBody)
         XCTAssertEqual(PushTapPage(token: "settings"), .settings)
         XCTAssertEqual(PushTapPage(token: "energy"), .energy)
+        XCTAssertEqual(PushTapPage(token: "energy:check"), .energyCheck)
         XCTAssertEqual(PushTapPage(token: "workouts"), .workouts)
         XCTAssertEqual(PushTapPage(token: "days"), .verloop)
         XCTAssertEqual(PushTapPage(token: "workout:123"), .workout(123))

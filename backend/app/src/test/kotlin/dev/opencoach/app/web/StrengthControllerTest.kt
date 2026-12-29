@@ -170,6 +170,8 @@ class StrengthControllerTest {
             status { isOk() }
             jsonPath("$.advice.length()") { value(0) }
             jsonPath("$.exercises[0].openAdvice") { value(false) }
+            jsonPath("$.decided[0].decision") { value("DONE") }
+            jsonPath("$.decided[0].advice.id") { value(adviceId) }
         }
         write("/api/strength/advice/$adviceId/done", null).andExpect { status { isOk() } }
         assertThat(states.decided).containsExactly(org.assertj.core.api.Assertions.entry(adviceId, AdviceDecision.DONE))

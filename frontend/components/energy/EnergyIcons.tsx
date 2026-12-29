@@ -27,6 +27,24 @@ const PATHS: Record<EnergyCategory | EnergyIcon | "plus" | "check" | "chevL" | "
   chevR: "M9 5l7 7-7 7",
 };
 
+/** The drawn question mark of a question's dot and row (ADR 0034 section 20; design section 2): a hook and a point, no glyph. */
+const QUESTION_MARK = "M9.2 9.4a2.9 2.9 0 1 1 4.3 2.5c-1 .5-1.5 1.1-1.5 2.1M12 17.4v.1";
+
+/**
+ * A question's sign (design `2026-12-27-energie-events.md` section 2): a circle with a broken ring of eight dashes (the sign for "not
+ * filled in yet", as the add tile) and a drawn question mark, `currentColor` on `surface`. It scales with its box.
+ */
+export function QuestionSign({ className }: { className?: string }) {
+  // 8 dashes round a circle of radius 10.5: one period is 2 pi r / 8, the dash a little over half of it
+  const period = (2 * Math.PI * 10.5) / 8;
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="10.5" fill="var(--surface)" strokeDasharray={`${(period * 0.55).toFixed(2)} ${(period * 0.45).toFixed(2)}`} />
+      <path d={QUESTION_MARK} strokeWidth="2.25" />
+    </svg>
+  );
+}
+
 /** One Energie icon. `name` is a fixed category, an own-category picture, or one of `plus`, `check`, `chevL`. */
 export function EnergyIcon({ name, className }: { name: EnergyCategory | EnergyIcon | "plus" | "check" | "chevL" | "chevR"; className?: string }) {
   return (

@@ -14,6 +14,10 @@ import dev.opencoach.mobile.api.PlanStatus
 import dev.opencoach.mobile.api.WeekCoach
 import dev.opencoach.mobile.api.WeekResponse
 import dev.opencoach.mobile.api.WeekView
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import dev.opencoach.mobile.ui.screens.plan.PINNED_BAR_TAG
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -88,6 +92,26 @@ class PlanSnapshotTest {
     @Test fun `week with busy spans that name a sport in English`() = run("week-sport-en", "week", week(withSport()), v = phone.take(1), lang = "en")
 
     @Test fun `week draft from the model with the decision bar`() = run("week-draft-model", "week", week(draft(PlanStatus.DRAFT)))
+
+    /** Review R4 finding 5: the overlap check cuts every line under the bar, so the room at the end of the page is checked here. */
+    @Test fun `week draft scrolled to the end keeps its last line above the decision bar`() {
+        var checked = false
+        Snapshots.render("plan-week-draft-end", "week", phone.take(1).map { it.copy(height = 852) }, routes = week(draft(PlanStatus.DRAFT)), toEnd = true, inspect = { scene ->
+            var barTop = Float.MAX_VALUE
+            var lastBottom = 0f
+            fun walk(n: SemanticsNode, inScroll: Boolean) {
+                if (n.config.getOrNull(SemanticsProperties.TestTag) == PINNED_BAR_TAG) { barTop = n.boundsInRoot.top; return }
+                if (inScroll && n.config.getOrNull(SemanticsProperties.Text) != null && n.size.height > 0) lastBottom = maxOf(lastBottom, n.positionInRoot.y + n.size.height)
+                val scrolls = inScroll || n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
+                n.children.forEach { walk(it, scrolls) }
+            }
+            scene.semanticsOwners.forEach { walk(it.unmergedRootSemanticsNode, false) }
+            assertTrue(barTop < Float.MAX_VALUE, "the decision bar is on the page")
+            assertTrue(lastBottom > 0f && lastBottom <= barTop, "the last line ends at $lastBottom, the bar starts at $barTop")
+            checked = true
+        })
+        assertTrue(checked)
+    }
     @Test fun `week draft from the rules because the coach is off`() =
         run("week-draft-fallback-off", "week", week(draft(PlanStatus.DRAFT, PlanSource.FALLBACK, FallbackReason.OFF, focus = "Tekst van de server die niet getoond wordt")))
     @Test fun `week draft from the rules because no model is set up`() =
@@ -176,4 +200,38 @@ class PlanSnapshotTest {
     )
     @Test fun `chat with the coach off`() = run("chat-off", "coach", mapOf("/api/integrations" to integrations { copy(coach = coach.copy(enabled = false)) }))
     @Test fun `chat when no model is set up`() = run("chat-not-configured", "coach", mapOf("/api/integrations" to integrations { copy(coach = coach.copy(available = false, enabled = false)) }))
+
+    private val narrowAx5 = listOf(Variant("320-ax5", 320, 6000, ax5 = true))
+
+    /** #331: the page that switches the coach on, the empty chat and the chat that is off, at the largest text size on the narrowest phone. */
+    @Test fun `opt-in, empty chat and off chat at the largest text size`() {
+        run("optin", "settings", detail = "coach-optin", v = narrowAx5)
+        run("chat-empty", "coach", mapOf("/api/coach/messages" to noMessages), v = narrowAx5)
+        run("chat-empty-intake", "coach", mapOf("/api/coach/messages" to noMessages, "/api/coach/profile" to profile { copy(intakeDone = false) }), v = narrowAx5)
+        run("chat-off", "coach", mapOf("/api/integrations" to integrations { copy(coach = coach.copy(enabled = false)) }), v = narrowAx5)
+    }
+
+    /** The functions fixture with [off] switched off. */
+    private fun functionsWithout(vararg off: String): String = off.fold(read("adr33-functions-all-on")) { text, name ->
+        val on = Regex("(\"$name\" : \\{\\s*\"on\" : )true")
+        check(on.containsMatchIn(text)) { "adr33-functions-all-on has no `$name` that is on" }
+        on.replace(text) { it.groupValues[1] + "false" }
+    }
+
+    /**
+     * #315: the empty chat names only what is on: with Gewicht off, and with only training on. After the intake the sentence follows Weekplan and
+     * Gewicht; before it (`-intake`) the intro follows Weekplan and Eten, so Gewicht off changes nothing there.
+     */
+    @Test fun `chat empty with Gewicht off and with only training on`() {
+        val shown = phone.take(1) + narrowAx5
+        fun empty(name: String, off: String, intakeDone: Boolean) = run(
+            name, "coach",
+            mapOf("/api/functions" to off, "/api/coach/messages" to noMessages, "/api/coach/profile" to profile { copy(intakeDone = intakeDone) }), v = shown,
+        )
+        val noWeight = functionsWithout("weight")
+        val trainingOnly = functionsWithout("week", "food", "weight")
+        empty("chat-empty-no-weight", noWeight, intakeDone = true)
+        empty("chat-empty-training-only", trainingOnly, intakeDone = true)
+        empty("chat-empty-intake-training-only", trainingOnly, intakeDone = false)
+    }
 }

@@ -162,12 +162,18 @@ describe("Gewicht: composition charts (ADR 0037, ADR 0038)", () => {
     const w = fixture("dense");
     const comp = { ...w.composition! };
     delete comp.points;
-    delete comp.fatLine;
-    delete comp.muscleLine;
     delete comp.waterPct;
     const { container } = await show({ ...w, composition: comp });
     expect(block(container)).not.toBeNull();
     expect(group(container)).toBeNull();
+  });
+
+  it("an older server that still sends the trend lines (#244): the block and its charts as without them", async () => {
+    const w = fixture("dense");
+    const line = { fromDate: "2026-11-11", fromKg: 19.19, toDate: "2026-12-05", toKg: 18.47 };
+    const { container } = await show({ ...w, composition: { ...w.composition!, ...{ fatLine: line, muscleLine: line } } });
+    expect(block(container)).not.toBeNull();
+    expect(group(container)).not.toBeNull();
   });
 
   it("the charts sit in section.gw-comp after the last readout line and before the foot", async () => {

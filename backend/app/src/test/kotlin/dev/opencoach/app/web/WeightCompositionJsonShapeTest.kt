@@ -178,7 +178,7 @@ class WeightCompositionJsonShapeTest {
         )
         assertThat(node.get("composition").propertyNames().asSequence().toList()).containsExactly(
             "latestDate", "fatKg", "fatPct", "muscleKg", "fatChangePerWeekKg", "muscleChangePerWeekKg", "verdict", "course",
-            "waterPct", "points", "fatLine", "muscleLine",
+            "waterPct", "points",
         )
         assertThat(node.get("composition").get("latestDate").stringValue()).isEqualTo("2026-12-06")
     }
@@ -190,11 +190,7 @@ class WeightCompositionJsonShapeTest {
 
     @Test
     fun `the response types print no value`() {
-        state.rows = garmin(gainMixed)
-        val response = mvc.get("/api/weight").andReturn().response.contentAsString
-
-        assertThat(response).contains("composition")
-        assertThat(WeightCompositionResponse(LocalDate.parse("2026-12-06"), 24.7, 25.6, 38.41, 0.2, 0.1, "GAIN_MIXED", "DIFFERS", null, emptyList(), null, null).toString())
+        assertThat(WeightCompositionResponse(LocalDate.parse("2026-12-06"), 24.7, 25.6, 38.41, 0.2, 0.1, "GAIN_MIXED", "DIFFERS", null, emptyList()).toString())
             .isEqualTo("WeightCompositionResponse(redacted)")
     }
 

@@ -133,7 +133,8 @@ class StrengthService(
     private fun overview(userId: UserId, today: LocalDate, weekWatch: Boolean = weekWatch(userId, today)): StrengthOverview {
         val decided = states.all(userId) // read once: the advice list and openAdvice agree
         val analysis = analyse(userId, today, decided, weekWatch = weekWatch)
-        return StrengthOverview(open(analysis, decided), arranged(analysis, pins.pins(userId)))
+        val putBack = analysis.candidates.mapNotNull { advice -> decided[advice.id]?.let { DecidedAdvice(advice, it) } }.take(MAX_DECIDED)
+        return StrengthOverview(open(analysis, decided), arranged(analysis, pins.pins(userId)), putBack)
     }
 
     /**
@@ -196,6 +197,7 @@ class StrengthService(
 
     companion object {
         const val DEFAULT_DAYS = 182
+        const val MAX_DECIDED = 10
         val ALLOWED_DAYS = listOf(90, 182, 365)
         private const val MAX_REPS = 50
         private const val MAX_SETS = 10

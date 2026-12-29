@@ -1,0 +1,66 @@
+{
+  "state" : "OK",
+  "loggingDays" : 41,
+  "since" : "2026-08-02",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 104
+  },
+  "cards" : [ ],
+  "progress" : [ ],
+  "unclear" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    }
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "GROCERIES",
+      "ownCategory" : null,
+      "name" : null
+    }
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "REST",
+      "ownCategory" : null,
+      "name" : null
+    }
+  }, {
+    "item" : {
+      "kind" : "OWN",
+      "code" : null,
+      "ownCategory" : 1,
+      "name" : "Wandelen met de hond"
+    }
+  }, {
+    "item" : {
+      "kind" : "GARMIN",
+      "code" : "WORKOUT",
+      "ownCategory" : null,
+      "name" : null
+    }
+  } ],
+  "momentEffects" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "extraMean" : -4,
+    "n" : 11
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "GROCERIES",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "extraMean" : 1,
+    "n" : 19
+  } ]
+}

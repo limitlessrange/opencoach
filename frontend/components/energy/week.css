@@ -1,0 +1,211 @@
+/*
+ * Energie, "Terugkijken" (ADR 0034 section 23; design docs/design/ux/2026-12-28-energy-week.md section 6). Prefix `ew-`; the shared pieces (`ed-`, `en-`) are
+ * day.css and energy.css. Tokens only. The width a part is drawn at is the width of its own panel (container queries, in rem so that larger text counts
+ * too), never the window's: phone form under 40rem, wide form from 40rem, four pictures beside each other from 60rem.
+ * What only the paper changes is in the `@media print` block at the end and in `weekPrint.ts` (the rules that touch the page around it are only
+ * loaded while this page is on show).
+ */
+.ew-only-paper { display: none; }
+.ew-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- the period and the steps. Two fixed places: "Eerder" never moves when "Later" comes or goes */
+.ew-period { display: grid; grid-column: 1 / -1; gap: var(--sp-1); }
+.ew-steps { display: grid; grid-template-columns: 1fr 1fr; }
+.ew-steps .ed-link { margin: 0; padding: 0; justify-self: start; grid-column: 1; cursor: pointer; }
+.ew-steps .ew-later { grid-column: 2; justify-self: end; }
+.ew-steps [aria-disabled="true"] { color: var(--ink2); }
+.ew-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-4); grid-column: 1 / -1; }
+.ew-fail .en-textbtn { margin: 0; padding: 0; }
+@media (min-width: 43.75rem) {
+  .ew-period { grid-template-columns: auto max-content; justify-content: start; align-items: center; gap: 0 var(--sp-6); }
+  .ew-steps { grid-template-columns: 1fr 1fr; gap: var(--sp-6); }
+  .ew-steps .ew-later { justify-self: start; }
+}
+.ew-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); container-type: inline-size; }
+.ed-main.ew-main { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- the seven days: one chart */
+.ew-src, .ui-main .ew-src { margin: 0; font-size: var(--en-small); line-height: 1.35; font-weight: 600; color: var(--ink2); }
+.ew-key { display: grid; gap: var(--sp-1); margin: 0; font-size: var(--en-small); line-height: 1.35; font-weight: 600; color: var(--ink2); }
+.ew-key > span { display: grid; grid-template-columns: calc(34 * var(--gl)) minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+.ew-key svg { width: calc(34 * var(--gl)); height: calc(14 * var(--gl)); overflow: visible; }
+.ew-chart { --ew-num: min(var(--en-text), 8.2cqi); display: grid; margin: 0; padding-left: var(--ew-lab, 0px); }
+.ew-week { --ew-h: 220px; position: relative; height: var(--ew-h); margin: 1.5em 0 calc(1.35 * var(--ew-num)); font-size: var(--en-small); }
+.ew-week > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ew-week path { fill: none; vector-effect: non-scaling-stroke; }
+.ew-line { stroke: var(--bb); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ew-lim { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.ew-rule { stroke: var(--hair); stroke-width: 1; }
+.ew-base { stroke: var(--edge); stroke-width: 1; }
+/* no ring round the dot: a ring cuts the line, and a cut line means "not measured" */
+.ew-dot { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--bb); }
+.ew-scale { position: absolute; left: 0; font-style: normal; line-height: 1; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ew-scale[data-top] { bottom: calc(100% + 4px); }
+.ew-scale[data-foot] { top: calc(100% + 5px); }
+/* the plate stands under the line, the number over it: a number interrupts the dashes, never the measurement */
+.ew-chart { --ew-drop: 8px; }
+.ew-plate, .ew-num { position: absolute; margin-top: var(--ew-drop); transform: translateX(-50%); padding: 0 2px; font-size: var(--ew-num); line-height: 1.1; font-weight: 680; font-stretch: 84%; font-variant-numeric: tabular-nums lining-nums; }
+/* wider than its digits so a dash never touches them; no taller than the digits plus 5 px, and never down to the base line: it leaves that line whole */
+.ew-plate { background: var(--surface); padding-inline: 6px; max-height: none; height: max(1em, min(1em + 5px, var(--lv) * var(--ew-h) / 100 - var(--ew-drop) - 1px)); overflow: hidden; }
+.ew-plate::before { content: attr(data-v); visibility: hidden; }
+.ew-names { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: min(var(--en-small), 8.2cqi); line-height: 1.3; }
+.ew-names > span { display: grid; align-content: start; min-width: 0; }
+.ew-names b { font-weight: 640; }
+.ew-names b span, .ew-names .ew-word { display: none; }
+.ew-names small { font-size: inherit; color: var(--ink2); font-variant-numeric: tabular-nums; text-wrap: balance; }
+.ew-gap { margin: 0; font-size: var(--en-small); line-height: 1.35; color: var(--ink2); }
+.ew-chart ~ .ew-gap { margin-top: var(--sp-1); }
+.ew-chart ~ .ew-gap + .ew-gap { margin-top: 0; }
+.ew-said { margin: var(--sp-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); font-size: var(--en-text); line-height: 1.35; }
+/* the part's own width decides, in rem, so larger text counts too: under 17.5rem a time no longer fits its column */
+@container (min-width: 17.51rem) { .ew-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container (max-width: 17.5rem) { .ew-names small, .ew-chart ~ .ew-gap { display: none; } }
+
+/* ---- what was filled in: a list per day on a phone */
+.ew-filled { display: grid; margin-top: var(--sp-3); }
+.ew-filled > .ew-src { padding-top: var(--sp-4); border-top: 1px solid var(--hair); }
+.ew-filled[data-alone] { margin-top: 0; }
+.ew-filled[data-alone] > .ew-src { padding-top: 0; border-top: 0; }
+.ew-day { display: grid; gap: 6px; padding: var(--sp-3) 0 var(--sp-4); }
+.ew-day + .ew-day { border-top: 1px solid var(--hair); padding-top: var(--sp-4); }
+.ew-day h4, .ew-pic h4 { margin: 0; font-size: var(--en-text); line-height: 1.25; font-weight: 680; }
+.ew-day p { margin: 0; font-size: var(--en-text); line-height: 1.35; }
+.ew-day b, .ew-avg b { font-weight: 660; font-variant-numeric: tabular-nums lining-nums; }
+.ew-did { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--en-text); line-height: 1.3; }
+.ew-did li { display: grid; grid-template-columns: 5ch calc(20 * var(--gl)) minmax(0, 1fr); gap: var(--sp-2); }
+.ew-did .ew-t { font-variant-numeric: tabular-nums; }
+.ew-did svg { width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); stroke-width: 2; margin-top: 0.1em; }
+.ew-did .ew-nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.ew-did small { font-size: var(--en-small); line-height: inherit; color: var(--ink2); }
+.ew-scores { display: grid; grid-template-columns: minmax(max-content, 1.15fr) minmax(max-content, 1fr) minmax(max-content, 1fr); gap: 0 var(--sp-1); white-space: nowrap; } /* "Lichaam 100" on one line at 360 */
+.ew-lb { font-style: normal; }
+.ew-scores > span:empty { display: none; } /* a score that was not given leaves no hole: the name stands beside its number */
+.ew-labs, .ew-list > i, .ew-heads { display: none; }
+@container (max-width: 17.5rem) {
+  /* the time takes its own line, so the name keeps the width of the part and a word is not broken */
+  .ew-did li { grid-template-columns: calc(20 * var(--gl)) minmax(0, 1fr); }
+  .ew-did .ew-t { grid-column: 1 / -1; }
+  .ew-scores { grid-template-columns: max-content max-content; justify-content: start; }
+  .ew-scores span { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--sp-4); }
+}
+@media screen {
+  :root[data-display="large"] .ew-week { --ew-h: 240px; }
+  :root[data-display="large"] .ew-scores { grid-template-columns: max-content max-content; justify-content: start; }
+  :root[data-display="large"] .ew-scores span { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--sp-4); }
+  /* "Grote letters": the days as a list at full size instead of small times under the chart, until a column is wide enough */
+  @container (max-width: 39.99rem) {
+    :root[data-display="large"] .ew-said { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+    :root[data-display="large"] :is(.ew-names small, .ew-chart ~ .ew-gap) { display: none; }
+  }
+  @container (min-width: 40rem) {
+    :root[data-display="large"] :is(.ew-names b span, .ew-names .ew-word) { display: inline; }
+    :root[data-display="large"] .ew-chart ~ .ew-gap { display: none; }
+  }
+}
+
+/* wide and on paper: a table that hangs under the chart, every day under its own piece of the line. Never with "Grote letters" on a screen */
+@container (min-width: 40rem) {
+  :root:not([data-display="large"]) :is(.ew-chart, .ew-list, .ew-heads) { --ew-lab: 7.25rem; }
+  :root:not([data-display="large"]) .ew-week { --ew-h: 240px; }
+  :root:not([data-display="large"]) .ew-scale { left: auto; right: calc(100% + 0.6em); transform: translateY(-50%); }
+  :root:not([data-display="large"]) .ew-scale[data-top] { top: 0; bottom: auto; }
+  :root:not([data-display="large"]) .ew-scale[data-foot] { top: 100%; }
+  :root:not([data-display="large"]) :is(.ew-names b span, .ew-names .ew-word) { display: inline; }
+  :root:not([data-display="large"]) .ew-chart ~ .ew-gap { display: none; }
+  :root:not([data-display="large"]) .ew-filled > .ew-src { border-top: 0; padding-top: 0; margin-bottom: var(--sp-2); }
+  :root:not([data-display="large"]) .ew-heads { display: grid; margin: 0 0 var(--sp-1); padding-left: var(--ew-lab); }
+  :root:not([data-display="large"]) .ew-list { display: grid; grid-template-columns: var(--ew-lab) repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); font-size: var(--en-text); }
+  :root:not([data-display="large"]) .ew-list > i { display: block; grid-column: 1 / -1; border-top: 1px solid var(--hair); }
+  :root:not([data-display="large"]) :is(.ew-labs, .ew-list .ew-day) { display: grid; grid-row: 1 / 6; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border: 0; }
+  :root:not([data-display="large"]) .ew-labs { grid-column: 1; }
+  :root:not([data-display="large"]) .ew-labs span { padding: var(--sp-2) var(--sp-2) var(--sp-2) 0; line-height: 1.3; }
+  :root:not([data-display="large"]) .ew-list .ew-day { grid-column: calc(var(--d) + 2); text-align: center; }
+  :root:not([data-display="large"]) :is(.ew-day h4, .ew-day .ew-lb) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root:not([data-display="large"]) .ew-day .ew-scores { display: contents; }
+  :root:not([data-display="large"]) :is(.ew-day .ew-scores > span, .ew-day .ew-over) { display: block; grid-row: var(--r, 5); padding: var(--sp-2) 0; line-height: 1.3; }
+  :root:not([data-display="large"]) .ew-day .ew-scores > span:empty { display: none; } /* a score that was not given takes no row, or "Over je grens" would be pushed into a column of its own */
+  :root:not([data-display="large"]) .ew-day .ew-did { grid-row: 1; align-content: start; gap: var(--sp-3); padding: var(--sp-2) 2px; }
+  :root:not([data-display="large"]) .ew-day .ew-did li { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.4em; line-height: 1.25; }
+  :root:not([data-display="large"]) .ew-day .ew-did svg { display: none; }
+  :root:not([data-display="large"]) .ew-day .ew-did .ew-nm { display: contents; }
+  :root:not([data-display="large"]) .ew-day .ew-did .ew-nm > span { order: -1; flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; hyphens: auto; }
+  :root:not([data-display="large"]) .ew-day .ew-did .ew-t { font-size: var(--en-small); line-height: inherit; }
+}
+
+/* ---- the twelve weeks: small pictures on one scale; grey dots behind, the average of 4 weeks in front, its number under it */
+.ew-pics { display: grid; gap: var(--sp-5); }
+.ew-group { display: grid; gap: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--hair); }
+.ew-group > div { display: grid; gap: var(--sp-1); }
+.ew-pic { min-width: 0; margin: 0; }
+.ew-frame { --ew-ph: 84px; position: relative; padding-left: calc(3ch + var(--sp-2)); margin-top: 0.8em; font-size: var(--en-small); }
+.ew-frame > i { position: absolute; left: 0; width: 3ch; line-height: 1; margin-top: -0.5em; font-style: normal; color: var(--ink2); text-align: right; font-variant-numeric: tabular-nums; }
+.ew-frame > i:first-child { top: 0; }
+.ew-frame > i:nth-child(2) { top: var(--ew-ph); }
+/* every place in per cent and every width in px, so a dot stays round and nothing depends on a stretched viewBox (Chrome's print squeezed those) */
+.ew-plot { display: block; width: 100%; height: var(--ew-ph); overflow: visible; }
+.ew-plot line { stroke: var(--hair); stroke-width: 1; }
+.ew-plot circle { fill: var(--edge); r: 2.5px; }
+.ew-plot .ew-mean { stroke: var(--ink); stroke-width: 4; }
+.ew-pic[data-measured] .ew-mean { stroke: var(--bb); }
+.ew-avg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 6px; }
+.ew-avg small { display: none; }
+.ew-pic:last-child .ew-avg small { display: block; } /* the dates once per group, under its last picture */
+.ew-avg > span { display: grid; align-content: start; padding-left: 5px; }
+.ew-avg b { min-height: 1.2em; font-size: var(--en-text); line-height: 1.2; }
+.ew-avg small { font-size: min(var(--en-small), 7cqi); color: var(--ink2); white-space: nowrap; }
+@media screen {
+  @container (min-width: 40rem) and (max-width: 59.99rem) {
+    .ew-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-8); }
+    .ew-group > div { grid-column: 1 / -1; }
+    .ew-group .ew-avg small { display: block; }
+  }
+  @container (min-width: 60rem) {
+    .ew-pics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--sp-6); }
+    .ew-group { align-content: space-between; grid-column: span var(--n); grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); }
+    .ew-group > div { grid-column: 1 / -1; }
+    .ew-group:only-child > div { width: max-content; }
+    .ew-group .ew-avg small { display: block; }
+  }
+}
+.ew-print { display: grid; gap: var(--sp-2); }
+.ew-print .en-secondary { width: auto; justify-self: start; padding-inline: var(--sp-6); }
+.ew-paper-src { display: none; }
+
+/* ---- on paper: the parts of this page only (the rules that touch the sheet around it are in weekPrint.ts) */
+@media print {
+  .ew-period, .ew-print, .ew-days .ed-explain, .ew-weeks-date { display: none !important; }
+  .ew-only-paper { display: block; }
+  .ew-paper-title { margin: 0; font-size: 20pt; line-height: 1.1; font-weight: 760; font-stretch: 86%; }
+  .ew-paper-title span { font-size: 12pt; font-weight: 500; font-stretch: 100%; margin-left: 8px; }
+  .ew-paper p { margin: 5px 0 0; font-size: 9pt; line-height: 1.4; }
+  .ew-paper-src { display: inline !important; font-weight: 400; }
+  .ew-part { margin-top: 14px; }
+  .ew-days { grid-template-columns: max-content minmax(0, 1fr); column-gap: 20px; }
+  .ew-days > * { grid-column: 1 / -1; }
+  .ew-days > .ew-src { grid-column: 1; grid-row: 2; }
+  .ew-days > .ew-key { grid-column: 2; grid-row: 2; grid-auto-flow: column; justify-content: end; align-items: center; gap: 0 18px; }
+  .ew-days > .ew-key > span { gap: 6px; }
+  .ew-days > .ew-key > [data-k="dot"] { grid-template-columns: 12px minmax(0, 1fr); }
+  .ew-days > .ew-key > [data-k="dot"] svg { margin-left: calc(6px - 17 * var(--gl)); }
+  .ew-chart, .ew-list, .ew-heads { --ew-lab: 5.9rem !important; }
+  .ew-week { --ew-h: 168px !important; margin-top: 12px; }
+  .ew-dot { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
+  .ew-chart { --ew-drop: 5px; }
+  .ew-scale[data-foot] { visibility: visible !important; } /* the 0 of the scale always stands on the sheet, even where a number touches it */
+  .ew-filled { margin-top: 6px; }
+  .ew-day .ew-did { gap: 5px !important; font-stretch: 76%; padding-inline: 0 !important; }
+  .ew-day .ew-did li { column-gap: 0.25em !important; }
+  .ew-day .ew-did .ew-t, .ew-day .ew-did small { white-space: nowrap; }
+  .ew-pic .ew-avg small { display: block; }
+  .ew-day .ew-scores > span, .ew-day .ew-over, .ew-labs span { padding-block: 3px !important; }
+  .ew-weeks { break-inside: avoid; border-top: 1.5px solid var(--ink); padding-top: 12px !important; margin-top: 4px; }
+  .ew-weeks > p { margin-top: -2px; }
+  .ew-pics { grid-template-columns: 1fr 1fr; gap: 10px 32px; }
+  .ew-group { display: contents; }
+  .ew-group > div { grid-column: 1 / -1; }
+  .ew-group > .ew-only, .ew-group .ew-src { display: none; }
+  .ew-frame { --ew-ph: 58px; }
+  .ew-plot circle { r: 2px; }
+  .ew-plot .ew-mean { stroke-width: 3; }
+  .ew-main, .ew-main * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

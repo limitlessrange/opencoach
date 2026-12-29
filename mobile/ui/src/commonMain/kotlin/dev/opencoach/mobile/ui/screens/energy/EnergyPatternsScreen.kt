@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.opencoach.mobile.text.MEASURED_SQUARES
+import dev.opencoach.mobile.text.MeasuredShown
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -66,8 +70,24 @@ internal object PatternsTags {
     const val CARD = "energy-patterns-card"
     const val EFFECT = "energy-patterns-effect"
     const val PROGRESS = "energy-patterns-progress"
+    const val SINCE = "energy-patterns-since"
+    const val EMPTY = "energy-patterns-empty"
+    const val UNCLEAR = "energy-patterns-unclear"
+    const val HOW = "energy-patterns-how"
     const val RETRY = "energy-patterns-retry"
     const val CONSENT = "energy-patterns-consent"
+    const val MEASURED_TITLE = "energy-patterns-measured-title"
+    const val MEASURED_INTRO = "energy-patterns-measured-intro"
+    const val MEASURED_ZERO = "energy-patterns-measured-zero"
+    const val MEASURED_COUNT = "energy-patterns-measured-count"
+    const val MEASURED_SQUARES = "energy-patterns-measured-squares"
+    const val MEASURED_FILLED = "energy-patterns-measured-filled"
+    const val MEASURED_CARD = "energy-patterns-measured-card"
+    const val MEASURED_NONE = "energy-patterns-measured-none"
+    const val MEASURED_EXCLUDED = "energy-patterns-measured-excluded"
+    const val MEASURED_WAIT = "energy-patterns-measured-wait"
+    const val MEASURED_NONE_LONG = "energy-patterns-measured-none-long"
+    const val MEASURED_USUAL = "energy-patterns-measured-usual"
 }
 
 /** `energy-patterns`: "Wat je ziet in je gegevens" (ADR 0034 section 10, design 9.3). The note comes first and is never folded away. */
@@ -116,9 +136,14 @@ private fun PatternsBody(p: EnergyPatterns, energy: EnergyStore, open: (String) 
             Box(Modifier.width(3.dp).fillMaxHeight().background(c.ink))
             Text(words["energy.patterns.note"], style = ET.text, color = c.ink, modifier = Modifier.padding(start = Gc.spacing.s12).testTag(PatternsTags.NOTE))
         }
-        if (p.loggingDays > 0) Text(words.fill("energy.patterns.since", "n" to p.loggingDays.toString()), style = ET.small, color = c.ink2)
+        val lookback = EnergyShown.lookback(p)
+        if (lookback.loggingDays > 0) {
+            Text(words.fill("energy.patterns.since", "weeks" to lookback.weeks.toString(), "n" to lookback.loggingDays.toString()), style = ET.small, color = c.ink2, modifier = Modifier.testTag(PatternsTags.SINCE))
+        }
         Heading(words["energy.patterns.cards.title"])
-        if (cards.isEmpty()) Text(lang.batteries["battery.patterns.empty"], style = ET.text, color = c.ink)
+        val unclear = EnergyShown.unclearText(lang, p)
+        // somebody with items that show no clear link already logs: never "leg vast wat je doet" (ADR 0034 19.6)
+        if (cards.isEmpty()) Text(if (unclear != null) words["energy.patterns.none"] else lang.batteries["battery.patterns.empty"], style = ET.text, color = c.ink, modifier = Modifier.testTag(PatternsTags.EMPTY))
         cards.forEach { card ->
             val n = EnergyChart.itemNames(lang, card.item)
             val glyph = EnergyChart.itemIcon(card.item)
@@ -136,6 +161,7 @@ private fun PatternsBody(p: EnergyPatterns, energy: EnergyStore, open: (String) 
                 Text(count, style = ET.small, color = c.ink2)
             }
         }
+        MeasuredShown.view(lang, p)?.let { MeasuredPart(it) }
         if (effects.isNotEmpty()) {
             Heading(words["energy.patterns.effects.title"])
             // one ruled list in one panel, not a box per sentence (design review E11b S7)
@@ -145,6 +171,13 @@ private fun PatternsBody(p: EnergyPatterns, energy: EnergyStore, open: (String) 
                     Text(EnergyChart.momentEffectText(lang, EnergyChart.itemNames(lang, m.item).inline, m.extraMean, m.n), style = ET.text, color = c.ink, modifier = Modifier.fillMaxWidth().padding(vertical = Gc.spacing.s12).testTag(PatternsTags.EFFECT))
                 }
             }
+        }
+        val how = EnergyShown.howUnder(lang, p)
+        // "Nog geen duidelijke samenhang": one line of names, body size, no icons, no panel, no list (ADR 0034 19.6)
+        if (unclear != null) {
+            Heading(words["energy.patterns.unclear.title"])
+            Text(unclear, style = ET.text, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(PatternsTags.UNCLEAR))
+            if (how == EnergyShown.HowUnder.UNCLEAR) HowLine()
         }
         if (progress.isNotEmpty()) {
             Heading(words["energy.patterns.progress.title"])
@@ -166,13 +199,72 @@ private fun PatternsBody(p: EnergyPatterns, energy: EnergyStore, open: (String) 
                 }
             }
             }
-            Text(words["energy.patterns.how"], style = ET.small, color = c.ink2)
+            if (how == EnergyShown.HowUnder.PROGRESS) HowLine()
         }
     }
 }
 
+/**
+ * "Je horloge en wat jij invulde" (ADR 0034 section 21.8): which lines stand here is decided by `MeasuredShown.view`; this only draws them. Nothing can be tapped.
+ * A card is one stop for a screen reader; the count row and the squares are silent and one sentence says the number.
+ */
+@Composable
+private fun ColumnScope.MeasuredPart(v: MeasuredShown.View) {
+    val c = Gc.colors
+    // the gaps do not grow with the text: at the large sizes the page's 12 dp is no more than the line spacing, and two lines would read as one paragraph
+    val apart = Modifier.padding(top = if (Gc.a11y.accessibilitySize) Gc.spacing.s8 else 0.dp)
+    Heading(v.title, PatternsTags.MEASURED_TITLE)
+    v.intro?.let { Text(it, style = ET.text, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(PatternsTags.MEASURED_INTRO)) }
+    v.zero?.let { Text(it, style = ET.small, color = c.ink2, modifier = Modifier.fillMaxWidth().testTag(PatternsTags.MEASURED_ZERO)) }
+    v.countRow?.let { row ->
+        Column(Modifier.fillMaxWidth().then(apart).testTag(PatternsTags.MEASURED_COUNT).spokenOnce(row.spoken), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            if (Gc.a11y.accessibilitySize) {
+                // a column of one word is never drawn: at the largest sizes the count goes under its label
+                Text(row.label, style = ET.text, color = c.ink, modifier = Modifier.fillMaxWidth())
+                Text(row.count, style = ET.textStrong, color = c.ink, modifier = Modifier.fillMaxWidth())
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
+                    Text(row.label, style = ET.text, color = c.ink, modifier = Modifier.weight(1f))
+                    Text(row.count, style = ET.textStrong, color = c.ink)
+                }
+            }
+            // one row of 30 across the width, whatever the size: the squares share it, they never push the page sideways
+            Row(Modifier.fillMaxWidth().testTag(PatternsTags.MEASURED_SQUARES), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                (1..MEASURED_SQUARES).forEach { k ->
+                    Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(2.dp)).then(if (k <= row.filled) Modifier.background(c.ink).testTag(PatternsTags.MEASURED_FILLED) else Modifier.border(1.5.dp, c.edge, RoundedCornerShape(2.dp))))
+                }
+            }
+        }
+    }
+    v.cards.forEach { card ->
+        Column(
+            Modifier.fillMaxWidth().clip(Gc.shapes.panel).background(c.surface).padding(Gc.spacing.panel).testTag(PatternsTags.MEASURED_CARD).spokenOnce(card.spoken),
+            verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4),
+        ) {
+            Text(card.label, style = ET.textStrong, color = c.ink)
+            Text(card.sentence, style = ET.text, color = c.ink)
+            Text(card.count, style = ET.small, color = c.ink2)
+        }
+    }
+    // "that can take months" is about the names, so it stands right under them; the medicine line is a thing of its own and stands apart
+    if (v.none != null || v.noneLong != null) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) {
+            v.none?.let { Text(it, style = ET.text, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(PatternsTags.MEASURED_NONE)) }
+            v.noneLong?.let { Text(it, style = ET.small, color = c.ink2, modifier = Modifier.fillMaxWidth().testTag(PatternsTags.MEASURED_NONE_LONG)) }
+        }
+    }
+    v.excluded?.let { Text(it, style = ET.small, color = c.ink2, modifier = Modifier.fillMaxWidth().then(apart).testTag(PatternsTags.MEASURED_EXCLUDED)) }
+    v.wait?.let { Text(it, style = ET.small, color = c.ink2, modifier = Modifier.fillMaxWidth().testTag(PatternsTags.MEASURED_WAIT)) }
+    v.usual?.let { Text(it, style = ET.small, color = c.ink2, modifier = Modifier.fillMaxWidth().then(apart).testTag(PatternsTags.MEASURED_USUAL)) }
+}
 
 @Composable
-private fun Heading(text: String) {
-    Text(text, style = ET.head, color = Gc.colors.ink, modifier = Modifier.padding(top = Gc.spacing.s8).semantics { heading() })
+private fun HowLine() {
+    Text(LocalLang.current.energy["energy.patterns.how"], style = ET.small, color = Gc.colors.ink2, modifier = Modifier.testTag(PatternsTags.HOW))
+}
+
+
+@Composable
+private fun Heading(text: String, tag: String? = null) {
+    Text(text, style = ET.head, color = Gc.colors.ink, modifier = Modifier.padding(top = Gc.spacing.s8).then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics { heading() })
 }

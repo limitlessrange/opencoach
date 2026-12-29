@@ -66,9 +66,7 @@ fun InsightsService.dashboardCards(): List<InsightCard> = dashboardCards(TEST_US
 
 fun WorkoutResponseService.list(type: String?, before: WorkoutCursor?, limit: Int): WorkoutPage =
     list(TEST_USER, type, before, limit)
-fun WorkoutResponseService.recentSummaries(limit: Int): List<WorkoutSummary> = recentSummaries(TEST_USER, limit)
 fun WorkoutResponseService.onLocalDate(date: LocalDate): List<WorkoutSummary> = onLocalDate(TEST_USER, date)
-fun WorkoutResponseService.endTime(id: Long): Instant? = endTime(TEST_USER, id)
 fun WorkoutResponseService.detail(id: Long): WorkoutDetail? = detail(TEST_USER, id)
 
 fun CheckinService.youVsGarmin(date: LocalDate): List<YouVsGarminDay> = youVsGarmin(TEST_USER, date)

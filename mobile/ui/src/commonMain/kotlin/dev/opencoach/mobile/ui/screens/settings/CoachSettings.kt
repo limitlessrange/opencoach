@@ -76,6 +76,7 @@ import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.state.CoachNotice
 import dev.opencoach.mobile.state.CoachStore
 import dev.opencoach.mobile.state.LoadState
+import dev.opencoach.mobile.state.ModelForm
 import dev.opencoach.mobile.state.PickTarget
 import dev.opencoach.mobile.state.PlanStore
 import dev.opencoach.mobile.text.PlanText
@@ -91,6 +92,8 @@ import dev.opencoach.mobile.ui.components.ChipFlow
 import dev.opencoach.mobile.ui.components.GcDayToggles
 import dev.opencoach.mobile.ui.components.StepperLine
 import dev.opencoach.mobile.ui.components.DisclosureRow
+import dev.opencoach.mobile.ui.components.FailedRetry
+import dev.opencoach.mobile.ui.screens.strength.TextAction
 import dev.opencoach.mobile.ui.components.atFirstLine
 import dev.opencoach.mobile.ui.components.markAlignment
 import dev.opencoach.mobile.ui.components.gcIconSize
@@ -223,6 +226,7 @@ internal fun CoachSettingsPage(
     val integrations = (coach.integrations.state.collectAsState().value as? LoadState.Data)?.value
     val profile = (coach.profile.state.collectAsState().value as? LoadState.Data)?.value
     val notice by coach.notice.collectAsState()
+    val again by coach.again.collectAsState()
     val weightNow = (plan?.weight?.state?.collectAsState()?.value as? LoadState.Data)?.value
     val garminGoal = weightNow?.takeIf { it.goalSource == dev.opencoach.mobile.api.GoalSource.GARMIN }?.goalKg
     val garminDiffers = garminGoalToName(weightNow) // ADR 0040 R4.2: the saved state from the weight response
@@ -257,7 +261,7 @@ internal fun CoachSettingsPage(
                 }
             }
             if (status != null) Text(PlanText.coachNote(status, lang, weekIsOn()), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(start = 16.dp))
-            notice?.let { n -> NoticeLine(n, status, lang) }
+            notice?.let { n -> NoticeLine(n, status, lang, again) }
             if (coach.integrations.state.collectAsState().value is LoadState.Error) {
                 Text(lang.plan["settings.loadError"], style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive })
                 dev.opencoach.mobile.ui.components.GcButton(lang.v4.retry, { coach.integrations.reload() }, kind = dev.opencoach.mobile.ui.components.ActionKind.Secondary)
@@ -267,8 +271,8 @@ internal fun CoachSettingsPage(
             val ax = Gc.a11y.accessibilitySize
             val title: @Composable (Modifier) -> Unit = { m -> Text(lang.plan["profile.title"], style = Gc.type.subhead, color = c.ink2, modifier = m.semantics { heading() }) }
             val verb: @Composable () -> Unit = {
-                if (profile != null) Box(Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button) { coach.beginEdit(); if (native != null) native.navigate("settings-coach-edit", "") else page = "edit" }, contentAlignment = if (ax) Alignment.CenterStart else Alignment.CenterEnd) {
-                    Text(lang.plan["profile.edit"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
+                if (profile != null) Box(Modifier.savedFocus(FocusKeys.PROFILE).heightIn(min = 44.dp).gcClickable(role = Role.Button) { SavedFocus.drop(); coach.beginEdit(); if (native != null) native.navigate("settings-coach-edit", "") else page = "edit" }, contentAlignment = if (ax) Alignment.CenterStart else Alignment.CenterEnd) {
+                    Text(lang.plan["profile.edit"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.accentText)
                 }
             }
             if (ax) Column(Modifier.fillMaxWidth().padding(top = Gc.spacing.s8, start = 16.dp)) { title(Modifier); verb() }
@@ -296,7 +300,10 @@ internal fun CoachSettingsPage(
                 // E50: with Weekplan off the note does not say the coach stops planning.
                 val removeNote = FunctionsText.weekText(weekIsOn(), "model.removeNote", lang)
                 dev.opencoach.mobile.ui.components.SetApartAction(lang.plan["model.remove"], removeNote, {
-                    confirmer.ask(removeNote, lang.plan["model.remove"]) { coach.removeModel() }
+                    confirmer.ask(removeNote, lang.plan["model.remove"]) {
+                        SavedFocus.wanted.value = FocusKeys.after(FocusKeys.MODEL_LINKED, FocusKeys.MODEL)
+                        coach.removeModel()
+                    }
                 })
             }
         }
@@ -329,7 +336,9 @@ private fun ColumnScope.ModelGroup(coach: CoachStore, open: (String, String) -> 
             if (rows.connectRow) {
                 if (rows.linked) Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                 dev.opencoach.mobile.ui.components.GcListItem(
-                    lang.plan[if (rows.linked) "model.change" else "model.connect"], Modifier.padding(horizontal = Gc.spacing.panel), onClick = { open("coach-model", "") },
+                    lang.plan[if (rows.linked) "model.change" else "model.connect"],
+                    Modifier.savedFocus(FocusKeys.MODEL, present = if (rows.linked) listOf(FocusKeys.MODEL_LINKED) else emptyList()).padding(horizontal = Gc.spacing.panel),
+                    onClick = { open("coach-model", "") },
                 )
             }
         }
@@ -358,7 +367,7 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.opencoach.mobile.api.Open
     // The form lives on the store (a scope of its own, R34): the list page is pushed over this page and reads the same form.
     // A page that is only covered by it (the Compose chrome replaces it) finds its form again while `picking`; any other
     // arrival starts a new form (the old one, if any, is released).
-    val form = remember { coach.modelForm.value?.takeIf { it.picking } ?: coach.newModelForm(opening, p["model.preset.ollama"]) }
+    val form = remember { (coach.modelForm.value?.takeIf { it.picking } ?: coach.newModelForm(opening, p["model.preset.ollama"])).apply { focusOnSaved { FocusKeys.MODEL } } }
     androidx.compose.runtime.DisposableEffect(form) {
         onDispose { if (!form.picking && coach.modelForm.value === form) coach.releaseModelForm() }
     }
@@ -437,7 +446,7 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.opencoach.mobile.api.Open
         } else {
             val keyFirst = key.isEmpty() && form.keyFirst
             ModelPickerField(
-                label = p["model.model"], value = model.trim(), placeholder = p["model.pick"], loadingWord = p["model.loadingModels"],
+                label = p["model.model"], value = model.trim(), placeholder = p["model.pick"], loadingWord = p["model.loadingModels"], focusKey = FocusKeys.MODEL_FIELD,
                 loading = listState == dev.opencoach.mobile.state.ModelList.LOADING, keyFirstHelp = if (key.isEmpty() && form.showsKeyFirstHint) p["model.keyFirst"] else null,
                 enabled = !keyFirst && !saving, error = form.errorText(dev.opencoach.mobile.state.Slot.MODEL, words),
                 // R48.6.2: with Perplexity the values are already chosen, in normal ink; R49.2: without a key the line says why the row does not open.
@@ -456,7 +465,7 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.opencoach.mobile.api.Open
         } else {
             val keyFirst = key.isEmpty() && form.keyFirst
             ModelPickerField(
-                label = p["model.fallback"], value = fallback.trim(), placeholder = p["model.fallbackNone"], loadingWord = p["model.loadingModels"],
+                label = p["model.fallback"], value = fallback.trim(), placeholder = p["model.fallbackNone"], loadingWord = p["model.loadingModels"], focusKey = FocusKeys.FALLBACK_FIELD,
                 loading = listState == dev.opencoach.mobile.state.ModelList.LOADING, keyFirstHelp = null,
                 enabled = !keyFirst && !saving, error = null, hint = p["model.fallbackHint"],
             ) { form.openPicker(PickTarget.FALLBACK) { form.picking = true; onOpen("coach-model-pick", "") } }
@@ -475,7 +484,7 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.opencoach.mobile.api.Open
 @Composable
 private fun ModelPickerField(
     label: String, value: String, placeholder: String, loadingWord: String, loading: Boolean, keyFirstHelp: String?, enabled: Boolean, error: String?,
-    hint: String? = null, onClick: () -> Unit,
+    hint: String? = null, focusKey: String, onClick: () -> Unit,
 ) {
     val c = Gc.colors
     Column(Modifier.fillMaxWidth()) {
@@ -483,6 +492,7 @@ private fun ModelPickerField(
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.control).background(c.surface2)
                 .border(if (error != null) 2.dp else 1.dp, if (error != null) c.ink else c.edge, Gc.shapes.control)
+                .savedFocus(focusKey)
                 .then(if (enabled && !loading) Modifier.gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onClick) else Modifier)
                 .clearAndSetSemantics { contentDescription = listOfNotNull(label, if (loading) loadingWord else value.ifEmpty { placeholder }, keyFirstHelp).joinToString(", "); if (enabled && !loading) role = Role.Button; if (error != null) error(error) }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -538,11 +548,11 @@ internal fun ModelPickPage(coach: CoachStore, onBack: () -> Unit, debug: String?
                 Panel(padding = false) {
                     // R39.5: the Reservemodel list starts with "Geen" (no backup).
                     if (backup) {
-                        ModelChoiceRow(p["model.fallbackNone"], selected = current.isBlank()) { form.pickNone(); onBack() }
+                        ModelChoiceRow(p["model.fallbackNone"], selected = current.isBlank()) { form.pickNone(); focusOnPicked(form); onBack() }
                         Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                     }
                     models.let { form.visibleModels(q) }.forEach { id ->
-                        ModelChoiceRow(id, selected = id == current.trim()) { form.pick(id); onBack() }
+                        ModelChoiceRow(id, selected = id == current.trim()) { form.pick(id); focusOnPicked(form); onBack() }
                         Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                     }
                     dev.opencoach.mobile.ui.components.GcListItem(p["model.other"], Modifier.padding(horizontal = Gc.spacing.panel), onClick = { form.chooseOther(q); onBack() })
@@ -555,6 +565,11 @@ internal fun ModelPickPage(coach: CoachStore, onBack: () -> Unit, debug: String?
             }
         }
     }
+}
+
+/** #145: the focus goes to the box the picked model fills; the native list says it too (`ModelPickerPick`). */
+internal fun focusOnPicked(form: ModelForm) {
+    SavedFocus.wanted.value = if (form.pickTarget == PickTarget.FALLBACK) FocusKeys.FALLBACK_FIELD else FocusKeys.MODEL_FIELD
 }
 
 @Composable
@@ -639,7 +654,7 @@ internal fun SetupPage(coach: CoachStore, onOpen: (String, String) -> Unit, onBa
                     }
                     if (s.value.show) {
                         Box(Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button) { coach.dismissSetup() }.padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                            Text(lang.plan["setup.dismiss"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
+                            Text(lang.plan["setup.dismiss"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = dev.opencoach.mobile.ui.components.verbColor())
                         }
                     }
                 }
@@ -650,12 +665,17 @@ internal fun SetupPage(coach: CoachStore, onOpen: (String, String) -> Unit, onBa
 }
 
 @Composable
-private fun NoticeLine(n: CoachNotice, status: CoachStatus?, lang: dev.opencoach.mobile.i18n.Lang) {
+private fun NoticeLine(n: CoachNotice, status: CoachStatus?, lang: dev.opencoach.mobile.i18n.Lang, again: (() -> Unit)?) {
+    if (n == CoachNotice.FAILED && again != null) {
+        // #329: the save that failed once more; a write that cannot be repeated from here (`CoachStore.again`) has the words alone.
+        FailedRetry(lang.v4.notSaved, Modifier.padding(horizontal = 16.dp), style = Gc.type.subhead) { flush -> TextAction(lang.v4.retry, again, style = Gc.type.subhead, flush = flush) }
+        return
+    }
     val text = when (n) {
         CoachNotice.ON_DONE -> lang.plan["coach.onDone"]
         CoachNotice.OFF_DONE -> PlanText.w(lang, "coach.offDone", "provider" to (status?.let { PlanText.providerName(it, lang) } ?: lang.plan["provider.unknown"]))
         CoachNotice.SAVED -> lang.plan["profile.saved"]
-        CoachNotice.FAILED -> "${lang.v4.notSaved} · ${lang.v4.retry}"
+        CoachNotice.FAILED -> lang.plan["action.notSaved"]
         CoachNotice.DEMO_READ_ONLY -> lang.forms["err.DEMO_READ_ONLY"]
         CoachNotice.INVALID -> lang.plan["profile.invalid"]
         CoachNotice.WEIGHT_INVALID -> lang.plan["profile.weightGoalInvalid"]
@@ -729,9 +749,11 @@ internal fun ProfileForm(coach: CoachStore, saved: CoachProfile, garminGoal: Dou
     var carbTop by remember { mutableStateOf<Int?>(null) }
     // ADR 0022 F25 (D80): from the Gewicht and Meldingen doors ([focus] = "weighDays") the form opens at the weigh days picker.
     var weighTop by remember { mutableStateOf<Int?>(null) }
+    // ADR 0051 (step 2): from "Kies dagen" on the week message ([focus] = "fixed") the form opens at the heading Vaste trainingen.
+    var fixedTop by remember { mutableStateOf<Int?>(null) }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(focus, paceTop, carbTop, weighTop) {
-        val y = when (focus) { PROFILE_FOCUS_PACE -> paceTop; PROFILE_FOCUS_CARB -> carbTop; PROFILE_FOCUS_WEIGH -> weighTop; else -> null }
+    LaunchedEffect(focus, paceTop, carbTop, weighTop, fixedTop) {
+        val y = when (focus) { PROFILE_FOCUS_PACE -> paceTop; PROFILE_FOCUS_CARB -> carbTop; PROFILE_FOCUS_WEIGH -> weighTop; PROFILE_FOCUS_FIXED -> fixedTop; else -> null }
         // The field's top in the scrolled column (the page's 12 pt top padding stays above it).
         if (y != null && !focused) { formScroll.scrollTo(y); focused = true }
     }
@@ -742,12 +764,23 @@ internal fun ProfileForm(coach: CoachStore, saved: CoachProfile, garminGoal: Dou
     val notice by coach.notice.collectAsState()
     // The unsaved form lives in the store: the native toolbar (Annuleren, Opslaan) and the sheet's dirty check reach it there.
     val draftNow by coach.draft.collectAsState()
-    LaunchedEffect(coach) { if (coach.draft.value == null) coach.beginEdit() }
+    androidx.compose.runtime.DisposableEffect(coach) {
+        val hook = { SavedFocus.wanted.value = FocusKeys.PROFILE }
+        coach.onDraftSaved = hook
+        // The hook goes with the form; a newer form's hook stays.
+        onDispose { if (coach.onDraftSaved === hook) coach.onDraftSaved = null }
+    }
+    LaunchedEffect(coach) {
+        if (coach.draft.value == null) {
+            SavedFocus.drop()
+            coach.beginEdit()
+        }
+    }
     var form by DraftHolder(coach, saved, draftNow)
     var weightText by remember { mutableStateOf(saved.weightGoalKg?.let { formatNumber(it, lang, 1) } ?: "") }
     var editing by rememberSaveable { mutableStateOf(startFixed) }
     if (editing && native == null) {
-        FixedSessionForm(onCancel = { editing = false }, onAdd = { form = form.copy(fixedSessions = form.fixedSessions + it); editing = false })
+        FixedSessionForm(onCancel = { editing = false }, onAdd = { form = form.copy(fixedSessions = form.fixedSessions + it); editing = false; SavedFocus.wanted.value = FocusKeys.FIXED_ADDED })
         return
     }
     fun parseKg(t: String): Double? = t.replace(',', '.').trim().toDoubleOrNull()
@@ -759,7 +792,8 @@ internal fun ProfileForm(coach: CoachStore, saved: CoachProfile, garminGoal: Dou
         Page(maxWidth = 580.dp, scroll = formScroll) {
             if (notice == CoachNotice.WEIGHT_INVALID) Text(lang.plan["profile.weightGoalInvalid"], style = Gc.type.subhead, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (notice == CoachNotice.INVALID || notice == CoachNotice.FAILED) {
-                Text(if (notice == CoachNotice.INVALID) lang.plan["profile.invalid"] else "${lang.v4.notSaved} · ${lang.v4.retry}", style = Gc.type.subhead, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                // #329: no "Opnieuw" here, as every other settings form: Opslaan stands in the bar and saves what the form holds now.
+                Text(lang.plan[if (notice == CoachNotice.INVALID) "profile.invalid" else "action.notSaved"], style = Gc.type.subhead, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             FormField(lang.plan["profile.goal"], form.goalText.orEmpty(), { form = form.copy(goalText = it.take(500)) }, singleLine = false)
             // An unparsable weight is never turned into "no goal" silently: it blocks the save and says why.
@@ -769,8 +803,11 @@ internal fun ProfileForm(coach: CoachStore, saved: CoachProfile, garminGoal: Dou
                 FormField(lang.plan["profile.weightGoal"], weightText, { weightText = it; coach.setWeightInvalid(it.isNotBlank() && parseKg(it) == null); form = form.copy(weightGoalKg = parseKg(it)) }, keyboard = KeyboardType.Decimal, suffix = "kg")
                 if (weightBad) Text(lang.plan["profile.weightGoalInvalid"], style = Gc.type.footnote, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 // The Garmin goal note sits under Streefgewicht (D49).
-                if (garminGoal != null) Text(PlanText.w(lang, "profile.weightGoalGarmin", "kg" to formatNumber(garminGoal, lang, 1)), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = 16.dp))
-                if (garminDiffers != null) Text(PlanText.w(lang, "profile.weightGoalGarminDiffers", "kg" to formatNumber(garminDiffers, lang, 1)), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = 16.dp).testTag(GARMIN_DIFFERS_TAG))
+                // The list's note (#182.2): at the row's text edge, so never deeper than what stands above it.
+                androidx.compose.runtime.CompositionLocalProvider(dev.opencoach.mobile.ui.components.LocalListInset provides if (Gc.a11y.accessibilitySize) 0.dp else Gc.spacing.s16) {
+                    if (garminGoal != null) dev.opencoach.mobile.ui.components.GcListNote(PlanText.w(lang, "profile.weightGoalGarmin", "kg" to formatNumber(garminGoal, lang, 1)), testTag = GARMIN_ONLY_TAG)
+                    if (garminDiffers != null) dev.opencoach.mobile.ui.components.GcListNote(PlanText.w(lang, "profile.weightGoalGarminDiffers", "kg" to formatNumber(garminDiffers, lang, 1)), testTag = GARMIN_DIFFERS_TAG)
+                }
                 // The system's own date picker, as the key's end date (#283): the field showed and asked "2027-05-01".
                 Panel(Modifier.testTag(PROFILE_GOAL_DATE_TAG), padding = false) { DateRow(lang.plan["profile.weightGoalDate"], form.weightGoalDate, enabled = true) { form = form.copy(weightGoalDate = it) } }
             }
@@ -793,16 +830,20 @@ internal fun ProfileForm(coach: CoachStore, saved: CoachProfile, garminGoal: Dou
                 Stepper(lang.plan["profile.sessionsPerWeek"], form.sessionsPerWeek?.toString() ?: DASH,
                     onMinus = { form = form.copy(sessionsPerWeek = ((form.sessionsPerWeek ?: 5) - 1).coerceAtLeast(1)) },
                     onPlus = { form = form.copy(sessionsPerWeek = ((form.sessionsPerWeek ?: 3) + 1).coerceAtMost(14)) })
-                Text(lang.plan["profile.fixedSessions"], style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(top = 8.dp, start = 16.dp).semantics { heading() })
+                Text(
+                    lang.plan["profile.fixedSessions"], style = Gc.type.subhead, color = c.ink2,
+                    modifier = Modifier.padding(top = 8.dp, start = 16.dp).onGloballyPositioned { fixedTop = it.positionInParent().y.toInt() }.testTag(PROFILE_FIXED_TAG).semantics { heading() },
+                )
                 Panel(padding = false) {
                     form.fixedSessions.forEachIndexed { i, s ->
                         if (i > 0) Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
-                        FixedSessionRow(PlanText.fixedLine(s, lang), lang.plan["feed.remove"]) { form = form.copy(fixedSessions = form.fixedSessions - s) }
+                        val added = if (i == form.fixedSessions.lastIndex) Modifier.savedFocus(FocusKeys.FIXED_ADDED, own = true) else Modifier
+                        FixedSessionRow(PlanText.fixedLine(s, lang), lang.plan["feed.remove"], added) { form = form.copy(fixedSessions = form.fixedSessions - s) }
                     }
                     if (form.fixedSessions.size < 10) {
                         if (form.fixedSessions.isNotEmpty()) Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable(role = Role.Button) { if (native != null) native.navigate("settings-coach-fixed", "") else editing = true }.padding(horizontal = Gc.spacing.panel), contentAlignment = Alignment.CenterStart) {
-                            Text(lang.plan["profile.fixedAdd"], style = Gc.type.body.copy(fontWeight = FontWeight(600)), color = c.ink)
+                            Text(lang.plan["profile.fixedAdd"], style = Gc.type.body.copy(fontWeight = FontWeight(600)), color = dev.opencoach.mobile.ui.components.verbColor())
                         }
                     }
                 }
@@ -924,6 +965,12 @@ const val PROFILE_FOCUS_CARB = "carb"
 /** The settings path the Dagdoel offer door opens: the profile form, scrolled to the carb switch. */
 const val CARB_FORM_PATH = "coach/coach-edit:$PROFILE_FOCUS_CARB"
 
+/** The profile form's focus for "Kies dagen" on the week message (ADR 0051 step 2): the settings path `coach/coach-edit:fixed`, scrolled to Vaste trainingen. */
+const val PROFILE_FOCUS_FIXED = "fixed"
+
+/** Test tag of the profile form's heading Vaste trainingen. */
+internal const val PROFILE_FIXED_TAG = "profile.fixedSessions"
+
 /** Test tag of the profile form's Afvaltempo field. */
 internal const val PROFILE_PACE_TAG = "profile.pace"
 
@@ -961,7 +1008,7 @@ private class DraftHolder(private val coach: CoachStore, private val saved: Coac
 internal fun FixedSessionPage(coach: CoachStore, onDone: () -> Unit) {
     val saved = (coach.profile.state.collectAsState().value as? LoadState.Data)?.value ?: return
     val draft = coach.draft.collectAsState().value ?: saved
-    FixedSessionForm(onCancel = onDone, onAdd = { coach.updateDraft(draft.copy(fixedSessions = draft.fixedSessions + it)); onDone() })
+    FixedSessionForm(onCancel = onDone, onAdd = { coach.updateDraft(draft.copy(fixedSessions = draft.fixedSessions + it)); SavedFocus.wanted.value = FocusKeys.FIXED_ADDED; onDone() })
 }
 
 /** A labelled text field: the label above (560 ink2), the field in a `surface2` box with a 1 pt edge. */
@@ -991,15 +1038,15 @@ internal fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: 
     val c = Gc.colors
     // #89: one adjustable control for VoiceOver (swipe up or down); the − and + stay tap targets for the finger.
     val oneControl = Modifier.stepper(label, spoken, 1f, 0f..2f, 1f, { direction -> if (direction < 0) onMinus() else onPlus() })
-    // A sign at a text's edge is placed by its stroke, not by its box: at an accessibility size the + ends where the text above it ends (16 from the
-    // card's edge). The 44 box of the + holds the glyph (22 x the size) with the plus drawn from 3 to 19 of 24: 16 - (44 - s) / 2 - 5/24 s, about 7 at AX5;
-    // at the usual size that is about 0, so nothing moves there.
+    // A sign at a text's edge is placed by its stroke, not by its box: at an accessibility size the − starts where the label above it starts. The 44
+    // box holds the glyph (22 x the size) with the minus drawn from 5 to 19 of 24.
     val glyph = gcIconSize(22.dp)
-    val strokeEnd = if (Gc.a11y.accessibilitySize) (Gc.spacing.panel - (44.dp - glyph) / 2 - glyph * (5f / 24f)).coerceAtLeast(0.dp) else 0.dp
+    val signInset = if (Gc.a11y.accessibilitySize) (44.dp - glyph) / 2 + glyph * (5f / 24f) else 0.dp
     StepperLine(
-        Modifier.fillMaxWidth().then(oneControl).heightIn(min = Gc.spacing.row).clip(Gc.shapes.control).background(c.surface).padding(start = Gc.spacing.panel, end = strokeEnd),
+        Modifier.fillMaxWidth().then(oneControl).heightIn(min = Gc.spacing.row).clip(Gc.shapes.control).background(c.surface).padding(start = Gc.spacing.panel),
         // Air for a label of two lines or more (large text): it touched the row's edges. One line stays inside the row's least height.
         label = { m -> Text(label, style = Gc.type.body, color = c.ink, modifier = m.padding(top = 6.dp, bottom = 6.dp, end = if (Gc.a11y.accessibilitySize) Gc.spacing.panel else 0.dp)) },
+        signInset = signInset,
     ) {
         Box(Modifier.size(44.dp).gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onMinus).semantics { contentDescription = "−" }, contentAlignment = Alignment.Center) { StepGlyph(up = false) }
         // The padding keeps a grown value ("60 min") clear of the two signs; inside the 56 at the usual size, so nothing moves there.
@@ -1011,12 +1058,12 @@ internal fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: 
 /** "Vaste training toevoegen": Dag, Begint om, Minuten, Soort, Zwaarte, Naam; Annuleren / Opslaan. */
 /** One fixed session in the profile: its line and the Verwijder button. At an accessibility size the button stands under the text (beside it the text had a few letters a line). */
 @Composable
-internal fun FixedSessionRow(line: String, remove: String, onRemove: () -> Unit) {
+internal fun FixedSessionRow(line: String, remove: String, lineModifier: Modifier = Modifier, onRemove: () -> Unit) {
     // At an accessibility size the verb stands under the text on the text's left edge (the stepper layout put it at the right end under a left-aligned
     // line; S8, as the other rows that stack a verb under a name).
     if (Gc.a11y.accessibilitySize) {
         Column(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Gc.spacing.panel)) {
-            Text(line, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag(FIXED_LINE_TAG))
+            Text(line, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = lineModifier.fillMaxWidth().padding(vertical = 6.dp).testTag(FIXED_LINE_TAG))
             Box(Modifier.heightIn(min = 44.dp).testTag(FIXED_REMOVE_TAG).gcClickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.CenterStart) {
                 Text(remove, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
             }
@@ -1025,7 +1072,7 @@ internal fun FixedSessionRow(line: String, remove: String, onRemove: () -> Unit)
     }
     StepperLine(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Gc.spacing.panel),
-        label = { m -> Text(line, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = m.padding(vertical = 6.dp).testTag(FIXED_LINE_TAG)) },
+        label = { m -> Text(line, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = m.then(lineModifier).padding(vertical = 6.dp).testTag(FIXED_LINE_TAG)) },
     ) {
         Box(Modifier.heightIn(min = 44.dp).testTag(FIXED_REMOVE_TAG).gcClickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.CenterEnd) {
             Text(remove, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)

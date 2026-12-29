@@ -32,6 +32,7 @@ import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
@@ -200,19 +201,28 @@ class NotificationService(
         }
         if (!accepted) {
             ledger.release(userId, claimed.rows)
-            log.info("Push {} of user {} reached no device; a later evaluation retries", push.type.wire, userId)
+            log.info("{} of user {} reached no device; a later evaluation retries", push.logName(), userId)
             return null
         }
-        log.info("Push {} sent to user {}", push.type.wire, userId)
+        log.info("{} sent to user {}", push.logName(), userId)
         return push
     }
+
+    /**
+     * What a log line calls a push. T6 and T7 are named by no type: "below the threshold" and "said yes and filled in nothing" would be facts about a
+     * person's day in a log (ADR 0035 section 4.3, ADR 0034 section 2.4). The other types keep theirs, which T1 and T4 are diagnosed with.
+     */
+    private fun PlannedPush.logName(): String = logName(type)
+
+    private fun logName(type: PushType): String =
+        if (type == PushType.ENERGY_LOW || type == PushType.DAY_CHECK) "A push" else "Push ${type.wire}"
 
     /** Gives the claim back after [failure]; when that fails too the push is lost, and [failure] stays the one that is reported. */
     private fun releaseAfter(failure: RuntimeException, userId: UserId, claimed: Decision.Claimed) {
         try {
             ledger.release(userId, claimed.rows)
         } catch (e: RuntimeException) {
-            log.warn("The claim of push {} of user {} could not be given back: {}", claimed.push.type.wire, userId, e.javaClass.simpleName)
+            log.warn("The claim of {} of user {} could not be given back: {}", claimed.push.logName().replaceFirstChar { it.lowercase() }, userId, e.javaClass.simpleName)
             failure.addSuppressed(e)
         }
     }
@@ -254,10 +264,44 @@ class NotificationService(
      * pause changes only through [pause], so a stale screen cannot lift one. [values]' `pausedUntil` is ignored: the
      * repository's save never writes it (A4.3, atomic with a concurrent pause).
      */
-    fun saveSettings(userId: UserId, values: NotificationSettings): NotificationSettings {
-        settings.save(userId, StoredNotificationSettings.of(values.validated()), clock.instant())
+    fun saveSettings(
+        userId: UserId,
+        values: NotificationSettings,
+        energyLow: Boolean? = values.types.energyLow,
+        dayCheck: Boolean? = values.types.dayCheck,
+    ): NotificationSettings {
+        // What was SENT goes to the upsert, which decides in one statement (no read of the stored row here, so a yes given in between cannot be
+        // written over): null = absent = keep the stored value; a dayCheck false never turns NULL (not asked) into an answer (ADR 0035 section 11.7).
+        val stored = StoredNotificationSettings.of(values.validated()).copy(energyLow = energyLow, dayCheck = dayCheck)
+        settings.save(userId, stored, clock.instant())
         return settings(userId)
     }
+
+    /**
+     * `PUT /api/notifications/day-check` (ADR 0035 section 11.7): the answer to "an evening reminder?". Writes that one column, also without a settings
+     * row (every other value stays its default). A preference, not a health answer: no consent check.
+     */
+    fun saveDayCheck(userId: UserId, on: Boolean): NotificationSettings {
+        settings.saveDayCheck(userId, on, clock.instant())
+        return settings(userId)
+    }
+
+    /**
+     * ADR 0035 section 11.5: [DayCheckTime.remindAt] of the person's quiet hours, while the question is open (the answer is NULL = not asked); null
+     * when it was answered, either way. The day response's `askReminderAt` (the adapter adds it) and nothing else of the answer.
+     */
+    fun askDayCheckAt(userId: UserId): LocalTime? {
+        // One read, the stored row only: the day response reads this on every call, and the weigh plan and the profile are not needed for it.
+        val stored = settings.find(userId)
+        if (stored?.dayCheck != null) return null
+        return DayCheckTime.remindAt(stored?.quietFrom ?: NotificationDefaults.QUIET_FROM, stored?.quietTo ?: NotificationDefaults.QUIET_TO)
+    }
+
+    /**
+     * ADR 0035 section 11.7 `reachesDevice`: notifications are on and at least one device is enabled; a pause does not count. [current] is the
+     * settings the caller has just read (one read less on the settings route).
+     */
+    fun reachesDevice(userId: UserId, current: NotificationSettings): Boolean = current.enabled && devices.all(userId).any { it.enabled }
 
     /** "Stil tot morgenochtend" = the next end of quiet hours after now; "Pauze 7 dagen"; null ends a pause. */
     fun pause(userId: UserId, until: PauseUntil?): NotificationSettings {
@@ -442,7 +486,17 @@ class NotificationService(
             completeLogDays = learned?.completeDays ?: 0,
             weightGrip = learned?.weight?.grip,
             energy = if (scope.energy && types.energyLow) energyInput(userId, energyStored, today, now) else null,
+            dayCheck = if (scope.energy && types.dayCheck == true) dayCheckInput(userId, settings, today, now) else null,
         )
+    }
+
+    /**
+     * T7's input (ADR 0035 section 11.5): whether today has a day row. Read only inside the window (`DayCheckTime.inWindow` first), so outside the
+     * two hours no tick reads it. Nothing of it is logged.
+     */
+    private fun dayCheckInput(userId: UserId, settings: NotificationSettings, today: LocalDate, now: Instant): DayCheckInput? {
+        if (!DayCheckTime.inWindow(now.atZone(zone).toLocalTime(), DayCheckTime.remindAt(settings.quietFrom, settings.quietTo))) return null
+        return energyQueries?.let { DayCheckInput(filledToday = it.batteryDay(userId, today) != null) }
     }
 
     /** T6's input: the threshold and today's line (ADR 0034 section 3.6, the one `EnergyCurve` the day view uses), read only when T6 could go. */

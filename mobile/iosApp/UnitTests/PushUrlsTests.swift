@@ -4,11 +4,11 @@ import XCTest
 /// backend's `PushWords.kt`: a new url there fails this test and its Kotlin twin `PushUrlsDriftTest` (the fix: add it to both lists and the page mapping, or decide
 /// that the app opens Vandaag for it). It fails, never skips, when the file is missing.
 final class PushUrlsTests: XCTestCase {
-    private let everyListedUrl = ["/gewicht", "/body", "/settings", "/energie", "/workouts", "/verloop", "/workouts/123", "/workouts/123?feel=1", "/workouts/0", "/workouts/7?feel=1"]
+    private let everyListedUrl = ["/gewicht", "/body", "/settings", "/energie", "/energie?check=1", "/workouts", "/verloop", "/workouts/123", "/workouts/123?feel=1", "/workouts/0", "/workouts/7?feel=1"]
 
     func testEveryUrlOfTheListPasses() {
         for url in everyListedUrl { XCTAssertEqual(PushUrls.allowed(url), url) }
-        XCTAssertEqual(PushUrls.plain, ["/gewicht", "/body", "/settings", "/energie", "/workouts", "/verloop"], "the same order and words as Kotlin's PushTaps.URLS")
+        XCTAssertEqual(PushUrls.plain, ["/gewicht", "/body", "/settings", "/energie", "/energie?check=1", "/workouts", "/verloop"], "the same order and words as Kotlin's PushTaps.URLS")
     }
 
     func testLookalikesAndMadeUpUrlsDoNotPass() {
@@ -17,7 +17,7 @@ final class PushUrlsTests: XCTestCase {
             "/settings/../x", "/settings/", "/gewicht/", "/gewicht?x=1", "/gewicht#a", " /gewicht", "/gewicht ", "/GEWICHT", "/Settings",
             "/workouts/1?feel=1&x=2", "/workouts/1?feel=2", "/workouts/1?feel=1?feel=1", "/workouts/abc", "/workouts/", "/workouts/?feel=1",
             "/workouts/-1", "/workouts/+1", "/workouts/1.5", "/workouts/1/2", "/workouts/1 ", "/workouts/\u{FF11}\u{FF12}", "/workouts/\u{0661}",
-            "/workouts/1234567890123456789", "/workouts?feel=1", "/workoutsx", "/unknown", "gewicht", "", "/",
+            "/workouts/1234567890123456789", "/workouts?feel=1", "/workoutsx", "/energie?check=2", "/energie?check=1&x=1", "/energie?check=", "/unknown", "gewicht", "", "/",
         ]
         for url in lookalikes { XCTAssertNil(PushUrls.allowed(url), url) }
         XCTAssertNil(PushUrls.allowed(nil))

@@ -20,6 +20,7 @@ import dev.opencoach.mobile.api.PlannedMeal
 import dev.opencoach.mobile.api.PlannedWorkout
 import dev.opencoach.mobile.api.PlanStatus
 import dev.opencoach.mobile.api.Proposal
+import dev.opencoach.mobile.api.ProposalStatus
 import dev.opencoach.mobile.api.ProposalTrigger
 import dev.opencoach.mobile.api.ProposalWorkout
 import dev.opencoach.mobile.api.WeekResponse
@@ -378,6 +379,15 @@ object PlanText {
 
     // ---- Proposals ----
 
+    /** The change proposals a page shows: the open ones, and those [decided] in this visit (they stay as their result line). */
+    fun shownProposals(week: WeekResponse, decided: Set<Long>): List<Proposal> = week.proposals.filter { it.status == ProposalStatus.OPEN || it.id in decided }
+
+    /** The one of [shownProposals] that stands on Vandaag: the first about [today] or tomorrow; null = none. It ranks above Monday's week message (ADR 0051 H10, H22). */
+    fun nearProposal(week: WeekResponse, today: String, decided: Set<Long>): Proposal? {
+        val tomorrow = CalendarDate.parse(today)?.plusDays(1)?.toString()
+        return shownProposals(week, decided).firstOrNull { p -> oldWorkout(p, week.days)?.date.let { it != null && (it == today || it == tomorrow) } }
+    }
+
     /** The old item of a proposal: the server's snapshot (R6), else the workout in the shown days (the Gap of section 6). */
     fun oldWorkout(p: Proposal, days: List<PlanDay>): ProposalWorkout? = p.workout ?: days.firstNotNullOfOrNull { d ->
         d.workouts.firstOrNull { it.id == p.workoutId }?.let { ProposalWorkout(d.date, it.start, it.kind, it.title, it.intensity, it.minutes) }
@@ -569,6 +579,12 @@ object PlanText {
 
     /** ADR 0025 A19: today has a planned session when an `acceptedToday` item is not skipped (the verdict's "as planned"). */
     fun hasPlannedSession(acceptedToday: List<PlannedWorkout>): Boolean = acceptedToday.any { it.status != ItemStatus.SKIPPED }
+
+    /**
+     * Gepland without a plan and without a session today. On the last day of the week a missing plan is no news (planning it is over, and right under
+     * "Je plan staat." it reads as if the tap did not work), so it only says that today has none (ADR 0051 H32, #348).
+     */
+    fun noPlanToday(week: WeekResponse, today: String, lang: Lang): String = lang.plan[if (today == week.to) "today.plannedNone" else "week.none"]
 
     /** The value of the "Gepland" row: today's workouts `{start} {name} · {intensity}` joined ", "; two: `{start} {kind}` each. */
     fun plannedToday(workouts: List<PlannedWorkout>, lang: Lang, fallbackPlan: Boolean = false): String = when {

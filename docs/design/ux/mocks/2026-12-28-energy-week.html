@@ -1,0 +1,555 @@
+<!doctype html>
+<!--
+  Energie, "Terugkijken" (issue #241): seven days as one large chart, twelve weeks as small pictures, also to print. Not shipped. Invented people and data.
+  It uses the web's own class names and its REAL style sheets (v5 tokens); the only new rules are the `ew-` ones in <style data-new> and <style data-print>.
+  The record is the PNG: the sheets move on after this date. The binding text is docs/design/ux/2026-12-28-energy-week.md; where the two differ, the text wins.
+  The two pictures `keuze` were made by the version of this file in commit 551bcd2f1.
+  Serve the repo root (python3 -m http.server <port> - -bind 127.0.0.1, two dashes), then /docs/design/ux/mocks/2026-12-28-energy-week.html?screen=<id>
+  screen = average, back, nogarmin, watch, new, only, hole, spread, empty, nothing, busy, edges, fixtures (the real files of docs/adr/0034-fixtures),
+  loading, error, old, stepfail, consent.
+  Flags: `&mode=dark`, `&large` ("Grote letters"), `&ax5` (the app's largest text, drawn with the web's parts), `&open` ("Wat is dit?" open).
+  `&frame=390` draws the screen in a frame of that width at double size, to the end of the page: shoot at twice the width, with -wait-for '[data-ready]' (two dashes).
+  Paper is the browser's own print-to-pdf of `?screen=average`.
+  The page is opened on Wednesday 16 December 2026: the 7 days are 9 to 15 December, the 12 weeks 23 September to 15 December.
+-->
+<html lang="nl" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Terugkijken</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const framed = q.get('frame');
+  if (!framed) {
+    const root = document.documentElement;
+    if (q.has('mode')) root.setAttribute('data-mode', q.get('mode'));
+    if (q.has('large') || q.has('ax5')) root.setAttribute('data-display', 'large');
+    if (q.has('ax5')) root.setAttribute('data-ax5', '');
+    for (const f of ['app/globals.css', 'app/ui.css', 'components/v2/v2.css', 'components/energy/energy.css', 'components/energy/day.css', 'components/energy/batteries.css']) document.write(`<link rel="stylesheet" href="../../../../frontend/${f}">`);
+  }
+</script>
+<style data-new>
+  .ew-only-paper { display: none; }
+  .ew-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* ---- the period and the steps. Two fixed places: "Eerder" never moves when "Later" comes or goes */
+  .ew-period { display: grid; grid-column: 1 / -1; gap: var(--sp-1); }
+  .ew-steps { display: grid; grid-template-columns: 1fr 1fr; }
+  .ew-steps .ed-link { margin: 0; padding: 0; justify-self: start; grid-column: 1; cursor: pointer; }
+  .ew-steps .ew-later { grid-column: 2; justify-self: end; }
+  .ew-steps [aria-disabled="true"] { color: var(--ink2); }
+  .ew-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-4); grid-column: 1 / -1; }
+  .ew-fail .en-textbtn { margin: 0; padding: 0; }
+  @media (min-width: 43.75rem) {
+    .ew-period { grid-template-columns: auto max-content; justify-content: start; align-items: center; gap: 0 var(--sp-6); }
+    .ew-steps { grid-template-columns: max-content max-content; gap: var(--sp-6); }
+  }
+  .ew-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); container-type: inline-size; }
+  .ed-main.ew-main { grid-template-columns: minmax(0, 1fr); }
+
+  /* ---- the seven days: one chart */
+  .ew-src, .ui-main .ew-src { margin: 0; font-size: var(--en-small); line-height: 1.35; font-weight: 600; color: var(--ink2); }
+  .ew-key { display: grid; gap: var(--sp-1); margin: 0; font-size: var(--en-small); line-height: 1.35; font-weight: 600; color: var(--ink2); }
+  .ew-key > span { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
+  .ew-w { white-space: nowrap; }
+  .ew-key svg { width: 34px; height: 14px; overflow: visible; }
+  .ew-chart { --ew-num: min(var(--en-text), 8.2cqi); display: grid; margin: 0; padding-left: var(--ew-lab, 0px); }
+  .ew-week { --ew-h: 220px; position: relative; height: var(--ew-h); margin: 1.5em 0 calc(1.35 * var(--ew-num)); font-size: var(--en-small); }
+  .ew-week > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ew-week path { fill: none; vector-effect: non-scaling-stroke; }
+  .ew-line { stroke: var(--bb); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .ew-lim { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 6 5; }
+  .ew-rule { stroke: var(--hair); stroke-width: 1; }
+  .ew-base { stroke: var(--edge); stroke-width: 1; }
+  .ew-dot { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--bb); } /* no ring round it: that cuts the line, and a cut line means "not measured" */
+  .ew-scale { position: absolute; left: 0; font-style: normal; line-height: 1; color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .ew-scale[data-top] { bottom: calc(100% + 4px); }
+  .ew-scale[data-foot] { top: calc(100% + 5px); }
+  /* the plate stands under the line, the number over it: it interrupts the dashes, never the measurement */
+  .ew-plate, .ew-num { position: absolute; margin-top: 8px; transform: translateX(-50%); padding: 0 2px; font-size: var(--ew-num); line-height: 1.1; font-weight: 680; font-stretch: 84%; font-variant-numeric: tabular-nums lining-nums; }
+  .ew-plate { background: var(--surface); max-height: 1em; overflow: hidden; } /* no taller than its digits, so it leaves the base line whole */
+  .ew-plate::before { content: attr(data-v); visibility: hidden; }
+  .ew-names { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: min(var(--en-small), 8.2cqi); line-height: 1.3; }
+  .ew-names > span { display: grid; align-content: start; min-width: 0; }
+  .ew-names b { font-weight: 640; }
+  .ew-names b span, .ew-names .ew-word { display: none; }
+  .ew-names small { font-size: inherit; color: var(--ink2); font-variant-numeric: tabular-nums; text-wrap: balance; }
+  .ew-gap { margin: 0; font-size: var(--en-small); line-height: 1.35; color: var(--ink2); }
+  .ew-chart ~ .ew-gap { margin-top: var(--sp-1); }
+  .ew-chart ~ .ew-gap + .ew-gap { margin-top: 0; }
+  .ew-said { margin: var(--sp-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-2); font-size: var(--en-text); line-height: 1.35; }
+  /* the part's own width decides, in rem, so larger text counts too: under 17.5rem a time no longer fits its column */
+  @container (min-width: 17.51rem) { .ew-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @container (max-width: 17.5rem) { .ew-names small, .ew-chart ~ .ew-gap { display: none; } }
+
+  /* ---- what was filled in: a list per day on a phone */
+  .ew-filled { display: grid; margin-top: var(--sp-3); }
+  .ew-filled > .ew-src { padding-top: var(--sp-4); border-top: 1px solid var(--hair); }
+  .ew-filled[data-alone] { margin-top: 0; }
+  .ew-filled[data-alone] > .ew-src { padding-top: 0; border-top: 0; }
+  .ew-day { display: grid; gap: 6px; padding: var(--sp-3) 0 var(--sp-4); }
+  .ew-day + .ew-day { border-top: 1px solid var(--hair); padding-top: var(--sp-4); }
+  .ew-day h4, .ew-pic h4 { margin: 0; font-size: var(--en-text); line-height: 1.25; font-weight: 680; }
+  .ew-day p { margin: 0; font-size: var(--en-text); line-height: 1.35; }
+  .ew-day b, .ew-avg b { font-weight: 660; font-variant-numeric: tabular-nums lining-nums; }
+  .ew-did { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--en-text); line-height: 1.3; }
+  .ew-did li { display: grid; grid-template-columns: 5ch calc(20 * var(--gl)) minmax(0, 1fr); gap: var(--sp-2); }
+  .ew-did .ew-t { font-variant-numeric: tabular-nums; }
+  .ew-did svg { width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); stroke-width: 2; margin-top: 0.1em; }
+  .ew-did .ew-nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); min-width: 0; overflow-wrap: anywhere; }
+  .ew-did small { font-size: var(--en-small); line-height: inherit; color: var(--ink2); }
+  .ew-scores { display: grid; grid-template-columns: minmax(max-content, 1.15fr) minmax(max-content, 1fr) minmax(max-content, 1fr); gap: 0 var(--sp-1); white-space: nowrap; } /* "Lichaam 100" on one line at 360 */
+  .ew-lb { font-style: normal; }
+  .ew-labs, .ew-list > i, .ew-heads { display: none; }
+  @container (max-width: 17.5rem) {
+    .ew-scores { grid-template-columns: max-content max-content; justify-content: start; }
+    .ew-scores span { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--sp-4); }
+  }
+  @media screen {
+    :root[data-display="large"] .ew-week { --ew-h: 240px; }
+    :root[data-display="large"] .ew-scores { grid-template-columns: max-content max-content; justify-content: start; }
+    :root[data-display="large"] .ew-scores span { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--sp-4); }
+    /* "Grote letters": the days as a list at full size instead of small times under the chart, until a column is wide enough */
+    @container (max-width: 39.99rem) {
+      :root[data-display="large"] .ew-said { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+      :root[data-display="large"] :is(.ew-names small, .ew-chart ~ .ew-gap) { display: none; }
+    }
+    @container (min-width: 40rem) {
+      :root[data-display="large"] :is(.ew-names b span, .ew-names .ew-word) { display: inline; }
+      :root[data-display="large"] .ew-chart ~ .ew-gap { display: none; }
+    }
+  }
+  /* the app's text at its largest (Type.kt `energy()`: 36.7 and 29.5), drawn with the web's parts; the numbers and weekdays of the chart stop at 24 */
+  :root[data-ax5] { --en-text: 36.7px; --en-small: 29.5px; --en-head: 36.7px; }
+  :root[data-ax5] .ew-print { display: none; } /* the app has no print */
+  :root[data-ax5] .ui-head h1 { font-size: 40px; }
+  :root[data-ax5] .ew-chart { --ew-num: 24px; }
+  :root[data-ax5] :is(.ew-names, .ew-scale) { font-size: 24px; }
+  :root[data-ax5] .ew-week { margin-top: 30px; }
+  :root[data-ax5] .ew-did li { grid-template-columns: max-content minmax(0, 1fr); }
+  :root[data-ax5] .ew-did svg { width: 32px; height: 32px; margin-top: 0.2em; }
+  :root[data-ax5] .ew-did .ew-nm { grid-column: 1 / -1; }
+
+  /* wide and on paper: a table that hangs under the chart, every day under its own piece of the line. Never with "Grote letters" on a screen */
+  @container (min-width: 40rem) {
+    :root:not([data-display="large"]) :is(.ew-chart, .ew-list, .ew-heads) { --ew-lab: 7.25rem; }
+    :root:not([data-display="large"]) .ew-week { --ew-h: 240px; }
+    :root:not([data-display="large"]) .ew-scale { left: auto; right: calc(100% + 0.6em); transform: translateY(-50%); }
+    :root:not([data-display="large"]) .ew-scale[data-top] { top: 0; bottom: auto; }
+    :root:not([data-display="large"]) .ew-scale[data-foot] { top: 100%; }
+    :root:not([data-display="large"]) :is(.ew-names b span, .ew-names .ew-word) { display: inline; }
+    :root:not([data-display="large"]) .ew-chart ~ .ew-gap { display: none; }
+    :root:not([data-display="large"]) .ew-filled > .ew-src { border-top: 0; padding-top: 0; margin-bottom: var(--sp-2); }
+    :root:not([data-display="large"]) .ew-heads { display: grid; margin: 0 0 var(--sp-1); padding-left: var(--ew-lab); }
+    :root:not([data-display="large"]) .ew-list { display: grid; grid-template-columns: var(--ew-lab) repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); font-size: var(--en-text); }
+    :root:not([data-display="large"]) .ew-list > i { display: block; grid-column: 1 / -1; border-top: 1px solid var(--hair); }
+    :root:not([data-display="large"]) :is(.ew-labs, .ew-list .ew-day) { display: grid; grid-row: 1 / 6; grid-template-rows: subgrid; gap: 0; padding: 0; border: 0; }
+    :root:not([data-display="large"]) .ew-labs { grid-column: 1; }
+    :root:not([data-display="large"]) .ew-labs span { padding: var(--sp-2) var(--sp-2) var(--sp-2) 0; line-height: 1.3; }
+    :root:not([data-display="large"]) .ew-list .ew-day { grid-column: calc(var(--d) + 2); text-align: center; }
+    :root:not([data-display="large"]) :is(.ew-day h4, .ew-day .ew-lb) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    :root:not([data-display="large"]) .ew-day .ew-scores { display: contents; }
+    :root:not([data-display="large"]) :is(.ew-day .ew-scores > span, .ew-day .ew-over) { display: block; grid-row: var(--r, 5); padding: var(--sp-2) 0; line-height: 1.3; }
+    :root:not([data-display="large"]) .ew-day .ew-did { grid-row: 1; align-content: start; gap: var(--sp-3); padding: var(--sp-2) 2px; }
+    :root:not([data-display="large"]) .ew-day .ew-did li { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.4em; line-height: 1.25; }
+    :root:not([data-display="large"]) .ew-day .ew-did svg { display: none; }
+    :root:not([data-display="large"]) .ew-day .ew-did .ew-nm { display: contents; }
+    :root:not([data-display="large"]) .ew-day .ew-did .ew-nm > span { order: -1; flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; hyphens: auto; }
+    :root:not([data-display="large"]) .ew-day .ew-did .ew-t { font-size: var(--en-small); line-height: inherit; }
+  }
+
+  /* ---- the twelve weeks: small pictures on one scale; grey dots behind, the average of 4 weeks in front, its number under it */
+  .ew-pics { display: grid; gap: var(--sp-5); }
+  .ew-group { display: grid; gap: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--hair); }
+  .ew-group > div { display: grid; gap: var(--sp-1); }
+  .ew-pic { min-width: 0; margin: 0; }
+  .ew-frame { --ew-ph: 84px; position: relative; padding-left: calc(3ch + var(--sp-2)); margin-top: 0.8em; font-size: var(--en-small); }
+  .ew-frame > i { position: absolute; left: 0; width: 3ch; line-height: 1; margin-top: -0.5em; font-style: normal; color: var(--ink2); text-align: right; font-variant-numeric: tabular-nums; }
+  .ew-frame > i:first-child { top: 0; }
+  .ew-frame > i:nth-child(2) { top: var(--ew-ph); }
+  /* every place in per cent and every width in px, so a dot stays round and nothing depends on a stretched viewBox (Chrome's print squeezed those) */
+  .ew-plot { display: block; width: 100%; height: var(--ew-ph); overflow: visible; }
+  .ew-plot line { stroke: var(--hair); stroke-width: 1; }
+  .ew-plot circle { fill: var(--edge); r: 2.5px; }
+  .ew-plot .ew-mean { stroke: var(--ink); stroke-width: 4; }
+  .ew-pic[data-measured] .ew-mean { stroke: var(--bb); }
+  .ew-avg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 6px; }
+  .ew-avg small { display: none; }
+  .ew-pic:last-child .ew-avg small { display: block; } /* the dates once per group, under its last picture */
+  .ew-avg > span { display: grid; align-content: start; padding-left: 5px; }
+  .ew-avg b { min-height: 1.2em; font-size: var(--en-text); line-height: 1.2; }
+  .ew-avg small { font-size: min(var(--en-small), 7cqi); color: var(--ink2); white-space: nowrap; }
+  @media screen {
+    @container (min-width: 40rem) and (max-width: 59.99rem) {
+      .ew-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-8); }
+      .ew-group > div { grid-column: 1 / -1; }
+      .ew-group .ew-avg small { display: block; }
+    }
+    @container (min-width: 60rem) {
+      .ew-pics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--sp-6); }
+      .ew-group { align-content: space-between; grid-column: span var(--n); grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); }
+      .ew-group > div { grid-column: 1 / -1; }
+      .ew-group:only-child > div { width: max-content; }
+      .ew-group .ew-avg small { display: block; }
+    }
+  }
+  .ew-print { display: grid; gap: var(--sp-2); }
+  .ew-print .en-secondary { width: auto; justify-self: start; padding-inline: var(--sp-6); }
+</style>
+<style data-print media="print">
+  /* one size on paper, whatever the person reads the screen at; black on white in every theme */
+  @page { size: A4 portrait; margin: 0; } /* 0, and the edge inside the page: with a margin the browser prints the address of the person's own server on the sheet */
+  html:root:root:root { --bg: #FFFFFF; --surface: #FFFFFF; --surface2: #FFFFFF; --ink: #000000; --ink2: #333333; --ink3: #333333; --hair: #B5B5B5; --edge: #7A7A7A; --bb: #000000;
+    --en-text: 10pt; --en-small: 9pt; --en-head: 13pt; --gl: 0.72px; --sp-2: 5px; --sp-3: 8px; --sp-4: 9px; color-scheme: light; }
+  html, body { background: #FFFFFF !important; color: #000000; height: auto; min-height: 0; }
+  .ui-nav, .ui-head, .ew-period, .ew-print, .ed-explain, .ew-weeks-date { display: none !important; }
+  .ui-shell, .ui-content, .ed-main { display: block !important; }
+  .ui-shell { min-height: 0; }
+  .ui-content { padding: 0 !important; max-width: none; }
+  .ed-main { max-width: none; padding: 11mm 14mm 10mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .ed-panel { padding: 0; border-radius: 0; }
+  .ew-only-paper { display: block; }
+  .ew-paper h1 { margin: 0; font-size: 20pt; line-height: 1.1; font-weight: 760; font-stretch: 86%; }
+  .ew-paper h1 span { font-size: 12pt; font-weight: 500; font-stretch: 100%; margin-left: 8px; }
+  .ew-paper p { margin: 5px 0 0; font-size: 9pt; line-height: 1.4; }
+  .ew-paper-src { display: inline !important; font-weight: 400; }
+  .ew-part { margin-top: 14px; }
+  .ew-days { grid-template-columns: max-content minmax(0, 1fr); column-gap: 20px; }
+  .ew-days > * { grid-column: 1 / -1; }
+  .ew-days > .ew-src { grid-column: 1; grid-row: 2; }
+  .ew-days > .ew-key { grid-column: 2; grid-row: 2; grid-auto-flow: column; justify-content: end; align-items: center; gap: 0 18px; }
+  .ew-days > .ew-key > span { gap: 6px; }
+  .ew-days > .ew-key > [data-k="dot"] { grid-template-columns: 12px minmax(0, 1fr); }
+  .ew-days > .ew-key > [data-k="dot"] svg { margin-left: -11px; }
+  .ew-chart, .ew-list, .ew-heads { --ew-lab: 5.9rem !important; }
+  .ew-week { --ew-h: 168px !important; margin-top: 12px; }
+  .ew-dot { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; }
+  .ew-plate, .ew-num { margin-top: 5px; }
+  .ew-filled { margin-top: 6px; }
+  .ew-day .ew-did { gap: 5px !important; font-stretch: 76%; padding-inline: 4px !important; }
+  .ew-pic .ew-avg small { display: block; }
+  .ew-day .ew-scores > span, .ew-day .ew-over, .ew-labs span { padding-block: 3px !important; }
+  .ew-weeks { break-inside: avoid; border-top: 1.5px solid #000000; padding-top: 12px !important; margin-top: 4px; }
+  .ew-weeks > p { margin-top: -2px; }
+  .ew-pics { grid-template-columns: 1fr 1fr; gap: 10px 32px; }
+  .ew-group { display: contents; }
+  .ew-group > div { grid-column: 1 / -1; }
+  .ew-group > .ew-only, .ew-group .ew-src { display: none; }
+  .ew-frame { --ew-ph: 58px; }
+  .ew-plot circle { r: 2px; }
+  .ew-plot .ew-mean { stroke-width: 3; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+</style>
+<style data-frame>
+  .ew-paper-src { display: none; }
+  html[data-stage], html[data-stage] body { margin: 0; overflow: hidden; }
+  html[data-stage] iframe { display: block; border: 0; transform: scale(2); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<script>
+// ------------------------------------------------------------------ parts (the web's own markup)
+const icon = (d, cls = '', w = 1.75) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+// frontend/components/energy/EnergyIcons.tsx
+const PATHS = {
+  VISIT: 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3.5 19c.5-3.5 2.7-5.5 5.5-5.5s5 2 5.5 5.5M19.4 9a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM16.2 13.7c2.5.1 4 1.9 4.4 5.3',
+  GROCERIES: 'M5 8.5h14l-1.2 11.5H6.2zM9 11V7.5a3 3 0 0 1 6 0V11',
+  THERAPY: 'M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z',
+  NAP: 'M12.5 5.5a7 7 0 1 0 6.5 9.5 5.6 5.6 0 0 1-6.5-9.5zM16 3h4l-4 4.5h4',
+  SCREEN: 'M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM9 20h6M12 16.5V20',
+  WALK: 'M8 3.5c1.6 0 2.4 2 2.4 4.4S9.5 11.8 8 11.8 5.6 10.4 5.6 8 6.4 3.5 8 3.5zM6 14.2h4v1.8a2 2 0 0 1-4 0zM16 7.5c1.6 0 2.4 2 2.4 4.4s-.9 3.9-2.4 3.9-2.4-1.4-2.4-3.8.8-4.5 2.4-4.5zM14 18.2h4v.3a2 2 0 0 1-4 0z',
+  FOOD: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1.5-3 4-3 7v3h3',
+  REST: 'M5.5 11V8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3V11M3 12.5a2 2 0 0 1 4 0V14h10v-1.5a2 2 0 0 1 4 0V18H3zM5.5 18v2M18.5 18v2',
+  chevL: 'M15 5l-7 7 7 7', chevR: 'M9 5l7 7-7 7',
+};
+const en = (name, cls = '') => icon(`<path d="${PATHS[name]}"/>`, cls);
+const TABS = {
+  Vandaag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg>',
+  Energie: icon('<path d="M3 7c3 0 4.5 10 8.5 10S16 9 18 9"/><circle cx="20.5" cy="9" r="1.6"/>'),
+  Coach: icon('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/>'),
+  Week: icon('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  Verloop: icon('<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/>'),
+};
+const SET = icon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>');
+const BRAND = '<svg class="oc-mark" viewBox="0 0 100 100" fill="currentColor"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>';
+const nav = `<nav class="ui-nav"><span class="ui-brandrow">${BRAND}<span class="ui-brand">OpenCoach</span></span><ul class="ui-tabs">${Object.keys(TABS).map((t) => `<li><a href="#"${t === 'Energie' ? ' aria-current="page"' : ''}>${TABS[t]}<span>${t}</span></a></li>`).join('')}</ul><a class="ui-nav-settings" href="#">${SET}<span>Instellingen</span></a></nav>`;
+
+// ------------------------------------------------------------------ the words (the table of the design)
+const W = {
+  title: 'Terugkijken', earlier: 'Eerder', later: 'Later', days: '7 dagen', weeks: '12 weken',
+  watch: 'Van je horloge', self: 'Zelf ingevuld',
+  key: 'Laagste punt vanaf 8 uur <span class="ew-w">’s ochtends</span>, met de tijd eronder', limit: (n) => `Jouw grens voor <span class="ew-w">energie: ${n}</span>`,
+  cell: { NONE: 'niet gemeten', PART: 'deels gemeten' }, none: (l) => `Niet gemeten: ${l}.`, part: (l) => `Deels gemeten: ${l}.`,
+  full: (d, n, t) => `${d}: laagste <span class="ew-w">punt ${n},</span> <span class="ew-w">rond ${t}.</span>`, sayNone: (d) => `${d}: niet gemeten.`, sayPart: (d) => `${d}: deels gemeten.`,
+  did: 'Wat je deed', over: 'Over je grens', yes: 'ja', no: 'nee',
+  nothing: 'Van deze 7 dagen is er niets om te laten zien.',
+  energy: 'Energie is je Body Battery, die je Garmin-horloge meet. 100 is vol, 0 is leeg.',
+  lowest: 'Het laagste punt is dat van 8 uur ’s ochtends tot middernacht. In de nacht kan de lijn eronder komen.',
+  partly: 'Een dag die deels gemeten is, heeft geen laagste punt.',
+  now: 'De stippellijn is jouw grens van nu, ook bij oudere dagen.',
+  scores: 'Lichaam, Gevoel en Hoofd vulde je zelf in. Ook daar is 100 vol en 0 leeg.',
+  answer: '‘Over je grens’ is jouw antwoord op de vraag van die dag. Het staat los van je grens voor energie.',
+  how: 'Elk puntje is een dag.', mean: 'De streep is het gemiddelde van 4 weken, met het getal eronder.',
+  small: 'Bij je antwoorden zegt een verschil van 10 of 15 weinig. Dat kan toeval zijn.',
+  few: (l) => `Te weinig dagen om te laten zien: ${l}.`,
+  low: 'Laagste energie van de dag',
+  print: 'Afdrukken', note: 'Op papier staat hetzelfde als hier, zonder je naam.',
+  paper: { energy: 'Energie is de Body Battery van een Garmin-horloge.', scores: 'Lichaam, Gevoel en Hoofd zijn eigen antwoorden.', scale: '100 is vol, 0 is leeg.', over: '‘Over je grens’ is ook een eigen antwoord.', apart: 'Het staat los van de grens voor energie, de stippellijn.' },
+  error: 'Je energie laadt niet. Probeer het opnieuw.', retry: 'Opnieuw', old: 'Terugkijken werkt op deze server pas na een update.',
+};
+const PARTS = ['Lichaam', 'Gevoel', 'Hoofd'];
+const and = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} en ${l[l.length - 1]}`);
+
+// ------------------------------------------------------------------ dates
+const END = Date.UTC(2026, 11, 15); // yesterday: Tuesday 15 December 2026
+const DAY = 86400000;
+const say = (t, o) => new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', ...o }).format(t);
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const span = (from, to, year = '') => `${say(from, new Date(from).getUTCMonth() === new Date(to).getUTCMonth() ? { day: 'numeric' } : { day: 'numeric', month: 'long' })} t/m ${say(to, { day: 'numeric', month: 'long' })}${year}`;
+
+// ------------------------------------------------------------------ people (invented). s = Lichaam, Gevoel, Hoofd: scores the check can really give (twelfths)
+// t = turns of the day, off = [from, to] the watch was not worn. A day with a hole of over 2 hours between 08:00 and 20:00 has no lowest point.
+const LIMIT = 25;
+const did = (t, i, n, d) => ({ t, i, n, d });
+const AVERAGE = [
+  { wake: 66, low: 31, at: '17:30', t: { '10:30': 56, '11:15': 50, '14:00': 45 }, did: [did('10:30', 'GROCERIES', 'Boodschappen', '45 min')], s: [42, 67, 50], over: false },
+  { wake: 61, low: 22, at: '16:00', t: { '10:00': 52, '13:30': 43, '14:30': 29, '18:30': 25 }, did: [did('13:30', 'THERAPY', 'Therapie', '1 uur')], s: [33, 58, 42], over: false },
+  {},
+  { wake: 64, low: 14, at: '20:30', t: { '09:30': 56, '10:15': 50, '13:00': 36, '14:00': 33, '14:30': 38, '17:00': 30, '19:00': 24 }, did: [did('09:30', 'GROCERIES', 'Boodschappen', '45 min'), did('11:00', 'VISIT', 'Bezoek', '2 uur'), did('14:00', 'NAP', 'Dutje', '30 min'), did('17:00', 'FOOD', 'Koken', '1 uur'), did('19:00', 'VISIT', 'Bezoek', '1 uur 30 min')], s: [25, 75, 33], over: true },
+  { wake: 48, low: 21, at: '18:00', t: { '10:00': 40, '13:00': 29, '14:00': 38 }, off: ['10:45', '16:15'], did: [did('13:00', 'NAP', 'Dutje', '1 uur')] },
+  { wake: 59, low: 34, at: '16:30', t: { '11:00': 50, '11:30': 46, '14:30': 42, '19:00': 38 }, did: [did('11:00', 'WALK', 'Wandelen', '30 min'), did('14:30', 'SCREEN', 'Schermtijd', '1 uur 15 min')], s: [42, 58, 33], over: true },
+  { wake: 63, low: 28, at: '19:00', t: { '12:00': 50, '15:00': 42 } },
+];
+const measured = ({ wake, low, at, t, off }) => ({ wake, low, at, t, off });
+const own = ({ did: a, s, over }) => ({ did: a, s, over });
+const rnd = (seed) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const spread = (r) => (r() + r() + r() + r() - 2) * 1.73; // about one spread wide
+const TWELFTHS = Array.from({ length: 13 }, (_, i) => Math.round((i * 100) / 12));
+const near = (v) => TWELFTHS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+const hour = (t) => { const [h, m] = t.split(':').map(Number); return h + m / 60; };
+const clock = (x) => `${String(Math.floor(x + 1e-6)).padStart(2, '0')}:${String(Math.floor(((x + 1e-6) % 1) * 60)).padStart(2, '0')}`;
+
+/**
+ * The points of the week as the app has them: one per quarter hour, whole numbers, uneven steps and small turns back, as a watch gives them. Between two known
+ * points most of the change happens in a few quarters. Hours are hours of the week (0 to 168).
+ */
+function points(week, seed = 3) {
+  const r = rnd(seed);
+  const out = [];
+  week.forEach((d, k) => {
+    if (d.pts) return out.push(...d.pts.map(([x, v]) => [k * 24 + x, v]));
+    if (d.low == null) return;
+    const before = week[k - 1];
+    const start = before?.low != null ? before.low + 3 : Math.round((d.wake ?? 50) * 0.5);
+    const keys = [[0, start], [3, Math.round(start + ((d.wake ?? 50) - start) * 0.45)], ...(d.wake == null ? [] : [[7.25, d.wake]]), ...Object.entries(d.t ?? {}).map(([t, v]) => [hour(t), v]), [hour(d.at), d.low], ...(hour(d.at) < 22 ? [[22.75, d.low + 2]] : []), [24, d.low + 3]].sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < keys.length; i++) {
+      const [a, b] = [keys[i - 1], keys[i]];
+      const n = Math.max(1, Math.round((b[0] - a[0]) * 4));
+      const w = Array.from({ length: n }, () => r() ** 3 + 0.02);
+      const all = w.reduce((x, y) => x + y, 0);
+      let sum = 0;
+      for (let j = 0; j < n; j++) {
+        const x = a[0] + j / 4;
+        const turn = j === 0 ? 0 : Math.round(spread(r) * 1.1);
+        let v = Math.round(a[1] + ((b[1] - a[1]) * sum) / all) + turn;
+        if (x >= 8 && x !== hour(d.at)) v = Math.max(v, d.low + 1);
+        if (!(d.off && x > hour(d.off[0]) && x < hour(d.off[1]))) out.push([k * 24 + x, Math.min(100, Math.max(0, v))]);
+        sum += w[j];
+      }
+    }
+  });
+  return out;
+}
+/** `lineRuns` of frontend/lib/energy.ts over the whole week: a gap of more than 60 minutes breaks the line, midnight does not. */
+const runs = (pts) => pts.reduce((a, p) => { const l = a[a.length - 1]; if (l && (p[0] - l[l.length - 1][0] <= 1 || p[2])) l.push(p); else a.push([p]); return a; }, []);
+/** Three kinds of day: FULL (a point at least every 2 hours from 08:00 to 20:00) has a lowest point, the lowest from 08:00 to midnight, the earliest of equal ones. */
+function kinds(pts) {
+  return Array.from({ length: 7 }, (_, k) => {
+    const day = pts.filter(([x]) => x >= k * 24 && x < (k + 1) * 24).map(([x, v]) => [x - k * 24, v]);
+    if (!day.length) return { kind: 'NONE' };
+    const win = [[8, 0], ...day.filter(([x]) => x >= 8 && x <= 20), [20, 0]];
+    if (win.length < 3 || win.some(([x], i) => i && x - win[i - 1][0] > 2)) return { kind: 'PART' };
+    const [x, v] = day.filter(([h]) => h >= 8).reduce((a, b) => (b[1] < a[1] ? b : a));
+    return { kind: 'FULL', low: v, x, at: clock(x) };
+  });
+}
+/** 84 days; the last seven are the days of the page, so the two parts never contradict each other. */
+function twelve(week, days, { seed = 7, perWeek = 4.2, watch = true, fill = true, skip = [], from = 0 } = {}) {
+  const r = rnd(seed);
+  const out = { Lichaam: [], Gevoel: [], Hoofd: [], [W.low]: [] };
+  for (let i = 0; i < 77; i++) {
+    const filled = r() < perWeek / 7;
+    const vals = [69 - i * 0.39 + 13 * spread(r), 62 + 13 * spread(r), 45 + 14 * spread(r)];
+    const low = Math.round(27 + 7 * spread(r));
+    const worn = r() > 0.07;
+    if (i < from || (skip.includes(Math.floor(i / 28)) && i % 9)) continue;
+    if (fill && filled) PARTS.forEach((p, k) => out[p].push([i, near(vals[k])]));
+    if (watch && worn) out[W.low].push([i, Math.max(5, low)]);
+  }
+  week.forEach((d, k) => { if (d.s) PARTS.forEach((p, j) => d.s[j] != null && out[p].push([77 + k, d.s[j]])); if (days[k].kind === 'FULL') out[W.low].push([77 + k, days[k].low]); });
+  return out;
+}
+const VISIT1 = { did: [did('14:00', 'VISIT', 'Bezoek', '2 uur')], s: [50, 67, 42], over: false };
+const PEOPLE = {
+  average: { week: AVERAGE },
+  back: { week: AVERAGE, stepped: true },
+  watch: { week: AVERAGE.map(measured), opt: { fill: false, seed: 23 } },
+  nogarmin: { week: AVERAGE.map(own), opt: { watch: false } },
+  new: { week: [{}, {}, {}, {}, measured(AVERAGE[4]), { ...measured(AVERAGE[5]), ...VISIT1 }, measured(AVERAGE[6])], opt: { from: 77 }, first: true },
+  only: { week: AVERAGE.map((d, k) => (k === 3 ? { ...measured(d), ...VISIT1 } : {})), opt: { fill: false } },
+  hole: { week: AVERAGE, opt: { skip: [1] } },
+  spread: { week: AVERAGE.map(measured), opt: { skip: [0, 1, 2] } },
+  empty: { week: AVERAGE.map(() => ({})), stepped: true },
+  nothing: { week: AVERAGE.map(() => ({})), opt: { fill: false, watch: false }, first: true },
+  busy: { week: AVERAGE.map((d) => ({ ...AVERAGE[3], ...measured(d.low == null || d.off ? AVERAGE[0] : d), did: [...AVERAGE[3].did, did('20:45', 'REST', 'Rust', '15 min'), did('21:15', 'SCREEN', 'Schermtijd', '45 min'), did('22:00', 'WALK', 'Eigen activiteit van 24', '10 min')] })) },
+  edges: { week: [{ wake: 30, low: 5, at: '09:00' }, { wake: 90, low: 22, at: '23:45', s: [100, null, 0] }, { wake: 40, low: 24, at: '08:00', t: { '12:00': 44, '18:00': 40 }, s: [42, 58, 33], over: true }, { wake: 26, low: 0, at: '14:00', did: [did('10:00', 'NAP', 'Dutje', '')] }, { wake: 100, low: 100, at: '08:15', t: { '12:00': 100, '20:00': 100 } }, { wake: 40, low: 25, at: '20:00' }, { wake: 60, low: 25, at: '23:45', over: true }], opt: { perWeek: 1.1, seed: 5 } },
+  fixtures: { files: ['energy-day-ok-fine', 'energy-day-questions', null, 'chunks', 'energy-day-ok-mixed', 'chunks', 'energy-day-yesterday'], week: AVERAGE.map(own) },
+};
+PEOPLE.stepfail = { ...PEOPLE.average, failed: true };
+
+// ------------------------------------------------------------------ the page
+const seg = ([a, b, c, d], cls = '') => `<line class="${cls}" x1="${a.toFixed(2)}%" y1="${b.toFixed(2)}%" x2="${c.toFixed(2)}%" y2="${d.toFixed(2)}%"/>`;
+const means = (pts) => [0, 1, 2].map((b) => { const v = pts.filter(([i]) => Math.floor(i / 28) === b).map(([, n]) => n); return v.length < 5 ? null : Math.round(v.reduce((a, c) => a + c, 0) / v.length); });
+function picture(name, pts, start) {
+  const m3 = means(pts);
+  const alt = `Gemiddelde van 4 weken. ${m3.map((m, b) => `Vanaf ${say(start + b * 28 * DAY, { day: 'numeric', month: 'long' })}: ${m ?? 'te weinig dagen'}.`).join(' ')}`;
+  return `<figure class="ew-pic"${name === W.low ? ' data-measured' : ''}><h4>${name}</h4><p class="ew-sr">${alt}</p><div class="ew-frame" aria-hidden="true"><i>100</i><i>0</i>
+    <svg class="ew-plot">${[[0, 0, 100, 0], [0, 100, 100, 100], [100 / 3, 0, 100 / 3, 100], [200 / 3, 0, 200 / 3, 100]].map((l) => seg(l)).join('')}${pts.map(([i, v]) => `<circle cx="${(((i + 0.5) / 84) * 100).toFixed(2)}%" cy="${100 - v}%" r="2.5"/>`).join('')}${m3.map((m, b) => (m == null ? '' : seg([((b * 28 + 1.5) / 84) * 100, 100 - m, ((b * 28 + 26.5) / 84) * 100, 100 - m], 'ew-mean'))).join('')}</svg>
+    <div class="ew-avg">${m3.map((m, b) => `<span><b>${m ?? ''}</b><small>${say(start + b * 28 * DAY, { day: 'numeric', month: 'short' })}</small></span>`).join('')}</div></div></figure>`;
+}
+function sevenDays(week, pts, days, from) {
+  const dot = '<svg viewBox="0 0 34 14" aria-hidden="true"><circle cx="17" cy="7" r="5.5" fill="var(--bb)"/></svg>';
+  const dash = '<svg viewBox="0 0 34 14" aria-hidden="true"><path d="M2 7H32" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="6 5"/></svg>';
+  const day = (k, o) => say(from + k * DAY, o);
+  const long = (k) => cap(day(k, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const week1 = (k) => cap(day(k, { weekday: 'long' }));
+  const named = (kind) => days.map((d, k) => (d.kind === kind ? day(k, { weekday: 'long' }) : '')).filter(Boolean);
+  const worn = days.some((d) => d.kind !== 'NONE');
+  const [none, part] = [named('NONE'), named('PART')];
+  const sayNone = none.length <= 3; // from four days on the empty columns say it, not a row of names
+  const names = (k) => `${day(k, { weekday: 'short' }).replace('.', '')}<span> ${day(k, { day: 'numeric' })}</span>`;
+  const place = (d, k) => `left:${(((k * 24 + d.x) / 168) * 100).toFixed(2)}%;top:${100 - d.low}%`;
+  const path = (r) => (r.length === 1 ? `M${r[0][0] - 0.3},${100 - r[0][1]}h0.6` : r.map(([x, v], i) => `${i ? 'L' : 'M'}${x.toFixed(2)},${100 - v}`).join(''));
+  const chart = !worn ? '' : `<h3 class="ew-src">${W.watch}</h3><p class="ew-key">${days.some((d) => d.kind === 'FULL') ? `<span data-k="dot">${dot}<span>${W.key}</span></span>` : ''}<span>${dash}<span>${W.limit(LIMIT)}</span></span></p>
+    <figure class="ew-chart" aria-hidden="true"><div class="ew-week"><i class="ew-scale" data-top>100</i><i class="ew-scale" data-foot>0</i>
+      <svg viewBox="0 0 168 100" preserveAspectRatio="none"><path class="ew-rule" d="M0,0H168${[1, 2, 3, 4, 5, 6].map((k) => `M${k * 24},0V100`).join('')}"/><path class="ew-base" d="M0,100H168"/><path class="ew-lim" d="M0,${100 - LIMIT}H168"/></svg>
+      ${days.map((d, k) => (d.kind === 'FULL' ? `<b class="ew-plate" data-n="${k}" data-v="${d.low}" style="${place(d, k)}"></b>` : '')).join('')}
+      <svg viewBox="0 0 168 100" preserveAspectRatio="none">${runs(pts).map((r) => `<path class="ew-line" d="${path(r)}"/>`).join('')}</svg>
+      ${days.map((d, k) => (d.kind === 'FULL' ? `<span class="ew-dot" style="${place(d, k)}"></span><b class="ew-num" data-n="${k}" style="${place(d, k)}">${d.low}</b>` : '')).join('')}</div>
+      <div class="ew-names">${days.map((d, k) => `<span><b>${names(k)}</b><small>${d.kind === 'FULL' ? d.at : d.kind === 'NONE' && !sayNone ? '' : `<span class="ew-word">${W.cell[d.kind]}</span>`}</small></span>`).join('')}</div></figure>
+    <ol class="ew-said">${days.map((d, k) => `<li>${d.kind === 'FULL' ? W.full(week1(k), d.low, d.at) : d.kind === 'PART' ? W.sayPart(week1(k)) : W.sayNone(week1(k))}</li>`).join('')}</ol>
+    ${none.length && sayNone ? `<p class="ew-gap" aria-hidden="true">${W.none(and(none))}</p>` : ''}${part.length ? `<p class="ew-gap" aria-hidden="true">${W.part(and(part))}</p>` : ''}`;
+  const filled = week.map((d, k) => [d, k]).filter(([d]) => d.did || d.s || d.over != null);
+  const row = ([d, k]) => `<div class="ew-day" style="--d:${k}"><h4>${long(k)}</h4>${d.did ? `<ul class="ew-did">${d.did.map((m) => `<li><span class="ew-t">${m.t}</span>${en(m.i)}<span class="ew-nm"><span>${m.n}</span>${m.d ? ` <small>${m.d}</small>` : ''}</span></li>`).join('')}</ul>` : ''}${d.s ? `<p class="ew-scores">${PARTS.map((p, j) => (d.s[j] == null ? '<span></span>' : `<span style="--r:${j + 2}"><i class="ew-lb">${p}</i> <b>${d.s[j]}</b></span>`)).join('')}</p>` : ''}${d.over == null ? '' : `<p class="ew-over"><span class="ew-lb">${W.over}: </span>${d.over ? W.yes : W.no}</p>`}</div>`;
+  const list = !filled.length ? '' : `<div class="ew-filled"${worn ? '' : ' data-alone'}><h3 class="ew-src">${W.self}</h3>${worn ? '' : `<div class="ew-names ew-heads" aria-hidden="true">${week.map((_, k) => `<b>${names(k)}</b>`).join('')}</div>`}<div class="ew-list">${[1, 2, 3, 4, 5].map((r) => `<i style="grid-row:${r}"></i>`).join('')}<div class="ew-labs" aria-hidden="true">${[W.did, ...PARTS, W.over].map((t) => `<span>${t}</span>`).join('')}</div>${filled.map(row).join('')}</div></div>`;
+  return chart + list || `<p class="en-p">${W.nothing}</p>`;
+}
+const head = `<header class="ui-head"><div class="ui-head-lead"><a class="ui-back ed-back" href="#"><span aria-hidden="true">‹&nbsp;</span>Energie</a><h1>${W.title}</h1></div></header>`;
+const shell = (main) => `<div class="ui-shell"><div class="ui-content">${head}${main}</div>${nav}</div>`;
+const period = (end, { first, stepped, failed }) => `<div class="ew-period"><h2 class="ed-h2" tabindex="-1">${span(end - 6 * DAY, end)}</h2>${first && !stepped ? '' : `<div class="ew-steps">${first ? '' : `<button type="button" class="ed-link">${en('chevL', 'ed-ico')}${W.earlier}</button>`}${stepped ? `<button type="button" class="ed-link ew-later">${W.later}${en('chevR', 'ed-ico')}</button>` : ''}</div>`}${failed ? `<div class="ew-fail"><p class="en-p" role="alert">${W.error}</p><button type="button" class="en-textbtn">${W.retry}</button></div>` : ''}</div>`;
+
+function page({ week, opt, stepped, first, failed }) {
+  const end = stepped ? END - 7 * DAY : END;
+  const [from, begin] = [end - 6 * DAY, end - 83 * DAY];
+  const pts = points(week);
+  const days = kinds(pts);
+  const worn = days.some((d) => d.kind !== 'NONE');
+  const answered = week.some((d) => d.s);
+  const over = week.some((d) => d.over != null);
+  const all = twelve(week, days, opt);
+  const ownParts = PARTS.filter((p) => all[p].length >= 5);
+  const few = [...PARTS, W.low].filter((p) => all[p].length > 0 && all[p].length < 5);
+  const low = all[W.low].length >= 5;
+  const shown = [...ownParts, ...(low ? [W.low] : [])];
+  const two = ownParts.some((p) => means(all[p]).filter((m) => m != null).length > 1); // something to compare
+  const nothing = !shown.length && !few.length && !worn && !answered && !over && !week.some((d) => d.did);
+  const anyScores = answered || ownParts.length > 0;
+  const paper = [[[worn || low, W.paper.energy], [anyScores, W.paper.scores], [worn || low || anyScores, W.paper.scale]], [[over, W.paper.over], [over && worn, W.paper.apart]]].map((l) => l.filter(([on]) => on).map(([, t]) => t).join(' ')).filter(Boolean);
+  const explain = [[worn, W.energy], [days.some((d) => d.kind === 'FULL'), W.lowest], [days.some((d) => d.kind === 'PART'), W.partly], [worn, W.now], [answered, W.scores], [over, W.answer]].filter(([on]) => on).map(([, t]) => `<p>${t}</p>`).join('');
+  return shell(`<main class="ui-main ed-main ew-main"><section class="ew-paper ew-only-paper"><h1>Energie <span>${span(from, end, ' 2026')}</span></h1>${paper.map((t) => `<p>${t}</p>`).join('')}</section>${period(end, { first, stepped, failed })}
+    <section class="ed-panel ew-part ew-days"><h2 class="ed-h2">${W.days}</h2>${sevenDays(week, pts, days, from)}${explain ? `<details class="ui-explain ed-explain"${q.has('open') ? ' open' : ''}><summary>Wat is dit?</summary><div class="ui-explain-body">${explain}</div></details>` : ''}</section>
+    ${!shown.length && !few.length ? '' : `<section class="ed-panel ew-part ew-weeks"><h2 class="ed-h2">${W.weeks}<span class="ew-paper-src"> · ${span(begin, end)}</span></h2><p class="en-p2 ew-weeks-date">${cap(span(begin, end))}</p>
+    ${shown.length ? `<p class="en-p">${W.how}${shown.some((p) => means(all[p]).some((m) => m != null)) ? ` ${W.mean}` : ''}</p><div class="ew-pics">${ownParts.length ? `<div class="ew-group" style="--n:${ownParts.length}"><div><h3 class="ew-src">${W.self}</h3>${two ? `<p class="en-p">${W.small}</p>` : ''}</div>${ownParts.map((p) => picture(p, all[p], begin)).join('')}</div>` : ''}${low ? `<div class="ew-group" style="--n:1"><div class="ew-only"><h3 class="ew-src">${W.watch}</h3></div>${picture(W.low, all[W.low], begin)}</div>` : ''}</div>` : ''}
+    ${few.length ? `<p class="en-p2">${W.few(and(few.map((p) => (p === W.low ? 'laagste energie' : p))))}</p>` : ''}</section>`}
+    ${nothing ? '' : `<div class="ew-print"><button type="button" class="en-secondary">${W.print}</button><p class="en-p2">${W.note}</p></div>`}</main>`);
+}
+const skel = (h) => `<div class="ed-skel" style="height:${h}px"></div>`;
+const STATES = {
+  loading: () => shell(`<main class="ui-main ed-main ew-main" aria-busy="true">${skel(88)}${skel(560)}${skel(520)}</main>`),
+  error: () => shell(`<main class="ui-main ed-narrow"><div class="ed-error-box"><p class="en-p" role="alert">${W.error}</p><button type="button" class="en-secondary">${W.retry}</button></div></main>`),
+  old: () => shell(`<main class="ui-main ed-narrow"><div class="ed-error-box"><p class="en-p" role="alert">${W.old}</p></div></main>`),
+  consent: () => shell('<main class="ui-main ed-narrow"><section class="ed-now"><p class="en-p">Er zijn nieuwe afspraken over je energiegegevens. Lees ze om verder te gaan.</p><button type="button" class="en-primary">Afspraken lezen</button><p class="en-p2">Tot je akkoord geeft, bewaren we je gegevens, maar zie je ze hier niet.</p></section></main>'),
+};
+
+/** Two numbers that would touch are moved apart until 4 px are between them; none leaves the plot. */
+function apart() {
+  const plot = document.querySelector('.ew-week');
+  if (!plot) return;
+  const box = plot.getBoundingClientRect();
+  const nums = [...plot.querySelectorAll('.ew-num')].map((el) => { const b = el.getBoundingClientRect(); return { el, l: b.left - box.left, w: b.width, t: b.top, b: b.bottom, dx: 0 }; });
+  nums.forEach((n) => { n.dx = Math.max(-n.l, Math.min(0, box.width - n.l - n.w)); });
+  nums.forEach((n, i) => {
+    const p = nums[i - 1];
+    if (!p || n.t >= p.b || p.t >= n.b) return;
+    const over = p.l + p.dx + p.w + 4 - (n.l + n.dx);
+    if (over > 0) { const right = Math.min(box.width - (n.l + n.dx + n.w), over / 2); n.dx += right; p.dx -= over - right; }
+  });
+  // the 0 of the scale gives way to a number that stands on it
+  const zero = plot.querySelector('[data-foot]').getBoundingClientRect();
+  if (nums.some((n) => n.l + n.dx < zero.right - box.left && zero.left - box.left < n.l + n.dx + n.w && n.b > zero.top)) plot.querySelector('[data-foot]').remove();
+  nums.forEach((n) => { if (n.dx) for (const el of plot.querySelectorAll(`[data-n="${n.el.dataset.n}"]`)) el.style.transform = `translateX(calc(-50% + ${n.dx}px))`; });
+}
+/** The real fixtures as days: local time is one hour after the stored time. The third number of a point says "joined whatever the gap" (the coarse night part). */
+async function fromFiles(person) {
+  const all = await Promise.all(person.files.map(async (f) => {
+    if (!f) return {};
+    if (f === 'chunks') {
+      const [d] = await (await fetch('../../../../backend/garmin-client/src/test/resources/fixtures/body-battery-report-chunks.json')).json();
+      const t0 = d.bodyBatteryValuesArray[0][0];
+      return { pts: d.bodyBatteryValuesArray.map(([t, v]) => [(t - t0) / 3600000, v]) };
+    }
+    const d = await (await fetch(`../../../adr/0034-fixtures/${f}.json`)).json();
+    return { pts: d.curve.points.map((p) => [(Date.parse(p.at) - Date.parse(`${d.date}T00:00:00Z`)) / 3600000 + 1, p.level]).filter(([x]) => x < 24) };
+  }));
+  return { ...person, week: person.week.map((d, k) => ({ ...d, ...all[k] })) };
+}
+
+// Paper has one size: "Grote letters" steps aside while the browser makes the sheet.
+const display = document.documentElement.getAttribute('data-display');
+if (display) {
+  addEventListener('beforeprint', () => document.documentElement.removeAttribute('data-display'));
+  addEventListener('afterprint', () => document.documentElement.setAttribute('data-display', display));
+}
+
+(async () => {
+  if (framed) {
+    const w = Number(framed);
+    document.documentElement.setAttribute('data-stage', '');
+    q.delete('frame');
+    document.body.innerHTML = `<iframe style="width:${w}px;height:900px" src="?${q}"></iframe>`;
+    const el = document.querySelector('iframe');
+    await new Promise((ok) => el.addEventListener('load', ok));
+    const d = el.contentDocument;
+    while (!d.querySelector('[data-ready]')) await new Promise((r) => setTimeout(r, 50));
+    const bottom = d.querySelector('main').getBoundingClientRect().bottom;
+    const h = Math.ceil(bottom + (w < 700 ? 84 : 24));
+    el.style.height = `${h}px`;
+    document.body.style.height = `${h * 2}px`;
+    await new Promise((r) => setTimeout(r, 120));
+  } else {
+    const id = q.get('screen') ?? 'average';
+    const person = PEOPLE[id]?.files ? await fromFiles(PEOPLE[id]) : PEOPLE[id];
+    document.body.innerHTML = STATES[id] ? STATES[id]() : page(person);
+    await document.fonts.ready;
+    await new Promise((r) => setTimeout(r, 80));
+    apart();
+  }
+  document.body.setAttribute('data-ready', '');
+})();
+</script>
+</body>
+</html>

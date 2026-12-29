@@ -12,12 +12,13 @@ import org.springframework.context.event.EventListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The Sunday draft (ADR 0021 section 3.4): Sunday 18:00 in `garmincoach.sync.zone`, for every user whose coach is
- * enabled. The tick only hands each user to the coach executor, which does the slow work inside that user's scope.
- * At startup a plan still GENERATING lost its work with the previous process: it becomes FAILED (R24.4).
+ * The Sunday proposal (ADR 0021 section 3.4, ADR 0051 H13, H17, H18): Sunday 18:00 in `garmincoach.sync.zone`, and once more on Monday 07:00 for whom that
+ * left nothing, for every user for whom help with planning is on (the job decides). The tick only hands each user to the coach executor, which does the slow
+ * work inside that user's scope. At startup a plan still GENERATING lost its work with the previous process: it becomes FAILED (R24.4).
  */
 @Component
 class CoachScheduler(
@@ -29,9 +30,13 @@ class CoachScheduler(
     private val clock: Clock,
 ) {
     private val running = AtomicBoolean(false)
+    private val mondayRunning = AtomicBoolean(false)
 
     @Scheduled(cron = "\${garmincoach.coach.sunday-cron:0 0 18 * * SUN}", zone = "\${garmincoach.sync.zone:}")
     fun sundayDraft() = runSundayDraft()
+
+    @Scheduled(cron = "\${garmincoach.coach.monday-cron:0 0 7 * * MON}", zone = "\${garmincoach.sync.zone:}")
+    fun mondayDraft() = runMondayDraft()
 
     @EventListener(ApplicationReadyEvent::class)
     fun onStartup() = failStaleAtStartup()
@@ -53,17 +58,23 @@ class CoachScheduler(
         }
     }
 
-    /** One user after the other on the coach executor; a tick that finds the previous one still running is skipped. */
-    fun runSundayDraft() {
+    fun runSundayDraft() = forEveryone("Sunday draft", running, job::run)
+
+    /** ADR 0051 H18: its own flag, so a Sunday queue that is still busy does not cost the others their second try. */
+    fun runMondayDraft() = forEveryone("Monday draft", mondayRunning, job::runMonday)
+
+    /** One user after the other on the coach executor; a tick that finds the previous one of its kind still running is skipped. */
+    private fun forEveryone(what: String, running: AtomicBoolean, draft: (UserId, Instant) -> SundayOutcome) {
+        val tick = clock.instant() // ADR 0051 H13: the moment of the tick, the same for every user however long the queue is
         if (!running.compareAndSet(false, true)) {
-            log.info("Skipped the Sunday draft: the previous one is still running")
+            log.info("Skipped the {}: the previous one is still running", what)
             return
         }
         val candidates: List<UserId> = try {
             if (auth.enabled) users.enabledUserIds() else listOfNotNull(users.ownerId())
         } catch (e: Exception) {
             running.set(false)
-            log.warn("Sunday draft: could not read the users ({})", e.javaClass.simpleName)
+            log.warn("{}: could not read the users ({})", what, e.javaClass.simpleName)
             return
         }
         if (candidates.isEmpty()) {
@@ -71,14 +82,14 @@ class CoachScheduler(
             return
         }
         candidates.forEachIndexed { i, userId ->
-            work.later(userId, "Sunday draft") {
+            val queued = work.later(userId, what) {
                 try {
-                    val outcome: SundayOutcome = job.run(userId)
-                    log.info("Sunday draft of user {}: {}", userId.value, outcome)
+                    log.info("{} of user {}: {}", what, userId.value, draft(userId, tick))
                 } finally {
                     if (i == candidates.lastIndex) running.set(false)
                 }
             }
+            if (!queued && i == candidates.lastIndex) running.set(false)
         }
     }
 

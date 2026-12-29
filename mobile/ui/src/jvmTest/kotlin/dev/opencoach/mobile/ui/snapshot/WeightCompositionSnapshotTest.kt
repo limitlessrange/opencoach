@@ -64,5 +64,6 @@ class WeightCompositionSnapshotTest {
         shoot("steady-fat-up", "steady-fat-up", "plan-profile-hold")
         shoot("unclear", "unclear", "adr36-food-capped-coach-profile")
         shoot("gain-mixed-en", "gain-mixed", "adr36-food-capped-coach-profile", listOf(phone), lang = "en")
+        shoot("gain-mixed", "gain-mixed", "adr36-food-capped-coach-profile", listOf(phone.copy(name = "iphone-dark", dark = true)))
     }
 }

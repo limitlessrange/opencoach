@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { putFoodDayStatement, type TargetHistory } from "@/lib/api";
+import { putFoodDayStatement, type TargetHistory, type TargetHistoryDay } from "@/lib/api";
 import { lastDate, logLine, saysSent } from "@/lib/burned";
 
 export type LogSends = "complete" | "incomplete";
@@ -12,8 +12,20 @@ export interface Saving {
   sends: LogSends;
   phase: LogPhase;
   /** READ_FAILED only: the answer on screen when the read failed; any other answer that lands ends the failure. */
-  at?: TargetHistory | null;
+  at?: unknown;
 }
+
+/** What the answer on screen says about a day: its status, and whether it is today (today has no line). */
+export interface LogDay {
+  logStatus?: TargetHistoryDay["logStatus"];
+  isToday: boolean;
+}
+
+/** "Gegeten en verbrand": a day of the history; "today" is its last day. */
+export const historyDay = (history: TargetHistory, date: string): LogDay | null => {
+  const d = history.days.find((x) => x.date === date);
+  return d ? { logStatus: d.logStatus, isToday: d.date === lastDate(history) } : null;
+};
 
 export interface DayLog {
   saving: Saving | null;
@@ -27,11 +39,17 @@ export interface DayLog {
 
 /**
  * The saving state of "Is this day complete?" (design D98 section 8). It lives in the page, not in the section, so it survives
- * closing the day and changing the week, and goes with the page. `reread` is the history's read after a stored answer: it
- * starts even while another read runs and reports landed or failed. `dropped` (the mode became "no Garmin") drops the state;
- * an answer that comes back after that changes nothing.
+ * closing the day and changing the week, and goes with the page. `reread` is the read of the answer on screen after a stored
+ * statement: it starts even while another read runs and reports landed or failed. `dropped` (the mode became "no Garmin") drops
+ * the state; an answer that comes back after that changes nothing. `dayOf` reads the day out of the answer (the history of
+ * Gewicht, or Eten's own day, ADR 0022 F40).
  */
-export function useDayLog(reread: () => Promise<boolean>, history: TargetHistory | null, dropped: boolean): DayLog {
+export function useDayLog<A = TargetHistory>(
+  reread: () => Promise<boolean>,
+  history: A | null,
+  dropped: boolean,
+  dayOf: (answer: A, date: string) => LogDay | null = historyDay as unknown as (answer: A, date: string) => LogDay | null,
+): DayLog {
   const [saving, setSaving] = useState<Saving | null>(null);
   const now = useRef<Saving | null>(null);
   const alive = useRef(true);
@@ -62,7 +80,7 @@ export function useDayLog(reread: () => Promise<boolean>, history: TargetHistory
     epoch.current += 1;
     now.current = null;
   }, [dropped]);
-  const historyNow = useRef<TargetHistory | null>(history);
+  const historyNow = useRef<A | null>(history);
   useEffect(() => {
     historyNow.current = history;
   });
@@ -116,11 +134,11 @@ export function useDayLog(reread: () => Promise<boolean>, history: TargetHistory
   );
 
   // A failure ends when the answer already says what was sent, or the day has no line any more (it is today, or food was deleted).
-  const day = saving === null || history === null ? undefined : history.days.find((d) => d.date === saving.date);
+  const day = saving === null || history === null ? null : dayOf(history, saving.date);
   // READ_FAILED ends when any read lands (a return on a later day, a pull, another page): the numbers are fresh now.
   if (saving !== null && saving.phase === "READ_FAILED" && saving.at !== undefined && saving.at !== history) setSaving(null);
   if (saving !== null && history !== null && (saving.phase === "SAVE_FAILED" || saving.phase === "READ_FAILED")) {
-    if (day === undefined || logLine(day, day.date === lastDate(history)) === null || (saving.phase === "SAVE_FAILED" && saysSent(day, saving.sends))) setSaving(null);
+    if (day === null || logLine(day, day.isToday) === null || (saving.phase === "SAVE_FAILED" && saysSent(day, saving.sends))) setSaving(null);
   }
 
   const shown = dropped ? null : saving;

@@ -1,7 +1,6 @@
 package dev.opencoach.mobile.ui.snapshot
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.settings.AppSettings
@@ -78,7 +77,8 @@ class ConnectSnapshotTest {
         val out = File(System.getProperty("gc.out") ?: "build/snapshots")
         val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://192.168.1.18:8080", AppSettings.LANG to lang)))
         return variants.map { v ->
-            val scene = ImageComposeScene(v.width * 2, v.height * 2, Density(2f)) {
+            Snapshots.fresh(File(out, name))
+            val scene = SnapshotScene(v.width * 2, v.height * 2, Density(2f)) {
                 GcTheme(darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else null) {
                     // The final state of the entry animation (docs/design/brand/login.md): it has already played.
                     CompositionLocalProvider(LocalLang provides (if (lang == "en") Lang.EN else Lang.NL), LocalAuthIntro provides AuthIntro.alreadyPlayed()) { content(settings) }

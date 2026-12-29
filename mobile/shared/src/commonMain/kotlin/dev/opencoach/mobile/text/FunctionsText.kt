@@ -68,7 +68,7 @@ object FunctionsText {
      * The line under a saved or failed row. [sixTabs]: on a phone-width window Energie on makes Week leave the tab bar, and the line says where
      * it went (`fn.done.energy.onSixTabs`, ADR 0034 section 12.1).
      */
-    fun result(r: FunctionsResult, lang: Lang, sixTabs: Boolean = false): String = when (r) {
+    fun result(r: FunctionsResult, lang: Lang, sixTabs: Boolean = false, plain: Boolean = false): String = when (r) {
         is FunctionsResult.Done ->
             if (r.fn == FunctionKey.ENERGY) lang.energy[if (!r.on) "fn.done.energy.off" else if (sixTabs) "fn.done.energy.onSixTabs" else "fn.done.energy.on"]
             else lang.onboarding["fn.done.${r.fn.path}.${if (r.on) "on" else "off"}"]
@@ -77,10 +77,13 @@ object FunctionsText {
         FunctionsResult.AnswerRefused -> lang.forms["err.DEMO_READ_ONLY"]
         FunctionsResult.GarminConnected -> lang.onboarding["fn.error.GARMIN_CONNECTED"]
         FunctionsResult.ConsentRequired -> ""
+        is FunctionsResult.PlanningDone -> PlanningRules.switchLine(r.line, lang, plain)
+        is FunctionsResult.PlanningFailed -> if (r.refused) lang.forms["err.DEMO_READ_ONLY"] else lang.onboarding["fn.saveFailed"]
     }
 
     /** True for the results that carry the retry verb. */
-    fun retryable(r: FunctionsResult): Boolean = (r is FunctionsResult.Failed && !r.refused) || r == FunctionsResult.AnswerFailed
+    fun retryable(r: FunctionsResult): Boolean =
+        (r is FunctionsResult.Failed && !r.refused) || (r is FunctionsResult.PlanningFailed && !r.refused) || r == FunctionsResult.AnswerFailed
 
     /**
      * The root row's value: "3 van 5 aan" (`{n}` = `onCountAll`, Energie included, ADR 0034 section 9); an older server sends no `onCountAll`, then

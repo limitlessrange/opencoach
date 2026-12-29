@@ -28,7 +28,7 @@ import java.util.UUID
 class EnergyLogZoneEndToEndTest : OnboardingWebTestBase() {
 
     private fun clean() {
-        for (table in listOf("energy_battery_answer", "energy_battery_day", "energy_moment", "energy_category", "fatigue_check", "energy_settings")) db.update("DELETE FROM $table")
+        for (table in listOf("energy_exercise", "energy_battery_answer", "energy_battery_day", "energy_question", "energy_moment", "energy_category", "fatigue_check", "energy_settings")) db.update("DELETE FROM $table")
     }
 
     @BeforeEach

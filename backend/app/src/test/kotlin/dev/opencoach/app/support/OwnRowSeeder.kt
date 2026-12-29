@@ -3,7 +3,7 @@ package dev.opencoach.app.support
 import org.springframework.jdbc.core.JdbcTemplate
 
 /**
- * One row in EVERY table that has `user_id` (the 78 of [ALL_DATA_TABLES]), read from the migrated schema, so that a table a later migration adds is
+ * One row in EVERY table that has `user_id` (all of [ALL_DATA_TABLES]), read from the migrated schema, so that a table a later migration adds is
  * seeded too (or this fails by name). Every text column of a row holds `S<userId>:<table>.<column>` and the pointers and files that an export must
  * leave out hold `LEAK<userId>:...`, so that a test can look for one user's values in the bytes of another user's export.
  *
@@ -112,10 +112,18 @@ class OwnRowSeeder(private val jdbc: JdbcTemplate) {
             "activity" to mapOf("summary_raw" to """{"s":"S{u}:activity.summary_raw"}"""),
             "body_log" to mapOf("kind" to "STIFF", "severity" to "MILD"),
             "energy_moment" to mapOf("category" to "VISIT"),
+            // ADR 0034 V73: the first kind of the CHECK is DOWN, which always has both levels, and the end lies after the start.
+            "energy_question" to mapOf("before_level" to "52", "after_level" to "43", "end_at" to "2026-03-14 11:00:00+00"),
             "journal_moment" to mapOf("item" to "SAUNA"),
             "manual_weigh_in" to mapOf("weight_kg" to "70.0"),
             "food_meal_skip" to mapOf("planned_meal_id" to "1"),
             "plan_override" to mapOf("fixed_start" to "10:00:00"),
+            // ADR 0051 V70: an answer to "Hulp bij plannen" that the export must carry (a Friday for the question's date; the CHECK ties on to a time).
+            "user_functions" to mapOf(
+                "planning_on" to "true", "planning_chosen_at" to "2026-03-14 10:00:00+00", "planning_asked_on" to "2026-03-13", "planning_paused_at" to "2026-03-14 11:00:00+00",
+            ),
+            // ADR 0051 V71: a proposal always points at a plan, and a week starts on a Monday (the first one after the seeded day).
+            "week_message" to mapOf("week_start" to "2026-03-16", "plan_id" to "1", "tapped_at" to "2026-03-14 11:00:00+00"),
         ) + RAW_TABLES.associateWith { mapOf("raw" to """{"s":"S{u}:$it.raw"}""") }
     }
 }

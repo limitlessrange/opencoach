@@ -10,6 +10,7 @@ import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.journal.JournalMetric
+import dev.opencoach.core.model.Percentiles
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.energy.port.EnergyQueries
 import dev.opencoach.core.energy.port.EnergySettingsRepository
@@ -20,7 +21,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.abs
-import kotlin.math.ceil
 
 /**
  * ADR 0034 section 6 (L3): assembles `GET /api/energy/day` from the stored data. One `today` and one `now` per request, both from the clock in the sync
@@ -35,27 +35,43 @@ class EnergyDayService(
     private val queries: EnergyQueries,
     private val dashboard: DashboardService,
     private val inputs: DashboardInputs,
+    private val questions: EnergyQuestionFinder,
     private val clock: Clock,
     private val zone: ZoneId,
 ) {
-    /** @throws EnergyDayDateException [date] is before today minus 27 days or after today. */
-    fun day(userId: UserId, date: LocalDate?): EnergyDay {
+    /**
+     * [askForNew] is `questions=new` (section 20.4): only then are new questions looked for and stored. The questions are decided before anything the person
+     * can write is read, so the moments and the settings of the answer are those the questions were decided on.
+     *
+     * @throws EnergyDayDateException [date] is before today minus 27 days or after today.
+     */
+    fun day(userId: UserId, date: LocalDate?, askForNew: Boolean = false): EnergyDay {
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, zone)
         val requested = date ?: today
         if (requested.isAfter(today) || requested.isBefore(today.minusDays(EnergyDayRules.HISTORY_DAYS))) throw EnergyDayDateException()
 
-        val stored = settings.find(userId)
-        if (stored == null || stored.consent != ConsentState.CURRENT) return EnergyDay.ConsentMissing(requested, EnergyConsent.CURRENT_VERSION)
+        val found = settings.find(userId)
+        if (found == null || found.consent != ConsentState.CURRENT) return EnergyDay.ConsentMissing(requested, EnergyConsent.CURRENT_VERSION)
 
-        val moments = queries.moments(userId, requested)
+        val connected = modes.mode(userId) == GarminMode.CONNECTED
+        val isToday = requested == today
+        val points = if (connected) points(userId, requested) else null
+        val asked = when {
+            points == null || requested.isBefore(today.minusDays(1)) -> QuestionsRead.Read(found, null, emptyList())
+            else -> questions.questions(userId, QuestionRequest(requested, today, now, askForNew, found, points.report, points.own))
+        }
+        if (asked !is QuestionsRead.Read) return EnergyDay.ConsentMissing(requested, EnergyConsent.CURRENT_VERSION)
+        val stored = asked.settings
+
+        val moments = asked.moments ?: queries.moments(userId, requested)
         val ownCategories = queries.ownCategoriesUsedOn(userId, requested)
         val check = queries.check(userId, requested)
         val batteries = batteries(userId, requested, today, check)
         val medication = stored.heartRateMedication
         val greyed = if (medication == true) GreyedRow.entries.toList() else emptyList()
 
-        if (modes.mode(userId) != GarminMode.CONNECTED) {
+        if (points == null) {
             return full(
                 requested, EnergyDayState.NO_GARMIN, stored.threshold, moments, ownCategories, check, medication, greyed,
                 now = null, usual = UsualBand(null, null, 0, false, null), wake = null, line = EMPTY_LINE, events = emptyList(), rows = DayRows.EMPTY,
@@ -63,8 +79,7 @@ class EnergyDayService(
             )
         }
 
-        val isToday = requested == today
-        val history = history(userId, requested, if (isToday) now else endOfDay(requested))
+        val history = DayLines.of(points.report, points.own, requested, if (isToday) now else endOfDay(requested), zone)
         val line = history.lineOf(requested)
         val reading = if (isToday) {
             line.now?.let {
@@ -81,7 +96,8 @@ class EnergyDayService(
             requested, if (line.line.isEmpty()) EnergyDayState.NO_DATA_YET else EnergyDayState.OK, stored.threshold, moments, ownCategories, check, medication, greyed,
             now = reading, usual = usual, wake = wake(day), line = line, events = queries.garminEvents(userId, requested), rows = rows(day),
             outlook = outlook(userId, requested, medication, history), momentEffects = effects,
-            batteries = batteries,
+            lookAhead = reading?.let { EnergyLookAhead.of(history, today, now, it, stored.threshold, zone) },
+            batteries = batteries, questions = asked.questions,
         )
     }
 
@@ -114,7 +130,9 @@ class EnergyDayService(
         rows: DayRows,
         outlook: Outlook? = null,
         momentEffects: Map<java.util.UUID, MomentEffect> = emptyMap(),
+        lookAhead: LookAhead? = null,
         batteries: BatteryDay? = null,
+        questions: List<StoredQuestion> = emptyList(),
     ) = EnergyDay.Full(
         date = date,
         state = state,
@@ -123,7 +141,7 @@ class EnergyDayService(
         now = now,
         usual = usual,
         wake = wake,
-        lowest = line.points.minByOrNull { it.level },
+        lowest = DayLowest.shownOf(line.points, date, zone),
         curveSource = line.source,
         curveFirstOwnAt = line.firstOwnAt,
         curve = line.points,
@@ -136,20 +154,19 @@ class EnergyDayService(
         greyed = greyed,
         outlook = outlook,
         momentEffects = momentEffects,
+        lookAhead = lookAhead,
         batteries = batteries,
+        questions = questions,
     )
 
     private fun endOfDay(date: LocalDate): Instant = date.plusDays(1).atStartOfDay(zone).toInstant()
 
-    /**
-     * The report points and own samples of `[date - 56, date]` (one read each; the usual band looks 28 days back, "mornings like this" 56), cut at
-     * [asOf] for [date] itself.
-     */
-    private fun history(userId: UserId, date: LocalDate, asOf: Instant): DayLines {
+    private class Points(val report: List<CurvePoint>, val own: List<CurvePoint>)
+
+    /** The report points and own samples of `[date - 56, date]` (one read each; the usual band looks 28 days back, "mornings like this" 56). */
+    private fun points(userId: UserId, date: LocalDate): Points {
         val first = date.minusDays(EnergyInsightRules.LIKE_TODAY_DAYS)
-        val report = queries.reportPoints(userId, first.atStartOfDay(zone).toInstant(), endOfDay(date))
-        val own = queries.ownSamples(userId, first, date)
-        return DayLines.of(report, own, date, asOf, zone)
+        return Points(queries.reportPoints(userId, first.atStartOfDay(zone).toInstant(), endOfDay(date)), queries.ownSamples(userId, first, date))
     }
 
     /** Section 10.1: the outlook of [date] from the person's own baselines, with "mornings like this" over the 56 days before it. */
@@ -185,9 +202,8 @@ class EnergyDayService(
             history.lineOf(day).line.lastOrNull { !it.at.isAfter(reference) && !it.at.isBefore(earliest) }?.level
         }
         if (levels.size < EnergyDayRules.USUAL_MIN_DAYS) return UsualBand(null, null, levels.size, false, null)
-        val sorted = levels.sorted()
-        val low = nearestRank(sorted, 25)
-        val high = nearestRank(sorted, 75)
+        val low = Percentiles.nearestRank(levels, 25)
+        val high = Percentiles.nearestRank(levels, 75)
         val comparison = when {
             reading.level < low -> EnergyComparison.BELOW
             reading.level > high -> EnergyComparison.ABOVE
@@ -195,10 +211,6 @@ class EnergyDayService(
         }
         return UsualBand(low, high, levels.size, true, comparison)
     }
-
-    /** Nearest rank: the value at 1-based rank `ceil(p / 100 * n)` of the ascending [sorted]. */
-    private fun nearestRank(sorted: List<Int>, percentile: Int): Int =
-        sorted[maxOf(1, ceil(percentile / 100.0 * sorted.size).toInt()) - 1]
 
     /** ADR 0004 section 1 value and `baseline28d`, judged by the ADR 0008 section 1 margin (28-day SD, else the fixed 5). */
     private fun wake(day: Dashboard): WakeReading? {

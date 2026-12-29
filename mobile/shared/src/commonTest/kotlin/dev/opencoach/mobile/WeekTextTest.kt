@@ -11,7 +11,6 @@ import dev.opencoach.mobile.api.WeekPush
 import dev.opencoach.mobile.api.WeekSignal
 import dev.opencoach.mobile.api.WeekVerdict
 import dev.opencoach.mobile.i18n.Lang
-import dev.opencoach.mobile.text.CallText
 import dev.opencoach.mobile.text.CijfersText
 import dev.opencoach.mobile.text.Mark
 import dev.opencoach.mobile.text.StatusText
@@ -73,8 +72,7 @@ class WeekTextTest {
         val s = ApiJson.decodeFromString<Status>(json)
         assertEquals(WeekVerdict.UNKNOWN, s.performing.week?.verdict)
         assertNull(WeekText.todayRow(s, Lang.NL))
-        val reason = s.verdict.call.reasons.first { it.code == CallReasonCode.WEEK_CAREFUL }
-        assertEquals("Pas deze week op jezelf (veel belasting)", WeekText.reasonLine(reason.copy(signals = listOf(WeekSignal.UNKNOWN, WeekSignal.LOAD)), Lang.NL))
+        assertEquals("veel belasting", WeekText.signalPhrases(listOf(WeekSignal.UNKNOWN, WeekSignal.LOAD), true, Lang.NL))
     }
 
     // ---- The Today row (D27) ----
@@ -188,13 +186,13 @@ class WeekTextTest {
         assertTrue(p.evidence[1].muted)
         assertNull(p.evidence[1].mark)
         assertNull(p.evidence[1].push)
-        assertEquals("gemiddeld 52 bpm over 4 weken, de 4 weken ervoor 55,1", p.evidence[2].text)
-        assertEquals("gemiddeld 57,8 ms over 4 weken, de 4 weken ervoor 51,6", p.evidence[3].text)
+        assertEquals("gemiddeld 52,3 bpm over 4 weken, de 4 weken ervoor 55,7", p.evidence[2].text)
+        assertEquals("gemiddeld 57,4 ms over 4 weken, de 4 weken ervoor 52", p.evidence[3].text)
         assertEquals("0,48× je gemiddelde week, telt boven 1,3×", p.evidence[4].text)
         assertEquals("371 in 7 dagen, 777 in een gemiddelde week", p.evidence[4].detail)
         assertEquals("neutraal", p.evidence[4].push)
         assertEquals(WordWeight.MUTED, p.evidence[4].pushWeight)
-        assertEquals("7 van 7 ochtenden hersteld", p.evidence[5].text)
+        assertEquals("6 van 7 ochtenden hersteld", p.evidence[5].text)
         assertEquals("+ in je voordeel · − in je nadeel", p.key)
         assertEquals("De laatste 8 weken", p.weeksTitle)
         assertEquals("Wat meetelt", p.evidenceTitle)
@@ -209,10 +207,10 @@ class WeekTextTest {
         assertEquals("Last week · 16 – 22 Nov", p.range)
         assertEquals("from 52 to 53.5 in 12 weeks", p.evidence[0].text)
         assertEquals("not enough readings yet", p.evidence[1].text)
-        assertEquals("52 bpm on average over 4 weeks, 55.1 the 4 weeks before", p.evidence[2].text)
+        assertEquals("52.3 bpm on average over 4 weeks, 55.7 the 4 weeks before", p.evidence[2].text)
         assertEquals("0.48× your average week, counts above 1.3×", p.evidence[4].text)
         assertEquals("371 in 7 days, 777 in an average week", p.evidence[4].detail)
-        assertEquals("7 of 7 mornings recovered", p.evidence[5].text)
+        assertEquals("6 of 7 mornings recovered", p.evidence[5].text)
         assertEquals("+ in your favour · − against you", p.key)
         assertEquals("Fitter or careful", p.title)
         assertEquals("What counts", p.evidenceTitle)
@@ -246,8 +244,8 @@ class WeekTextTest {
         assertEquals("richting voorzichtig", p.evidence[2].push)
         assertEquals("−", p.evidence[4].mark)
         assertEquals("1,41× je gemiddelde week, telt boven 1,3×", p.evidence[4].text)
-        assertEquals("2 van 7 ochtenden hersteld", p.evidence[5].text)
-        assertEquals("Rusthartslag: gemiddeld 59,3 bpm over 4 weken, de 4 weken ervoor 54,1. Richting voorzichtig.", p.evidence[2].spoken)
+        assertEquals("1 van 7 ochtenden hersteld", p.evidence[5].text)
+        assertEquals("Rusthartslag: gemiddeld 59,6 bpm over 4 weken, de 4 weken ervoor 54,7. Richting voorzichtig.", p.evidence[2].spoken)
         assertEquals("Belasting: 1,41× je gemiddelde week, telt boven 1,3×, 1.490 in 7 dagen, 1.057 in een gemiddelde week. Richting voorzichtig.", p.evidence[4].spoken)
     }
 
@@ -288,15 +286,15 @@ class WeekTextTest {
         assertEquals("53,5 · nog te weinig om te vergelijken", WeekText.evidenceRow(nowOnly, Lang.NL).text)
         assertEquals("53.5 · too little to compare yet", WeekText.evidenceRow(nowOnly, Lang.EN).text)
         val rhr = assertNotNull(fitter.performing.week).evidence[2].copy(then = null, direction = null, valence = null, push = WeekPush.NONE, judged = false)
-        assertEquals("52 bpm · nog te weinig om te vergelijken", WeekText.evidenceRow(rhr, Lang.NL).text)
+        assertEquals("52,3 bpm · nog te weinig om te vergelijken", WeekText.evidenceRow(rhr, Lang.NL).text)
         val hrv = assertNotNull(fitter.performing.week).evidence[3].copy(then = null, direction = null, valence = null, push = WeekPush.NONE, judged = false)
-        assertEquals("57,8 ms · nog te weinig om te vergelijken", WeekText.evidenceRow(hrv, Lang.NL).text)
+        assertEquals("57,4 ms · nog te weinig om te vergelijken", WeekText.evidenceRow(hrv, Lang.NL).text)
         val rec = assertNotNull(fitter.performing.week).evidence[5].copy(now = 2.0, of = 3, judged = false)
         assertEquals("2 van 3 ochtenden hersteld · te weinig om te tellen", WeekText.evidenceRow(rec, Lang.NL).text)
         assertEquals("2 of 3 mornings recovered · too few to count", WeekText.evidenceRow(rec, Lang.EN).text)
         assertEquals("nog niet genoeg metingen", WeekText.evidenceRow(rec.copy(of = 0, now = 0.0), Lang.NL).text)
         assertEquals("telt niet mee", dev.opencoach.mobile.i18n.NlWeek.rowNotCounted)
-        assertEquals("Rusthartslag: 52 bpm · nog te weinig om te vergelijken. Telt niet mee.", WeekText.evidenceRow(rhr, Lang.NL).spoken)
+        assertEquals("Rusthartslag: 52,3 bpm · nog te weinig om te vergelijken. Telt niet mee.", WeekText.evidenceRow(rhr, Lang.NL).spoken)
     }
 
     @Test
@@ -340,26 +338,11 @@ class WeekTextTest {
         assertEquals("weekly verdict: careful", VerloopText.weeks(early, Lang.EN)[0].word.spoken)
         assertEquals("no weekly verdict", VerloopText.weeks(past, Lang.EN)[1].word.spoken)
         assertEquals("in progress", VerloopText.weeks(fitter, Lang.EN)[0].word.text)
-        assertEquals("dezelfde drie antwoorden en je weekoordeel", dev.opencoach.mobile.i18n.NlV3.perWeekSub)
-        assertEquals("the same three answers and your weekly verdict", dev.opencoach.mobile.i18n.EnV3.perWeekSub)
+        assertEquals("antwoorden en oordeel", dev.opencoach.mobile.i18n.NlV3.perWeekSub)
+        assertEquals("answers and verdict", dev.opencoach.mobile.i18n.EnV3.perWeekSub)
     }
 
-    // ---- Call reasons, because, Kracht (D30) ----
-
-    @Test
-    fun `the week reasons read as lead plus signals in NL and EN`() {
-        val careful = watch.verdict.call.reasons.first { it.code == CallReasonCode.WEEK_CAREFUL }
-        assertEquals("Pas deze week op jezelf (hogere rusthartslag en veel belasting)", CallText.reason(careful, watch.verdict.call.level, watch.date, Lang.NL))
-        assertEquals("Take it easier this week (higher resting heart rate and a lot of load)", CallText.reason(careful, watch.verdict.call.level, watch.date, Lang.EN))
-        val earlyReason = early.verdict.call.reasons.first { it.code == CallReasonCode.WEEK_CAREFUL }
-        assertTrue(earlyReason.early)
-        assertEquals("Je laatste 7 dagen: pas op jezelf (veel belasting en weinig herstelde ochtenden)", CallText.reason(earlyReason, early.verdict.call.level, early.date, Lang.NL))
-        assertEquals("Your last 7 days: take it easier (a lot of load and few recovered mornings)", CallText.reason(earlyReason, early.verdict.call.level, early.date, Lang.EN))
-        val fit = fitter.verdict.call.reasons.first { it.code == CallReasonCode.WEEK_FITTER }
-        assertEquals("Je wordt fitter (hogere VO2 max en lagere rusthartslag)", CallText.reason(fit, fitter.verdict.call.level, fitter.date, Lang.NL))
-        assertEquals("You're getting fitter (higher VO2 max and lower resting heart rate)", CallText.reason(fit, fitter.verdict.call.level, fitter.date, Lang.EN))
-        assertTrue(CallText.reasons(watch.verdict.call, watch.date, Lang.NL).any { it.startsWith("Pas deze week op jezelf") })
-    }
+    // ---- Because, Kracht (D30) ----
 
     @Test
     fun `the because line names the week as a mover with the load mark`() {

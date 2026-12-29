@@ -138,7 +138,7 @@ class FoodController(
         val day = date?.let(::parseDate) ?: food.today()
         val target = targets.targetOf(userId, day)
         // F23: the server decides the 7-day line; it reads the stored targets, so it comes after targetOf (which stores today's).
-        return food.day(userId, day).toResponse(target, target?.target?.kcal?.let { targets.weekBalance(userId, day) })
+        return food.day(userId, day).toResponse(target, target?.target?.kcal?.let { targets.weekBalance(userId, day) }, targets.logStatusOf(userId, day))
     }
 
     @GetMapping("/target/history")

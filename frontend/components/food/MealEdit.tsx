@@ -291,7 +291,7 @@ export function MealEdit({
                 </p>
               )}
               {rows.length > 1 && (
-                <button type="button" className="wk-textbtn fa-verb" id={`fa-medit-${item.id}-rm`} aria-disabled={readOnly || undefined} onClick={() => remove(i)}>
+                <button type="button" className="wk-textbtn wk-del fa-verb" id={`fa-medit-${item.id}-rm`} aria-disabled={readOnly || undefined} onClick={() => remove(i)}>
                   {f("food.fixedItems.remove", { name: label })}
                 </button>
               )}
@@ -347,7 +347,7 @@ export function MealEdit({
             </div>
           </div>
         ) : (
-          <button type="button" id="fa-medit-delete" className="wk-textbtn fd-deleteverb" aria-disabled={readOnly || undefined} onClick={() => !readOnly && setConfirming(true)}>
+          <button type="button" id="fa-medit-delete" className="wk-textbtn wk-del fd-deleteverb" aria-disabled={readOnly || undefined} onClick={() => !readOnly && setConfirming(true)}>
             {f("food.edit.delete")}
           </button>
         )}

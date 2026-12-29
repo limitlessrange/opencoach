@@ -21,7 +21,7 @@ import java.time.ZoneId
 class JdbcEnergySettingsRepository(private val jdbc: NamedParameterJdbcTemplate) : EnergySettingsRepository {
 
     override fun find(userId: UserId): StoredEnergySettings? = jdbc.query(
-        "SELECT consent_version, consent_at, heart_rate_medication, threshold, updated_at FROM energy_settings WHERE user_id = :userId",
+        "SELECT consent_version, consent_at, heart_rate_medication, threshold, updated_at, questions, exercises FROM energy_settings WHERE user_id = :userId",
         mapOf("userId" to userId.value),
     ) { rs, _ ->
         StoredEnergySettings(
@@ -30,6 +30,8 @@ class JdbcEnergySettingsRepository(private val jdbc: NamedParameterJdbcTemplate)
             heartRateMedication = rs.booleanOrNull("heart_rate_medication"),
             threshold = rs.getInt("threshold"),
             updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
+            questions = rs.getBoolean("questions"),
+            exercises = rs.getBoolean("exercises"),
         )
     }.firstOrNull()
 
@@ -49,9 +51,14 @@ class JdbcEnergySettingsRepository(private val jdbc: NamedParameterJdbcTemplate)
         )
     }
 
-    override fun saveSettings(userId: UserId, heartRateMedication: Boolean?, threshold: Int, at: Instant): Boolean = jdbc.update(
-        "UPDATE energy_settings SET heart_rate_medication = :medication, threshold = :threshold, updated_at = :at WHERE user_id = :userId",
-        mapOf("userId" to userId.value, "medication" to heartRateMedication, "threshold" to threshold, "at" to at.toUtc()),
+    override fun saveSettings(userId: UserId, heartRateMedication: Boolean?, threshold: Int, questions: Boolean, at: Instant): Boolean = jdbc.update(
+        "UPDATE energy_settings SET heart_rate_medication = :medication, threshold = :threshold, questions = :questions, updated_at = :at WHERE user_id = :userId",
+        mapOf("userId" to userId.value, "medication" to heartRateMedication, "threshold" to threshold, "questions" to questions, "at" to at.toUtc()),
+    ) > 0
+
+    override fun setExercises(userId: UserId, on: Boolean, at: Instant): Boolean = jdbc.update(
+        "UPDATE energy_settings SET exercises = :on, updated_at = :at WHERE user_id = :userId",
+        mapOf("userId" to userId.value, "on" to on, "at" to at.toUtc()),
     ) > 0
 }
 
@@ -97,10 +104,10 @@ class JdbcDisplayRepository(private val jdbc: NamedParameterJdbcTemplate) : Disp
 
 /**
  * "Wis mijn energiegegevens" (ADR 0034 section 2.3): the DELETE statements of every Energie table of the person, in an order that respects the
- * foreign keys (moments before the categories they use), then the T6 ledger rows of EARLIER local dates (ruling D12: today's row stays, so a
+ * foreign keys (moments before the categories they use), then the T6 and T7 ledger rows of EARLIER local dates (ruling D12: today's row stays, so a
  * wipe and a new consent on the same day cannot give a second T6 that day). The caller owns the transaction ([EnergyWipeService]).
  *
- * V51 (E4) added `energy_moment`, `energy_category` and `fatigue_check` to [ENERGY_DELETES]. Each statement is a full literal so that
+ * V51 (E4) added `energy_moment`, `energy_category` and `fatigue_check` to [ENERGY_DELETES], V73 `energy_question`. Each statement is a full literal so that
  * `SqlUserIdHygieneTest` can see that it names `user_id`. Never here: a Garmin table, `daily_progress`, `user_display` (the large text stays),
  * `notification_settings`. A bean of `NotificationConfiguration` (it needs the sync zone), not scanned.
  */
@@ -121,6 +128,11 @@ class JdbcEnergyDataWipe(
             "DELETE FROM notification_sent WHERE user_id = :userId AND type = 'ENERGY_LOW' AND local_date < :today",
             params + ("today" to today),
         )
+        // ADR 0035 section 11.6: the same for T7 (`day:<local date>`): today's row stays, so a wipe and a new consent on the day cannot give a second one
+        jdbc.update(
+            "DELETE FROM notification_sent WHERE user_id = :userId AND type = 'DAY_CHECK' AND local_date < :today",
+            params + ("today" to today),
+        )
     }
 
     companion object {
@@ -129,6 +141,8 @@ class JdbcEnergyDataWipe(
             "DELETE FROM energy_battery_answer WHERE user_id = :userId",
             "DELETE FROM energy_battery_day WHERE user_id = :userId",
             "DELETE FROM energy_moment WHERE user_id = :userId",
+            "DELETE FROM energy_question WHERE user_id = :userId",
+            "DELETE FROM energy_exercise WHERE user_id = :userId",
             "DELETE FROM energy_category WHERE user_id = :userId",
             "DELETE FROM fatigue_check WHERE user_id = :userId",
             "DELETE FROM energy_settings WHERE user_id = :userId",

@@ -8,26 +8,16 @@ import dev.opencoach.core.call.Call
 import dev.opencoach.core.call.CallAssembler
 import dev.opencoach.core.checkin.CheckIn
 import dev.opencoach.core.checkin.CheckinService
-import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.KeyedRange
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.journal.Journal
 import dev.opencoach.core.journal.JournalService
-import dev.opencoach.core.route.Route
-import dev.opencoach.core.workout.ResponseView
-import dev.opencoach.core.workout.WorkoutDetail
 import dev.opencoach.core.workout.WorkoutResponseService
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-
-/** The last ended activity: the ADR 0007 detail (workout + response incl. W7 `before`) plus its route (ADR 0009 section 6). */
-data class LastWorkout(val detail: WorkoutDetail) {
-    val route: Route? get() = detail.route
-    val response: ResponseView get() = detail.response
-}
 
 /** Everything of `GET /api/home` (ADR 0009 section 7) as core types. */
 data class Home(
@@ -36,7 +26,6 @@ data class Home(
     val checkin: CheckIn?,
     val body: Body,
     val call: Call,
-    val lastWorkout: LastWorkout?,
     val painPatterns: PainPatterns,
     /** ADR 0010 section 7: additive `journal`. */
     val journal: Journal,
@@ -65,7 +54,6 @@ class HomeService(
         val both = dashboards.dashboards(userId, listOf(today, today.minusDays(1))) // one read of the inputs for both days
         val dashboard = both.getValue(today)
         val yesterdayDashboard = both.getValue(today.minusDays(1))
-        val known = hashMapOf(today to dashboard, today.minusDays(1) to yesterdayDashboard) // shared with the last workout's detail (its mornings are often today)
         val bodyOfToday = body.body(userId, today, now)
         val checkin = checkins.find(userId, today)
         val call = callAssembler.assemble(userId, today, dashboard, yesterdayDashboard, bodyOfToday, checkin, weeks.current(userId, today).call()).call
@@ -75,29 +63,9 @@ class HomeService(
             checkin = checkin,
             body = bodyOfToday,
             call = call,
-            lastWorkout = lastWorkout(userId, now, known),
             painPatterns = body.painPatterns(userId, today),
             journal = journal.journal(userId, today, now),
             ranges = dashboard.ranges,
         )
-    }
-
-    /**
-     * Latest start_time whose end (ADR 0007 section 1) is <= [now]; walks back over at most [SCAN] activities. Only the
-     * end is computed while walking; the full detail only for the chosen activity.
-     */
-    private fun lastWorkout(userId: UserId, now: Instant, known: MutableMap<LocalDate, Dashboard>): LastWorkout? {
-        for (summary in workouts.recentSummaries(userId, SCAN)) {
-            if (summary.startTime.isAfter(now)) continue
-            val end = workouts.endTime(userId, summary.id) ?: continue
-            if (end.isAfter(now)) continue
-            val detail = workouts.detail(userId, summary.id, known) ?: continue
-            if (!detail.endTime.isAfter(now)) return LastWorkout(detail)
-        }
-        return null
-    }
-
-    private companion object {
-        const val SCAN = 20
     }
 }

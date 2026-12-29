@@ -20,7 +20,8 @@ import { PreviewSyncContext, useFirstSync, WeekStrip } from "@/components/onboar
 import { useQuiet } from "@/components/week/useQuiet";
 import { lastFunctionsView, useFunctions } from "@/lib/functions";
 import { weightFitRow } from "@/components/weight/weightRow";
-import { isIsoDate } from "@/lib/dates";
+import { isIsoDate, localToday } from "@/lib/dates";
+import { weekdayOf } from "@/lib/planning";
 import { formatNumber } from "@/lib/format";
 import { nb } from "@/lib/food";
 import { cardAnchor } from "@/lib/insights";
@@ -43,11 +44,14 @@ import { useCoachNote } from "./useCoachNote";
 import { SeenCard } from "./SeenCard";
 import { TopLine } from "./SyncControl";
 import { useToday } from "./useToday";
+import { usePlanningOnce } from "@/components/planning/OnceQuestion";
+import { useWeekMessage } from "@/components/planning/useWeekMessage";
+import { WeekMessageCard } from "@/components/planning/WeekMessageCard";
 import { DraftDoor, plannedRow, TodayProposals } from "@/components/week/TodayPlan";
 import { useWeekToday } from "@/components/week/useWeek";
 import { heavierThanCall, planFitsAdvice, planSignRow } from "@/lib/todayLine";
 import { isCheckin } from "@/lib/checkinVerdict";
-import { Fits, VerdictHeader, WhyCard } from "./VerdictHeader";
+import { fetchNowStands, Fits, VerdictHeader, WhyCard } from "./VerdictHeader";
 import "./status.css";
 
 export { TopLine } from "./SyncControl";
@@ -302,8 +306,13 @@ export function TodayView() {
   useDayChange(() => {
     void reread();
     void food.reread();
-    void plan.reread();
+    void plan.reread(true);
   });
+  const weekMessage = useWeekMessage(plan); // ADR 0051 step 2: the one message about the week (Sunday evening and Monday)
+
+  // ADR 0051 H10: the one question about help with planning ranks below a change proposal, above the draft door; a proposal "exists" while
+  // Weekplan is on and the week holds one (also while the check-in is open)
+  const once = usePlanningOnce(state.kind === "ready" && !inPreview ? state.status.date : null, flags.week && !!plan.week && plan.week.proposals.length > 0, !flags.week || plan.ready);
 
   useEffect(() => {
     if (legacyDate) router.replace(`/day?date=${isIsoDate(legacyDate) ? legacyDate : encodeURIComponent(legacyDate)}`);
@@ -344,11 +353,21 @@ export function TodayView() {
   const weightBase = flags.weight ? weightFitRow(w, weight, goalOrder && weight.state === "ready" ? goalLine(t.todayGoal, weight.data, direction) : null) : null;
   const weightRow: FitRow | null = weightBase ? { ...weightBase, domain: "weight" } : null;
   const readouts = [...(foodRow ? [foodRow] : []), ...(weightRow ? [weightRow] : [])];
-  // the sync control and the check-in re-read Vandaag; the Eten row follows (D54: on appear, ↻, and when returning from Eten)
+  // the sync control and the check-in re-read Vandaag; the Eten row follows (D54: on appear, ↻, and when returning from Eten), and both
+  // weeks do on ↻ (ADR 0051 H22)
   const rereadAll = async () => {
     void food.reread();
+    void plan.reread(true);
     return reread();
   };
+  // ADR 0051 H21/H22: the message stands under the verdict on a Sunday (the coach note's place on a wide window, and no note beside it) and in
+  // the next-step place on a Monday, below a change proposal; one that arrives while it stands waits for the next visit (8.3)
+  const stand = flags.week && !inPreview ? weekMessage.stand : null;
+  const messageCard = stand && <WeekMessageCard ctl={weekMessage} stand={stand} quiet={fetchNowStands(s, firstSync, stripOn)} clock={{ now: plan.now, today: s.date }} />;
+  const sundayCard = stand?.place === "sunday" ? messageCard : null;
+  const mondayCard = stand?.place === "monday" ? messageCard : null;
+  // by the local day, not by the card's place: after a tap on Monday the card keeps Sunday's place, and Monday's note stands beside it
+  const noteHeld = messageCard !== null && weekdayOf(localToday(plan.now)) === 0;
   // ADR 0033 5.1 / D92 / E40: a call from the check-in alone (NONE, PENDING) has the check-in as its first read, directly
   // under the hero (then the tiles and the plan); a Garmin call has it after them (V5-2 §13.1 rows 3-5).
   const checkinFirst = isCheckin(s);
@@ -367,7 +386,14 @@ export function TodayView() {
       }}
     />
   );
-  const proposals = <TodayProposals week={planWeek} today={s.date} onWeek={(wk) => (wk ? plan.setWeek(wk) : void plan.reread())} />;
+  // a change proposal that arrives while the question stands waits for the next visit (8.1), so the page holds it back
+  const proposals = (
+    <>
+      <TodayProposals week={once.drawn || mondayCard ? null : planWeek} today={s.date} onWeek={(wk) => (wk ? plan.setWeek(wk) : void plan.reread())} />
+      {mondayCard}
+      {once.node}
+    </>
+  );
   // the prompt slot: the Even checken card (its rows end with "Er doet iets pijn"), then the next-step cards (proposal, draft).
   // The wrapper that holds the card has ONE key wherever it stands (a sibling of the same parent, so React moves it instead of
   // mounting a new one): turning large text on or off while the card is open keeps its open spots and its pending answers.
@@ -401,7 +427,7 @@ export function TodayView() {
     </section>
   ) : null;
   // the coach note (ADR 0027 §6 amendment N7); while the first sync runs the app (not the coach) says so, plainly, in its place
-  const noteBlock = coachReading ? <p className="v3-reading">{onboarding.words["today.coachReading"]}</p> : note ? <CoachNoteCard {...note} /> : null;
+  const noteBlock = coachReading ? <p className="v3-reading">{onboarding.words["today.coachReading"]}</p> : note && !noteHeld ? <CoachNoteCard {...note} /> : null;
   const why = <WhyCard s={s} home={home} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />;
   // Je lijf: one row per open spot; without one no card and no gap ("Er doet iets pijn" is in the check-in card, BL-265)
   const body =
@@ -477,6 +503,7 @@ export function TodayView() {
             {lateSlot}
           </div>
           <div className="v5-col v5-col-r">
+            {sundayCard}
             {noteBlock}
             {tiles}
             {body}
@@ -488,6 +515,7 @@ export function TodayView() {
         <div className="v5-stack" data-order={goalOrder ? "goal" : "day"}>
           {hero}
           {upSlot}
+          {sundayCard}
           {goalOrder && tiles}
           {planCard}
           {!goalOrder && tiles}

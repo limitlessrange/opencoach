@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,6 +67,34 @@ internal fun EnergyPathIcon(path: String, color: Color, size: Dp = 24.dp, modifi
         val k = this.size.width / 24f
         withTransform({ scale(k, k, pivot = Offset.Zero) }) {
             drawPath(parsed, color, style = Stroke(width = 1.75f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
+/** The question mark of the sign (the web's `QUESTION_MARK`), on a 24 x 24 box. */
+private const val QUESTION_MARK = "M9.2 9.4a2.9 2.9 0 1 1 4.3 2.5c-1 .5-1.5 1.1-1.5 2.1M12 17.4v.1"
+
+/**
+ * The sign of a question (design 2 and 3): a circle with a broken ring (2, eight dashes) and a drawn question mark, `ink` on `surface`. The dot in the
+ * chart and the row under it draw the same sign. [halo]: 3 of `surface` around the dot, required where it stands on the blue line (ink on that blue is only
+ * 2.5 to 2.7). Decorative: the dot's or the row's own description names it.
+ */
+@Composable
+internal fun QuestionSign(size: Dp, color: Color, surface: Color, modifier: Modifier = Modifier, halo: Boolean = false, ring: Dp? = null) {
+    val mark = remember { PathParser().parsePathString(QUESTION_MARK).toPath() }
+    Canvas(modifier.size(size)) {
+        val k = this.size.width / 24f
+        val centre = Offset(this.size.width / 2f, this.size.height / 2f)
+        if (halo) drawCircle(surface, radius = 15f * k, center = centre)
+        drawCircle(surface, radius = 10.5f * k, center = centre)
+        // eight dashes round r 10.5: one period is 2 pi r / 8, the dash a little over half of it
+        val period = (2f * kotlin.math.PI.toFloat() * 10.5f) / 8f
+        drawCircle(
+            color, radius = 10.5f * k, center = centre,
+            style = Stroke(width = ring?.toPx() ?: (2f * k), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(period * 0.55f * k, period * 0.45f * k))),
+        )
+        withTransform({ scale(k, k, pivot = Offset.Zero) }) {
+            drawPath(mark, color, style = Stroke(width = 2.25f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

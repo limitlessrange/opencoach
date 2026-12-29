@@ -5,6 +5,7 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.insights.FakeInsightsQueries
+import dev.opencoach.core.journal.port.ClosedSpan
 import dev.opencoach.core.journal.port.HeartRateSample
 import dev.opencoach.core.effect.port.InsightSession
 import dev.opencoach.core.journal.port.JournalQueries
@@ -25,9 +26,10 @@ class JournalServiceTest {
     private val repo = FakeJournalRepository()
     private val queries = FakeJournalQueries()
     private val sessions = FakeInsightsQueries()
+    private val answered = FakeClosedQuestions()
     private val now = Instant.parse("2026-11-22T10:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
-    private val service = JournalService(repo, queries, sessions, clock, ZoneOffset.UTC)
+    private val service = JournalService(repo, queries, sessions, answered,clock, ZoneOffset.UTC)
 
     private val today = LocalDate.parse("2026-11-22")
     private val yesterday = LocalDate.parse("2026-11-21")
@@ -51,6 +53,65 @@ class JournalServiceTest {
         sessions.calls = 0
         service.dismiss(TEST_USER, dismissId, null)
         assertThat(sessions.calls).isEqualTo(1)
+    }
+
+    // --- answered or put aside in Energie (ADR 0034 section 20.6) ---
+
+    private fun closed(from: String, to: String, date: LocalDate = yesterday) {
+        answered.spans.getOrPut(TEST_USER) { mutableListOf() } += date to ClosedSpan(Instant.parse(from), Instant.parse(to))
+    }
+
+    @Test
+    fun `a moment that Energie already has an answer to is not listed`() {
+        recovery() // 15:10:20 to 16:00:20
+        closed("2026-11-21T15:00:00Z", "2026-11-21T16:00:00Z")
+
+        assertThat(service.journal(TEST_USER).moments).isEmpty()
+        assertThat(repo.moments).describedAs("nothing is written to the diary").isEmpty()
+        assertThat(repo.entries).isEmpty()
+    }
+
+    @Test
+    fun `less than half of the moment inside the question leaves it listed`() {
+        recovery()
+        closed("2026-11-21T14:00:00Z", "2026-11-21T15:35:00Z") // 24:40 of the 50 minutes
+
+        assertThat(service.journal(TEST_USER).moments).hasSize(1)
+    }
+
+    @Test
+    fun `label and dismiss still work on a moment that only Energie closed`() {
+        recovery()
+        recovery(at = momentStart.plusSeconds(7200))
+        closed("2026-11-21T15:00:00Z", "2026-11-21T19:00:00Z")
+        assertThat(service.journal(TEST_USER).moments).isEmpty()
+
+        service.label(TEST_USER, "RECOVERY-${momentStart.epochSecond}", JournalItem.SPORTS_MASSAGE, emptyList())
+        service.dismiss(TEST_USER, "RECOVERY-${momentStart.plusSeconds(7200).epochSecond}", null)
+
+        assertThat(repo.entries.keys).containsExactly(yesterday to JournalItem.SPORTS_MASSAGE)
+        assertThat(repo.moments.values.map { it.status }).containsExactlyInAnyOrder(MomentStatus.LABELLED, MomentStatus.DISMISSED)
+    }
+
+    @Test
+    fun `the answers of Energie are only read when a moment is open`() {
+        service.journal(TEST_USER)
+
+        assertThat(answered.calls).isZero()
+    }
+
+    @Test
+    fun `the times of an acted moment come from its id and from the event with that id, else an hour`() {
+        val start = Instant.parse("2026-11-21T15:10:20Z")
+        fun state(id: String) = MomentState(id, yesterday, MomentStatus.DISMISSED, null, null, now, now)
+        val states = listOf(state("RECOVERY-${start.epochSecond}"), state("STRESS-${start.epochSecond}"), state("NAP-${start.plusSeconds(60).epochSecond}"), state("odd"))
+        val events = listOf(StoredBbEvent(yesterday, "RECOVERY", start, 3000, 12), StoredBbEvent(yesterday, "STRESS", start, null, -5))
+
+        assertThat(MomentDetector.actedWindows(states, events)).containsExactly(
+            Window(start, start.plusSeconds(3000)),
+            Window(start, start.plusSeconds(3600)), // the event has no duration
+            Window(start.plusSeconds(60), start.plusSeconds(3660)), // the event is not stored any more
+        )
     }
 
     // --- writes ---
@@ -93,7 +154,7 @@ class JournalServiceTest {
     fun `put on an existing entry replaces time and parts and keeps source moment and created at`() {
         recovery()
         service.label(TEST_USER, openId(), JournalItem.SPORTS_MASSAGE, listOf(BodyPart.NECK_FRONT))
-        val later = JournalService(repo, queries, sessions, Clock.fixed(now.plusSeconds(60), ZoneOffset.UTC), ZoneOffset.UTC)
+        val later = JournalService(repo, queries, sessions, answered,Clock.fixed(now.plusSeconds(60), ZoneOffset.UTC), ZoneOffset.UTC)
         val e = later.put(TEST_USER, JournalDayRef.YESTERDAY, JournalItem.SPORTS_MASSAGE, LocalTime.of(9, 0), listOf(BodyPart.LOWER_BACK))
             .yesterday.entries.single()
         assertThat(e.source).isEqualTo(EntrySource.AUTO_CONFIRMED)
@@ -129,7 +190,7 @@ class JournalServiceTest {
     @Test
     fun `the midnight boundary uses the clock and zone, not UTC`() {
         val auckland = ZoneId.of("Pacific/Auckland") // UTC+13: 2026-11-21 12:00Z is 2026-11-22 01:00 local
-        val svc = JournalService(repo, queries, sessions, Clock.fixed(Instant.parse("2026-11-21T12:00:00Z"), ZoneOffset.UTC), auckland)
+        val svc = JournalService(repo, queries, sessions, answered,Clock.fixed(Instant.parse("2026-11-21T12:00:00Z"), ZoneOffset.UTC), auckland)
         val j = svc.put(TEST_USER, JournalDayRef.TODAY, JournalItem.SAUNA, null, emptyList())
         assertThat(j.today.date).isEqualTo(today)
         assertThat(j.yesterday.date).isEqualTo(yesterday)
@@ -345,14 +406,14 @@ class JournalServiceTest {
         recovery()
         queries.events.add(StoredBbEvent(yesterday, "STRESS", Instant.parse("2026-11-21T09:30:00Z"), 2100, -6))
         val counting = CountingQueries(queries)
-        JournalService(repo, counting, sessions, clock, ZoneOffset.UTC).journal(TEST_USER)
+        JournalService(repo, counting, sessions, answered,clock, ZoneOffset.UTC).journal(TEST_USER)
         assertThat(counting.hrCalls).isEqualTo(1)
     }
 
     @Test
     fun `heart rate usual windows follow the local wall clock of the configured zone`() {
         val zone = ZoneId.of("Pacific/Auckland")
-        val zoned = JournalService(repo, queries, sessions, clock, zone)
+        val zoned = JournalService(repo, queries, sessions, answered,clock, zone)
         // 03:10Z on 11-21 is 16:10 local (UTC+13); the clock is 2026-11-22 23:00 local
         val at = Instant.parse("2026-11-21T03:10:00Z")
         queries.events.add(StoredBbEvent(yesterday, "RECOVERY", at, 3000, 12))
@@ -376,7 +437,7 @@ class JournalServiceTest {
     }
 
     private val counting = CountingClock(clock)
-    private val counted = JournalService(repo, queries, sessions, counting, ZoneOffset.UTC)
+    private val counted = JournalService(repo, queries, sessions, answered,counting, ZoneOffset.UTC)
 
     @Test
     fun `label reads the clock exactly once`() {
@@ -451,7 +512,7 @@ class JournalServiceTest {
         // 23:10Z on 11-21 is 00:10 local on 11-22 (UTC+1); the event row's calendar_date is 11-21.
         val at = Instant.parse("2026-11-21T23:10:00Z")
         queries.events.add(StoredBbEvent(yesterday, "RECOVERY", at, 3000, 12))
-        val svc = JournalService(repo, queries, sessions, clock, amsterdam) // 10:00Z = 11:00 local on 11-22
+        val svc = JournalService(repo, queries, sessions, answered,clock, amsterdam) // 10:00Z = 11:00 local on 11-22
         val moment = svc.journal(TEST_USER).moments.single()
         assertThat(moment.date).isEqualTo(yesterday)
         assertThat(moment.start).isEqualTo(LocalDateTime.parse("2026-11-22T00:10:00"))
@@ -467,7 +528,7 @@ class JournalServiceTest {
     fun `a labelled entry of an event row dated today lands on today with the local time`() {
         val at = Instant.parse("2026-11-21T23:10:00Z")
         queries.events.add(StoredBbEvent(today, "RECOVERY", at, 3000, 12))
-        val svc = JournalService(repo, queries, sessions, clock, amsterdam)
+        val svc = JournalService(repo, queries, sessions, answered,clock, amsterdam)
         val j = svc.label(TEST_USER, svc.journal(TEST_USER).moments.single().id, JournalItem.SAUNA, emptyList())
         assertThat(j.today.entries.single().date).isEqualTo(today)
         assertThat(j.today.entries.single().time).isEqualTo(LocalTime.of(0, 10))

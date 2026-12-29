@@ -12,7 +12,7 @@ import java.time.ZoneId
  *
  * Global rules, in this order: the master switch, a pause, a device to send to, quiet hours, the daily cap (per local
  * date, a push to N devices or with N subjects counts once), 60 min since the last push. Then the types that are on, in
- * priority order T6 > T4 > T1 > T3 > T2 > T5 ([PushType] order); the first with a candidate wins.
+ * priority order T6 > T4 > T1 > T3 > T2 > T5 > T7 ([PushType] order); the first with a candidate wins.
  */
 class NotificationPlanner(private val clock: Clock, private val zone: ZoneId) {
 
@@ -75,6 +75,7 @@ class NotificationPlanner(private val clock: Clock, private val zone: ZoneId) {
                 quietFrom = settings.quietFrom,
             )
             PushType.WEEK -> PushCandidates.week(snapshot.activities, ledger, now, zone)
+            PushType.DAY_CHECK -> PushCandidates.dayCheck(snapshot.dayCheck, settings.quietFrom, settings.quietTo, ledger, now, zone)
         }
 
     companion object {

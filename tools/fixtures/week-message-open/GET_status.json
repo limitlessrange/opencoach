@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_status.json", "$merge": { "date": "2027-01-10", "now": "2027-01-10T17:30:00Z", "lastSyncedAt": "2027-01-10T17:02:00Z", "phase": "EVENING" } }

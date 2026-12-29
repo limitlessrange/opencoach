@@ -134,8 +134,8 @@ interface SyncRunRepository {
     /** ADR 0001 A2.9: the newest run with status SUCCEEDED or PARTIAL and a `finished_at`; RUNNING and FAILED never count. */
     fun latestCompleted(userId: UserId): SyncRun?
 
-    /** Marks every run still RUNNING as FAILED with [error] (a previous process died mid-run). Returns how many. */
-    fun failStaleRuns(userId: UserId, at: Instant, error: String): Int
+    /** Marks every run started before [startedBefore] and still RUNNING as FAILED with [error] (a previous process died mid-run). Returns how many. */
+    fun failStaleRuns(userId: UserId, startedBefore: Instant, at: Instant, error: String): Int
 }
 
 /** Intraday snapshots of today's running totals (ADR 0005). Append-only. */

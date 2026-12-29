@@ -28,6 +28,7 @@ import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.state.AddMethod
 import dev.opencoach.mobile.state.AppStores
 import dev.opencoach.mobile.state.WeekSlot
+import dev.opencoach.mobile.ui.screens.energy.EnergyWeekScreen
 import dev.opencoach.mobile.ui.screens.insights.InsightEvidencePage
 import dev.opencoach.mobile.ui.screens.strength.RepRangePage
 import dev.opencoach.mobile.ui.screens.workouts.WorkoutDetailPage
@@ -50,6 +51,8 @@ import dev.opencoach.mobile.ui.screens.login.LoginScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -78,6 +81,7 @@ import dev.opencoach.mobile.ui.screens.journal.SpotAddPage
 import dev.opencoach.mobile.ui.screens.settings.FirstLoginScreen
 import dev.opencoach.mobile.ui.screens.settings.FixedSessionPage
 import dev.opencoach.mobile.ui.screens.settings.LocalDatePicker
+import dev.opencoach.mobile.ui.screens.settings.LocalTimePicker
 import dev.opencoach.mobile.ui.screens.settings.OptInRoute
 import dev.opencoach.mobile.ui.screens.settings.PACE_FORM_PATH
 import dev.opencoach.mobile.ui.screens.settings.PageCtx
@@ -126,6 +130,19 @@ fun ScreenViewController(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onTitle: (String) -> Unit,
+): UIViewController {
+    val shown = MutableStateFlow(false)
+    return composeScreen(route, arg, onNavigate, onBack, onSettings, onTitle, shown).also { it.watchShown(shown) }
+}
+
+private fun composeScreen(
+    route: String,
+    arg: String,
+    onNavigate: (String, String) -> Unit,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    onTitle: (String) -> Unit,
+    shown: StateFlow<Boolean>,
 ): UIViewController = ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) {
     val host = iosHost
     val lang by host.settings.lang.collectAsState()
@@ -136,6 +153,9 @@ fun ScreenViewController(
     val spotDoor = androidx.compose.runtime.remember(stores.today) { SpotDoor(stores.today) { part -> navigateNow.value("today", "heal:$part") } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val regular = maxWidth >= 700.dp
+        // #233: the view is not shrunk by the keyboard (OnFocusBehavior.DoNothing), so this flips only on a turn or a resize.
+        val textFocus = androidx.compose.runtime.remember { dev.opencoach.mobile.ui.TextFocus() }
+        dev.opencoach.mobile.ui.KeyboardAwayOnTurn(landscape = maxWidth > maxHeight, textFocus)
         // ADR 0034 section 1.5: "Grote letters en veel contrast" (the person's server-side setting) reaches every pushed screen too.
         val largeText by stores.display.view.collectAsState()
         // ADR 0034 section 17: the colour mode and accent of the same answer (the cached one before the network answers).
@@ -145,6 +165,8 @@ fun ScreenViewController(
             CompositionLocalProvider(
                 LocalLang provides lang,
                 LocalRegular provides regular,
+                dev.opencoach.mobile.ui.screens.settings.LocalPageShown provides shown,
+                dev.opencoach.mobile.ui.LocalTextFocus provides textFocus,
                 // The login's entry animation: "checking" and "login" are two screens here; the host holds the intro's start time for both.
                 dev.opencoach.mobile.ui.screens.login.LocalAuthIntro provides host.authIntro,
                 // Debug (launch argument `-initialScroll`): the page starts scrolled, so the UI test can reach a line below the fold.
@@ -159,6 +181,7 @@ fun ScreenViewController(
                     title = onTitle,
                 ),
                 LocalDatePicker provides { value, onChange, label, bounds -> IosDatePicker(value, onChange, label, bounds) },
+                LocalTimePicker provides { value, onChange, label -> IosTimePicker(value, onChange, label) },
                 // D82: the door `spot:<part>` of the workout detail's due-spot rows pushes Vandaag's spot page in this stack (as Kracht's does).
                 LocalSpotDoor provides spotDoor,
                 LocalNoGarmin provides androidx.compose.runtime.remember(stores) { NoGarminEnv(stores.functions, stores.manual) { r, a -> navigateNow.value(r, a) } },
@@ -205,13 +228,19 @@ private fun Route(
         // ADR 0034 E11b: the Energie day (the tab root), "Gisteren" (arg = the date, a pushed page) and the patterns page.
         "energy" -> dev.opencoach.mobile.ui.screens.energy.EnergyDayScreen(stores.energyDay, stores.energy, host.energyVisible.collectAsState().value, open(onNavigate))
         "energy-yesterday" -> key(arg) {
-            val yesterday = remember(stores, arg) { stores.energyDayOf(arg) }
-            dev.opencoach.mobile.ui.screens.energy.EnergyDayScreen(yesterday, stores.energy, true, open(onNavigate), yesterday = true)
+            // the app-wide owner holds the store while the page is open (the shell's word reaches it directly, #358) and lets it go when the page is closed
+            val yesterday = remember(stores, arg) { stores.energyYesterday.open(arg) }
+            androidx.compose.runtime.DisposableEffect(yesterday) { onDispose { stores.energyYesterday.close(yesterday) } }
+            dev.opencoach.mobile.ui.screens.energy.EnergyDayScreen(yesterday, stores.energy, host.energyYesterdayVisible.collectAsState().value, open(onNavigate), yesterday = true)
         }
         "energy-patterns" -> dev.opencoach.mobile.ui.screens.energy.EnergyPatternsScreen(stores.energyPatterns, stores.energy, open(onNavigate))
+        // "Terugkijken": on show only while the shell says so (a hidden page's composition does not run: the word also goes straight to the store)
+        "energy-week" -> EnergyWeekScreen(stores.energyWeek, stores.energy, open(onNavigate), onShow = host.energyWeekVisible.collectAsState().value)
         // R16: the Gewicht page, pushed from Vandaag's readout.
         "weight" -> WeightPage(stores.plan, stores.food, stores.coach, onOpen = open(onNavigate))
-        "food" -> FoodDayScreen(stores.food, stores.foodAdd, FoodNav(onBack, { onNavigate("food-target", "") }, { onNavigate("food-add", it) }, { onNavigate("food-edit", it.toString()) }, foodHooks(onNavigate)), arg.ifEmpty { null }, coach = stores.coach)
+        // "food-day": Eten's day page pushed in the stack that asked (Gewicht's door, ADR 0022 F40.3), so Back returns there.
+        // A pushed day ("food-day", or "food" with a date from Week) gives the Eten tab its day back; the coach's `food:<date>` selects the tab instead.
+        "food", "food-day" -> FoodDayScreen(stores.food, stores.foodAdd, FoodNav(onBack, { onNavigate("food-target", "") }, { onNavigate("food-add", it) }, { onNavigate("food-edit", it.toString()) }, foodHooks(onNavigate)), arg.ifEmpty { null }, coach = stores.coach, givesBack = route == "food-day" || arg.isNotEmpty())
         // The Week root, or (R4) a pushed week from another stack: arg "next" / "this" selects that week (the draft door).
         "week" -> {
             LaunchedEffect(arg) {
@@ -467,14 +496,53 @@ fun SetAppVersion(version: String) { dev.opencoach.mobile.AppInfo.version = vers
 /**
  * A5 (E61): Vandaag is on show (its tab is selected, nothing pushed over it, no sheet, no cover). While it is not, it does not keep the first-sync
  * poll alive; the flow's own steps do while they show the strip.
+ * The word also goes straight to the first-sync store (idempotent): the hidden tab's composition does not run, so its `DisposableEffect` never heard the
+ * change and the poll went on behind other tabs. (The device-minute ticker of `rememberDeviceMinute` still hangs on the flow: it only moves a clock.)
  */
-fun TodayVisible(visible: Boolean) { iosHost.todayVisible.value = visible }
+fun TodayVisible(visible: Boolean) {
+    iosHost.todayVisible.value = visible
+    iosHost.stores.firstSync.setTodayShown(visible)
+}
 
 /**
  * ADR 0034 section 11.2 (E11b): the Energie day is on show (its tab selected, nothing pushed over it, no sheet, no cover, the app active). The tab
  * root stays composed under everything else, so only this flag lets it poll every 5 minutes and stop when hidden.
+ * The word also goes straight to the store (idempotent): the hidden tab's composition does not run, so its `LaunchedEffect` never heard a `false`
+ * (the 5 minute poll went on behind another tab) and, when the reminder's tap set `true` before the view was back, heard no change at all.
  */
-fun EnergyVisible(visible: Boolean) { iosHost.energyVisible.value = visible }
+fun EnergyVisible(visible: Boolean) {
+    iosHost.energyVisible.value = visible
+    iosHost.stores.energyDay.setVisible(visible)
+}
+
+/** ADR 0035 section 11.12: the person chose the Energie tab; a new visit starts (the reminder question, the flag of `?check=1`). */
+fun EnergyChosen() { iosHost.stores.energyDay.energyChosen() }
+
+/**
+ * ADR 0035 section 11.13: a tap on the evening reminder (`/energie?check=1`) opens Energie. Reported before the tab is chosen; it starts the visit.
+ * [choiceFollows]: the shell is about to choose the Energie tab (it was another one); else Energie is on show already and one asking read goes out at once.
+ */
+fun EnergyCheckTapped(choiceFollows: Boolean) { iosHost.stores.energyDay.checkTapped(choiceFollows) }
+
+/**
+ * "Gisteren" is on show (the Energie tab selected, Gisteren on top, no sheet, no cover, the app active); hidden, its question's line and undo go.
+ * The word also goes straight to the open store (#358, as [EnergyVisible] does for the day): behind another tab the page's composition does not run,
+ * so its `LaunchedEffect` never heard a `false`.
+ */
+fun EnergyYesterdayVisible(visible: Boolean) {
+    iosHost.energyYesterdayVisible.value = visible
+    iosHost.stores.energyYesterday.setVisible(visible)
+}
+
+/**
+ * "Terugkijken" is on show (the Energie tab selected, the page on top, no sheet, no cover, the app active). The word goes straight to the store, as
+ * [EnergyYesterdayVisible] does: a page behind another tab or under a sheet has no composition running, so it cannot hear that it is hidden. The order
+ * of this word and [AppForeground] does not matter (the store pairs them).
+ */
+fun EnergyWeekVisible(visible: Boolean) {
+    iosHost.energyWeekVisible.value = visible
+    iosHost.stores.energyWeek.setShellShown(visible)
+}
 
 /**
  * #90: the shell's one answer (`DomainSwitcher.inPage` in ShellModel.swift: a compact window, an accessibility size or "Grote letters en veel
@@ -482,8 +550,8 @@ fun EnergyVisible(visible: Boolean) { iosHost.energyVisible.value = visible }
  */
 fun DomainSwitcherInPage(inPage: Boolean) { iosHost.domainSwitcherInPage.value = inPage }
 
-/** ⌘R / the shell's refresh: the same as "Bijgewerkt ↻". */
-fun FetchNow() = iosHost.stores.today.fetchNow()
+/** ⌘R / the shell's refresh: the same as "Bijgewerkt ↻"; while Vandaag is shown its end also reads the weeks for the message (ADR 0051 H22). */
+fun FetchNow() = iosHost.stores.today.fetchNow(front = iosHost.todayVisible.value)
 
 /**
  * Week is visible (its tab is selected, nothing pushed over it, no sheet): it reads again and polls a draft that is being
@@ -521,6 +589,9 @@ fun AppForeground() {
     // again every time (back from the iOS settings, our button in this visit: it goes on by itself).
     s.push.startCheck()
     s.push.onForeground()
+    // ADR 0034 section 20.14: Energie's day on show, older than 30 s: an asking read (the store checks that it is on show).
+    s.energyDay.cameToFront()
+    s.energyWeek.cameToFront()
 }
 
 /**
@@ -574,10 +645,13 @@ fun ShellBgArgb(dark: Boolean, highContrast: Boolean): Long = shellBgArgb(dark, 
 /** #92: the shell's panel (`surface`) as 0xAARRGGBB, for the native model list's rows. */
 fun ShellSurfaceArgb(dark: Boolean, highContrast: Boolean): Long = shellSurfaceArgb(dark, highContrast)
 
-/** ADR 0034 section 1.5: `energy` once after the first display answer when Energie is the start screen (null: Vandaag, or already said). */
+/**
+ * ADR 0034 section 1.5: `energy` once when Energie is the start screen: at once at a start whose last answers said so (ADR 0033 E65), else after the
+ * first display answer. "" = nothing (Vandaag, or already said): also said, so that a login that ends takes back a launch tab nobody used.
+ */
 fun ObserveLaunchTab(onChange: (String) -> Unit): AuthObservation = AuthObservation(
     CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-        iosHost.launchTab.collect { tab -> if (tab != null) onChange(tab) }
+        iosHost.launchTab.collect { tab -> onChange(tab.orEmpty()) }
     },
 )
 
@@ -680,10 +754,10 @@ fun ObserveModelPicker(onChange: (ModelPickState) -> Unit): AuthObservation = Au
 fun ModelPickerVisible(query: String): List<String> = iosHost.stores.coach.modelForm.value?.visibleModels(query).orEmpty()
 
 /** A row was picked: the form (still under the list page) gets the value and stays dirty; Opslaan does the PUT. */
-fun ModelPickerPick(id: String) { iosHost.stores.coach.modelForm.value?.pick(id) }
+fun ModelPickerPick(id: String) { iosHost.stores.coach.modelForm.value?.let { it.pick(id); dev.opencoach.mobile.ui.screens.settings.focusOnPicked(it) } }
 
 /** "Geen" (Reservemodel list only): the form has no backup model. */
-fun ModelPickerNone() { iosHost.stores.coach.modelForm.value?.pickNone() }
+fun ModelPickerNone() { iosHost.stores.coach.modelForm.value?.let { it.pickNone(); dev.opencoach.mobile.ui.screens.settings.focusOnPicked(it) } }
 
 /** "Ander model...": the form's box becomes the text input, prefilled with the search text when there is one. */
 fun ModelPickerOther(query: String) { iosHost.stores.coach.modelForm.value?.chooseOther(query) }
@@ -1044,6 +1118,7 @@ fun ShellTitle(route: String, arg: String): String? {
             else -> lang.dict.common.nav.today
         }
         "day" -> dev.opencoach.mobile.text.DaysText.heading(arg, lang)
+        "food-day" -> lang.food["food.title"]
         "workout" -> lang.dict.common.nav.workouts
         // ADR 0026: the person's own workout: "Workout" until the page hands over its name (NativeTitle); its editor.
         "workout-template" -> lang.builder["workout.title"]
@@ -1118,7 +1193,7 @@ fun ShellWords(): Map<String, String> {
         "settings-functions" to lang.onboarding["settings.functions"],
         "settings-retention" to lang.retention["keep.title"],
         // ADR 0034: Energie (the tab and its settings), Weergave, and the consent / medication steps.
-        "energy" to lang.energy["fn.energy"], "energy-yesterday" to lang.energy["energy.yesterday"], "energy-patterns" to lang.energy["energy.patterns.title"], "settings-energy" to lang.energy["fn.energy"], "settings-display" to lang.energy["display.title"],
+        "energy" to lang.energy["fn.energy"], "energy-yesterday" to lang.energy["energy.yesterday"], "energy-patterns" to lang.energy["energy.patterns.title"], "energy-week" to lang.energy["energy.week.title"], "settings-energy" to lang.energy["fn.energy"], "settings-display" to lang.energy["display.title"],
         "settings-energy-consent" to lang.energy["energy.consent.title"],
         "settings-notifications" to lang.notify["notify.title"],"settings-notifications-weigh" to lang.notify["notify.type.T2"],
         "settings-notifications-device" to lang.notify["notify.devices.title"],

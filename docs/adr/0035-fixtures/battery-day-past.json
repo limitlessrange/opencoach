@@ -53,6 +53,7 @@
     "likeToday" : null,
     "learningDays" : null
   },
+  "lookAhead" : null,
   "batteries" : {
     "editable" : false,
     "items" : [ {
@@ -111,5 +112,6 @@
     "total" : 10,
     "complete" : false,
     "updatedAt" : "2026-12-03T18:30:00Z"
-  }
+  },
+  "questions" : [ ]
 }

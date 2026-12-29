@@ -32,6 +32,21 @@ describe("JournalCards", () => {
     expect(container.querySelectorAll(".wk-intro")).toHaveLength(0);
   });
 
+  it("a CLEAR card on fixed days has the sentence under its finding; a card without the field, or not clear, has none", () => {
+    const { container } = render(
+      <JournalCards journal={{ ...j.journalInsights, cards: [j.cardAlcoholFixedDays, { ...j.cardAlcohol, id: "JOURNAL:SAUNA", item: "SAUNA" }, j.cardMassageUnclearBig] }} />,
+    );
+    const rows = container.querySelectorAll("li.wk-item");
+    const sentence = "This nearly always falls on fixed days of the week. It may also be those days.";
+    expect(within(rows[0].querySelector("summary") as HTMLElement).getByText(sentence)).toBeVisible();
+    expect(rows[0].querySelector("summary")).toHaveTextContent(`After alcohol: HRV 7.4 ms lower the next morning ${sentence}`);
+    expect(rows[1].querySelector(".wk-fixed")).toBeNull();
+    // not clear at 0.9 SD: no number in the sentence, the size stays behind the tap
+    expect(rows[2].querySelector("summary")).toHaveTextContent("Sports massage: no clear difference yet");
+    expect(rows[2].querySelector("summary")?.textContent).not.toMatch(/\d/);
+    expect(rows[2].querySelector("details")).toHaveTextContent("0.9 SD");
+  });
+
   it("caps visible rows at 5 with 'Show all N'", async () => {
     const cards = Array.from({ length: 7 }, (_, i) => ({ ...j.cardAlcohol, id: `JOURNAL:X${i}` }));
     const { container } = render(<JournalCards journal={{ ...j.journalInsights, cards }} />);

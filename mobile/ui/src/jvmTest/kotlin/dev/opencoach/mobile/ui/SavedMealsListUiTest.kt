@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import dev.opencoach.mobile.api.MealSlot
 import dev.opencoach.mobile.state.AddedLine
+import dev.opencoach.mobile.state.MealFocusTarget
 import dev.opencoach.mobile.state.MealPage
 import dev.opencoach.mobile.ui.screens.food.SaveTags
 import kotlinx.serialization.json.Json
@@ -288,5 +289,22 @@ class SavedMealsListUiTest {
         assertEquals(MealPage.Browse, flow.page.value, "the flow itself stays on the list: the sheet shows it")
         flow.setSheetOpen(false)
         waitForTag(MealTags.LIST)
+    }
+
+    /** #236: a focus ask made while the "+" sheet is open belongs to the sheet's page; the panel behind it leaves it. */
+    @Test
+    fun `the panel behind the add sheet does not spend a focus ask`() = runDesktopComposeUiTest(393, 4000) {
+        val host = panelHost(MealsStage.routes())
+        waitForTag(MealTags.DOOR)
+        val flow = assertNotNull(host()).stores.foodAdd.meals
+        flow.setSheetOpen(true)
+        waitForIdle()
+        flow.openList()
+        flow.back()
+        waitForTag(MealTags.DOOR)
+        waitForIdle()
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+        assertEquals(MealFocusTarget.DOOR, flow.focusAsk.value?.target)
     }
 }

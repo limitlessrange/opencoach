@@ -5,7 +5,7 @@ import { WorkoutList } from "@/components/workouts/WorkoutList";
 import { setActiveLang } from "@/lib/i18n";
 import { fixtures, json, stubFetch } from "./helpers";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 describe("Vandaag strength line", () => {
   it("shows one line linking to /workouts/strength when advice is open", async () => {

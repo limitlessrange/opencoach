@@ -118,6 +118,7 @@ class OwnProductEndToEndTest {
         assertThat(created.json<Any?>("$.servingG")).isNull()
         assertThat(created.json<Any?>("$.servingLabel")).isNull()
         assertThat(created.json<Any?>("$.portion")).isNull()
+        assertThat(created.json<Any?>("$.nova")).describedAs("an own product has no NOVA group (ADR 0042)").isNull()
 
         // 2. scan its barcode: the own product, and Open Food Facts is not asked (nothing cached either)
         val scanned = getJson("/api/food/products/barcode/$GRANOLA")

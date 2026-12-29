@@ -7,7 +7,13 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // Material 3 is the engine of the standard components (redesign R18); the v4 tokens are the only source. Nothing here
@@ -51,8 +57,26 @@ fun gcMaterialShapes(): Shapes = Shapes(
     extraLarge = RoundedCornerShape(22.dp),
 )
 
-/** Buttons and chips are capsules (R18). */
+/** A capsule for what stays one line (R18); a control whose label can wrap takes [lineCapsule]. */
 val GcCapsule = CircleShape
+
+/**
+ * Buttons and chips are capsules (R18), with a corner of at most half the height of the control with ONE line: [style]'s line with
+ * [padding] above and below it, at least [minHeight]. A label that wraps then gets a rounded rectangle whose corners do not run over
+ * its letters; a one-line control is the full capsule.
+ */
+@Composable
+fun lineCapsuleRadius(style: TextStyle, padding: Dp, minHeight: Dp = 0.dp): Dp {
+    // Measured, not read from [style]: a line can be drawn lower than its lineHeight.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val line = remember(measurer, style, density) { with(density) { measurer.measure("A", style).size.height.toDp() } }
+    return maxOf(minHeight, line + padding * 2) / 2
+}
+
+/** The shape with [lineCapsuleRadius]. */
+@Composable
+fun lineCapsule(style: TextStyle, padding: Dp, minHeight: Dp = 0.dp): RoundedCornerShape = RoundedCornerShape(lineCapsuleRadius(style, padding, minHeight))
 
 /**
  * Material's 15 type slots, every one taken from the already scaled [GcType] roles, so Dynamic Type reaches every Material

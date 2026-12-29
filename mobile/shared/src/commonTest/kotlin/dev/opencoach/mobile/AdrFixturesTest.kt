@@ -2,6 +2,7 @@ package dev.opencoach.mobile
 
 import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.AdviceKind
+import dev.opencoach.mobile.api.AdviceState
 import dev.opencoach.mobile.api.AdviceReason
 import dev.opencoach.mobile.api.BodyKind
 import dev.opencoach.mobile.api.BodySeverity
@@ -132,13 +133,15 @@ class AdrFixturesTest {
         assertEquals(24801123073L, overview.advice.first().activityId)
         assertEquals(listOf(12, 12, 13), overview.advice.last().evidence.repsPerSet)
         assertEquals(null, overview.advice.last().workoutName)
-        assertEquals(listOf(StrengthTrend.UP, StrengthTrend.FLAT, StrengthTrend.NOT_ENOUGH, StrengthTrend.NOT_ENOUGH), overview.exercises.map { it.trend })
-        val plank = overview.exercises.last()
+        assertEquals(listOf(StrengthTrend.UP, StrengthTrend.FLAT, StrengthTrend.NOT_ENOUGH, StrengthTrend.NOT_ENOUGH, StrengthTrend.NOT_ENOUGH), overview.exercises.map { it.trend })
+        val plank = overview.exercises.first { it.exerciseKey == "PLANK" }
         assertEquals(listOf(null, null, null, null), listOf(plank.exerciseName, plank.topKg, plank.plannedKg, plank.nextKg))
-        assertEquals(listOf(true, false, true, false), overview.exercises.map { it.openAdvice })
+        assertEquals(listOf(true, false, true, false, false), overview.exercises.map { it.openAdvice })
+        // Amendment 2026-12-26: the decided suggestion carries the shape of an open one.
+        assertEquals(listOf(AdviceState.DISMISSED to AdviceKind.ADD_WEIGHT), overview.decided.map { it.decision to it.advice.kind })
 
         val empty = strict.decodeFromString<StrengthOverview>(Fixtures.adrStrengthEmpty)
-        assertTrue(empty.advice.isEmpty() && empty.exercises.isEmpty())
+        assertTrue(empty.advice.isEmpty() && empty.exercises.isEmpty() && empty.decided.isEmpty())
 
         val detail = strict.decodeFromString<StrengthExerciseDetail>(Fixtures.adrStrengthExercise)
         assertEquals(SettingsSource.WORKOUT, detail.settings.source)

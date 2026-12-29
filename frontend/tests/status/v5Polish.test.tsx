@@ -14,6 +14,7 @@ import { Fits } from "@/components/status/VerdictHeader";
 import { forgetStrengthHint, StrengthLine, TodayView } from "@/components/status/TodayView";
 import { WeightView } from "@/components/weight/WeightView";
 import { setActiveLang } from "@/lib/i18n";
+import { noBreak } from "@/lib/planWeek";
 import { localTime } from "@/lib/status";
 import { emptyDay, history, day as foodDay, json as fjson, pageWidth, serve as serveRoutes, type Routes } from "../food/fixtures";
 import * as f from "../fixtures/status";
@@ -131,7 +132,8 @@ describe("V5-2 top line: the separator is never last on a line", () => {
   ] as const)("#175 - on a phone the month is short, on a wider page it is whole (%s)", (lang, long, short) => {
     setActiveLang(lang);
     const { container } = render(<TopLine s={{ ...s, date: "2026-12-24" }} onSynced={async () => true} />);
-    expect(Array.from(container.querySelectorAll(".v4-date")).map((d) => [d.hasAttribute("data-short"), d.textContent])).toEqual([[false, long], [true, short]]);
+    expect(Array.from(container.querySelectorAll(".v4-date")).map((d) => [d.hasAttribute("data-short"), d.textContent])).toEqual([[false, long], [true, noBreak(short)]]); // #344: the day keeps its month where the date takes two lines
+    expect(noBreak(short)).not.toBe(short);
     const status = css("components/status/status.css");
     expect(status).toMatch(/\.v4-date\[data-short\] \{ display: none; \}/);
     expect(status).toMatch(/@media \(max-width: 43\.749rem\) \{\n\s*\.v3-top (?:[^\n]*\n)+?\s*\.v3-top \.v4-date:not\(\[data-short\]\) \{ display: none; \}\n\s*\.v3-top \.v4-date\[data-short\] \{ display: inline; \}\n\}/);

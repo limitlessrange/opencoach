@@ -158,12 +158,6 @@ class MultiUserReadEndToEndTest {
     }
 
     @Test
-    fun `the home shows the user's own last workout`() {
-        assertThat(body("/api/home", cookieA).get("lastWorkout").get("workout").get("name").asString()).isEqualTo("A-run")
-        assertThat(body("/api/home", cookieB).get("lastWorkout").get("workout").get("name").asString()).isEqualTo("B-ride")
-    }
-
-    @Test
     @Tag("guard")
     fun `no read endpoint of one user mentions the other user's activities`() {
         val reads = mappings.handlerMethods.keys.flatMap { info ->

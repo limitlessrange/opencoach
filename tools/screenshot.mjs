@@ -13,7 +13,7 @@
 // D6 line (always): per width x scheme `D6 <route> <width> <scheme> primary=<n>` after the JSON line, n = visible ink Primary buttons
 // (D71: .ui-btn, .wk-primary, .v3-btn, .bm-primary); the JSON line also has d6Primary and d6Buttons. > 1 prints OVER; --strict-d6 makes it exit 1.
 // OVERLAP line (only with a finding): per width x scheme `OVERLAP <route> <width> <scheme> n=<pairs>`, text boxes from different text nodes that
-// overlap by >= 4 px both ways (fixed/sticky bars left out); the JSON line has "overlaps". --strict-overlap makes n > 0 exit 1.
+// overlap by >= 4 px both ways (fixed/sticky bars left out; with a modal dialog open only the dialog's text, #158); the JSON line has "overlaps". --strict-overlap makes n > 0 exit 1.
 // PICTURES line (always, last): how many pictures were made and the names of those with a finding.
 // Exit code 1 if any page has horizontal overflow (scrollWidth > viewport width) or shows Next's error boundary, so it doubles as a check.
 // Chrome: $CHROME_PATH, else the default macOS / Linux locations.
@@ -120,7 +120,11 @@ async function shoot(width, scheme) {
       .map((el) => (el.className.split(' ')[0] || el.tagName.toLowerCase()) + ':' + (el.textContent ?? '').trim().replace(/\\s+/g, ' ').slice(0, 40));
     // Text drawn on top of other text (retro 032 addendum: the pending-night hero): per-line boxes of every visible text node,
     // pairs from different nodes that overlap by >= 4 px both ways. Text under a fixed/sticky bar (the dock) is left out.
-    const pinned = (el) => { for (let p = el; p; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'fixed' || s === 'sticky') return true; } return false; };
+    // #158: under an open modal dialog only the dialog's own text is compared (the page behind its scrim is not read), and a bar is judged
+    // pinned within the dialog: the fixed scrim around it does not make all of its text a bar
+    const dialog = [...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]')]
+      .filter((el) => el.checkVisibility ? el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) : el.getClientRects().length > 0).pop();
+    const pinned = (el) => { for (let p = el; p && p !== dialog; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'fixed' || s === 'sticky') return true; } return false; };
     // A line box is cut to what its clipping ancestors show (overflow other than visible, clip, clip-path): a screen-reader-only
     // span (1 px, overflow hidden) or a collapsed separator then has no box left.
     const clipOf = (el) => {
@@ -178,6 +182,7 @@ async function shoot(width, scheme) {
         const lines = new Set([...w.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
         if (lines > 2 || (lines === 2 && getComputedStyle(el).hyphens !== 'auto' && !/[-–/]/.test(m[0]) && !m[0].includes(String.fromCharCode(0xad)))) broken.push(m[0].slice(0, 30));
       }
+      if (dialog && !dialog.contains(el)) continue;
       for (const q of range.getClientRects()) {
         const l = Math.max(q.left, clip.l), r = Math.min(q.right, clip.r), top = Math.max(q.top, clip.t), b = Math.min(q.bottom, clip.b);
         if (r - l > 2 && b - top > 2) boxes.push({ k, t: n.textContent.trim().replace(/\\s+/g, ' ').slice(0, 50), l, r, top: top + scrollY, b: b + scrollY });
@@ -192,7 +197,13 @@ async function shoot(width, scheme) {
     }
     return { viewport: vw, scrollWidth: sw, height: document.documentElement.scrollHeight, overflowing, boundary, primaries, overlaps, broken, cut, out };
   })()`);
+  // One px off and back, so Chrome draws again: headless Chrome could hand over an OLD frame of a page that just fits the window (retro 076:
+  // Eten on the stub stack showed "Zoeken" chosen with the white ground still under "Beschrijven", also after a click on "Snel"; two small
+  // test pages did not show it, so what sets it off is not known).
+  await metrics(Math.min(report.height, 8000) + 1);
+  await evaluateUser('new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 1000); }).then(() => 0)');
   await metrics(Math.min(report.height, 8000));
+  await evaluateUser('new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 1000); }).then(() => 0)');
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   const expectMissed = !!expectCss && !(await evaluate(`!!document.querySelector(${JSON.stringify(expectCss)})`));
   const u = new URL(url);

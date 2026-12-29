@@ -35,7 +35,7 @@ type Loaded = { ok: true; settings: Settings; devices: NotificationDevice[] };
 type Section_ = "status" | "types" | "quiet" | "cap" | "details" | "end";
 
 const CADENCES: WeighCadence[] = ["WEEKLY", "BIWEEKLY", "OFF"];
-const TYPE_ROWS: [NotificationType, "T1" | "T3" | "T4" | "T5"][] = [
+const TYPE_ROWS: [Exclude<NotificationType, "dayCheck">, "T1" | "T3" | "T4" | "T5"][] = [
   ["workout", "T1"],
   ["bodyCheck", "T3"],
   ["garmin", "T4"],
@@ -87,10 +87,15 @@ function Meldingen({ initial }: { initial: Loaded }) {
   const { n, lang, locale } = useN();
   const { w } = useW();
   const { v, f } = useV();
-  const { onboarding, energy } = useT();
+  const { onboarding, energy, batteries } = useT();
   const [settings, setSettings] = useState(initial.settings);
   const latest = useRef(initial.settings);
   const pending = useRef(0);
+  const dayCheckMoves = useRef(0);
+  const overlapped = useRef(false);
+  const rereadDue = useRef(false);
+  const readToken = useRef(0);
+  const pausing = useRef(0);
   const [devices, setDevices] = useState(initial.devices);
   const [storedId, setStoredId] = useState(readStoredDeviceId);
   const [notice, setNotice] = useState<string | null>(null);
@@ -119,29 +124,71 @@ function Meldingen({ initial }: { initial: Loaded }) {
     const before = latest.current;
     apply({ ...before, ...patch, language: lang });
     setFailed(null);
+    // #359 point 3: a save that starts while another is open puts all open ones into one overlap; an edit also makes a read that is out stale
+    if (pending.current > 0) overlapped.current = true;
+    readToken.current += 1;
     pending.current += 1;
-    putNotificationSettings(latest.current).then(
+    // ADR 0035 section 11.16: "Vragen over je dag" is sent only while a save that moved it is open, so no other save can undo a yes given on Energie
+    const moves = patch.types !== undefined && patch.types.dayCheck !== before.types.dayCheck ? 1 : 0;
+    dayCheckMoves.current += moves;
+    const { types } = latest.current;
+    putNotificationSettings({ ...latest.current, types: dayCheckMoves.current > 0 ? types : { ...types, dayCheck: undefined } }).then(
       (effective) => {
         pending.current -= 1;
+        dayCheckMoves.current -= moves;
         // ADR 0031 A1: render the answer, not the optimistic state (only after the last of overlapping saves, so none flickers back)
         if (pending.current === 0 && isSettings(effective)) apply({ ...latest.current, ...effective });
+        settled();
       },
       () => {
         pending.current -= 1;
+        dayCheckMoves.current -= moves;
         const restore = Object.fromEntries(Object.keys(patch).map((k) => [k, before[k as keyof Settings]]));
         apply({ ...latest.current, ...restore });
         setFailed(section);
+        // a failure that overlapped another save: what it restores may be older than what the other stored
+        if (overlapped.current) rereadDue.current = true;
+        settled();
       },
+    );
+  }
+
+  /** When the last of the open saves has ended: the overlap is over; after a failure in it the settings are read once (the server is right). */
+  function settled() {
+    if (pending.current > 0 || pausing.current > 0) return;
+    const due = rereadDue.current;
+    overlapped.current = false;
+    rereadDue.current = false;
+    if (!due) return;
+    const token = readToken.current;
+    getNotificationSettings().then(
+      (stored) => {
+        // an edit (a save or a pause) made while the read was out wins: its own answer lands instead, and the read stays due until that edit has ended
+        if (token !== readToken.current || pending.current > 0 || pausing.current > 0) {
+          rereadDue.current = true;
+          settled();
+          return;
+        }
+        if (!isSettings(stored)) return;
+        apply({ ...latest.current, ...stored });
+      },
+      () => undefined, // what shows stays
     );
   }
 
   async function pause(until: "morning" | "7d" | null, section: Section_) {
     setFailed(null);
+    // a pause is an edit too: a read under way never lands over it
+    readToken.current += 1;
+    pausing.current += 1;
     try {
       const res = await postNotificationPause(until);
       if (isSettings(res)) apply({ ...latest.current, ...res });
     } catch {
       setFailed(section);
+    } finally {
+      pausing.current -= 1;
+      settled();
     }
   }
 
@@ -315,6 +362,15 @@ function Meldingen({ initial }: { initial: Loaded }) {
               sub={energy.words["notify.type.energyLow.sub"]}
               checked={settings.types.energyLow ?? false}
               onChange={(on) => save("types", { types: { ...settings.types, energyLow: on } })}
+            />
+          )}
+          {/* ADR 0035 section 11.8: the evening reminder of the daily check, directly under "Lage energie"; only when the answer holds its time and the page may show it */}
+          {settings.dayCheckAt !== undefined && !hidden.includes("dayCheck") && (
+            <Toggle
+              label={batteries.words["notify.type.dayCheck"]}
+              sub={fill(batteries.words["notify.type.dayCheck.sub"], { time: settings.dayCheckAt })}
+              checked={settings.types.dayCheck ?? false}
+              onChange={(on) => save("types", { types: { ...settings.types, dayCheck: on } })}
             />
           )}
         </div>

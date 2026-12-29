@@ -233,6 +233,36 @@ export const cardBackToBackNotEnough: InsightCard = {
   sessions: [{ id: 30, startTimeLocal: "2026-11-16T07:30:00", group: "BACK_TO_BACK" }],
 };
 
+/**
+ * ADR 0008 amendment 2026-12-28: a card that is not clear (SMALL) claims nothing, also when the size it shows is large
+ * (0.9 SD: the server judges by chance, not by size). One per kind; RECOVERY is `cardRecoveryMorning1`.
+ */
+export const cardTypeUnclearBig: InsightCard = {
+  ...cardTypeSmall,
+  headline: { metric: "SLEEP_SCORE", delta: 4.6, effectSd: 0.9, valence: null },
+};
+export const cardTimeOfDayUnclear: InsightCard = {
+  ...cardTimeOfDay,
+  id: "TIME_OF_DAY:cycling",
+  typeKey: "cycling",
+  strength: "SMALL",
+  headline: { metric: "SLEEP_SCORE", delta: -5.0, effectSd: -1.3, valence: null },
+};
+export const cardBackToBackUnclear: InsightCard = {
+  ...cardBackToBack,
+  id: "BACK_TO_BACK:cycling",
+  typeKey: "cycling",
+  strength: "SMALL",
+  headline: { metric: "HRV", delta: -9.5, effectSd: -1.6, valence: null },
+};
+/** A CLEAR card of every kind on fixed days of the week: the sentence stands under the finding. */
+export const cardsFixedDays: InsightCard[] = [
+  { ...cardTypeClear, id: "TYPE:rowing", typeKey: "rowing", fixedDays: true },
+  { ...cardRecoveryMorning2, id: "RECOVERY:rowing", typeKey: "rowing", fixedDays: true },
+  { ...cardTimeOfDay, id: "TIME_OF_DAY:rowing", typeKey: "rowing", fixedDays: true },
+  { ...cardBackToBack, id: "BACK_TO_BACK:rowing", typeKey: "rowing", fixedDays: true },
+];
+
 /** Every card above, in no particular rank order (ranking is the backend's, not tested). */
 export const allCards: InsightCard[] = [
   cardTypeClear,

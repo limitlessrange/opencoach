@@ -24,7 +24,8 @@ import { ifLeft } from "@/lib/leftFocus";
 import "@/components/nogarmin/nogarmin.css";
 import { CompositionCharts } from "@/components/weight/CompositionCharts";
 import { compositionWords, makeC } from "@/lib/composition";
-import { localToday } from "@/lib/dates";
+import { isIsoDate, localToday } from "@/lib/dates";
+import { useFunctions } from "@/lib/functions";
 import { formatNumber } from "@/lib/format";
 import { chartDays, directionOf, directionValue, knownSource } from "@/lib/food";
 import { shortDay, weightWords } from "@/lib/planWeek";
@@ -85,11 +86,18 @@ export function WeightView() {
   }, [history.state]);
   const food = useFoodDay(null);
   // Shown once: the param leaves the URL after the first render, so a reload does not repeat the notice (as the app).
-  const savedParam = useSearchParams()?.get("saved") === "1";
-  const [saved] = useState(savedParam);
+  const params = useSearchParams();
+  const [saved] = useState(params?.get("saved") === "1");
+  // F40.3: the door to a day in Eten leaves `?day=` on this entry, so the browser's Back shows that day open again
+  const [returnDay] = useState(() => {
+    const day = params?.get("day") ?? null;
+    return day !== null && isIsoDate(day) ? day : null;
+  });
+  // only for the params the page came with: the door's own `?day=`, set below, must stay in the history entry
   useEffect(() => {
-    if (savedParam) window.history.replaceState(null, "", "/gewicht");
-  }, [savedParam]);
+    if (saved || returnDay !== null) window.history.replaceState(null, "", "/gewicht");
+  }, [saved, returnDay]);
+  const { flags } = useFunctions();
 
   const { n, o } = useNog();
   // ADR 0033: a manual entry or delete answers with the new body; it replaces what the quiet read gave
@@ -217,7 +225,16 @@ export function WeightView() {
       </>
     );
   } else if (history.state === "ready" && burned) {
-    histBody = <BurnedEaten history={history.data} toHeading={() => headingRef.current?.focus()} log={dayLog} />;
+    histBody = (
+      <BurnedEaten
+        history={history.data}
+        toHeading={() => headingRef.current?.focus()}
+        log={dayLog}
+        foodOn={flags.food}
+        returnDay={returnDay}
+        onToFood={(date) => window.history.replaceState(null, "", `/gewicht?day=${date}`)}
+      />
+    );
   } else if (history.state === "ready" && noGarmin !== null) {
     histBody = <HistoryChart days={chartDays(history.data.days, localToday())} noGarmin={noGarmin} />;
   } else {

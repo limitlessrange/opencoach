@@ -456,6 +456,24 @@ class GcClickableRolesUiTest {
         }
     }
 
+    @Test
+    fun `five tabs with Energie on a 320 screen at the largest text keep every word whole`() = runDesktopComposeUiTest(320, 400) {
+        val tabs = navItems("Energie", "Vandaag", "Coach", "Eten", "Verloop")
+        setContent {
+            GcTheme(regular = false, darkOverride = false, a11yOverride = dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5) {
+                dev.opencoach.mobile.ui.components.GcScaffold(false, false, tabs, tabs.first().key, { }, settingsItem, false, { }, null) { Box(Modifier.fillMaxWidth()) }
+            }
+        }
+        val cells = onAllNodes(role(Role.Tab)).fetchSemanticsNodes().map { it.boundsInRoot }
+        tabs.zip(cells).forEach { (item, cell) ->
+            val node = onAllNodes(androidx.compose.ui.test.hasText(item.label), useUnmergedTree = true).fetchSemanticsNodes().single()
+            val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+            val word = out.single().multiParagraph.maxIntrinsicWidth
+            assertTrue(cell.width >= word, "${item.label}: ${cell.width} for a word of $word")
+        }
+    }
+
     // ---- #295: the shared parts that have a click of their own ----
 
     @Test

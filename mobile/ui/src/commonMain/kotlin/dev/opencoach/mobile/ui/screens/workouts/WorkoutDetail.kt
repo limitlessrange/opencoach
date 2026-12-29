@@ -408,7 +408,7 @@ fun DataTable(headers: List<String>, weights: List<Float>, rows: List<TableRow>,
                         .semantics(mergeDescendants = true) { },
                 ) {
                     Row(verticalAlignment = markAlignment()) {
-                        r.mark?.let { MetricMark(it, Modifier.padding(end = 6.dp).atFirstLine(Gc.type.subhead, 12.dp)) }
+                        r.mark?.let { MetricMark(it, Modifier.padding(end = 6.dp).atFirstLine(Gc.type.subhead, gcIconSize(10.dp) + 2.dp), size = gcIconSize(10.dp)) }
                         Text(r.cells.first(), style = Gc.type.subhead, color = c.ink, modifier = Modifier.testTag(TABLE_NAME_TAG))
                     }
                     // One part under the other, no dot between them: a "·" at a line's end or start stood alone (C14, "Voor 58 ·").
@@ -433,7 +433,7 @@ fun DataTable(headers: List<String>, weights: List<Float>, rows: List<TableRow>,
                     r.cells.forEachIndexed { i, v ->
                         if (i == 0) {
                             Row(Modifier.weight(weights[0]).padding(start = if (r.strong) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                                r.mark?.let { MetricMark(it, Modifier.padding(end = 6.dp)) }
+                                r.mark?.let { MetricMark(it, Modifier.padding(end = 6.dp), size = gcIconSize(10.dp)) }
                                 Text(v, style = style, color = c.ink)
                             }
                         } else {

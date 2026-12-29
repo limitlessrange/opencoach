@@ -5,12 +5,18 @@ import dev.opencoach.core.energy.BatteryItem
 import dev.opencoach.core.energy.ColourMode
 import dev.opencoach.core.energy.CategoryIcon
 import dev.opencoach.core.energy.EnergyMoment
+import dev.opencoach.core.energy.AnsweredQuestion
 import dev.opencoach.core.energy.FatigueCheck
+import dev.opencoach.core.energy.NewQuestion
 import dev.opencoach.core.energy.OwnCategory
+import dev.opencoach.core.energy.QuestionStatus
 import dev.opencoach.core.energy.StartScreen
+import dev.opencoach.core.energy.ExerciseAndSwitch
+import dev.opencoach.core.energy.StoredExercise
 import dev.opencoach.core.energy.StoredBatteryDay
 import dev.opencoach.core.energy.StoredDisplay
 import dev.opencoach.core.energy.StoredEnergySettings
+import dev.opencoach.core.energy.StoredQuestion
 import dev.opencoach.core.model.UserId
 import java.time.Instant
 import java.time.LocalDate
@@ -27,8 +33,11 @@ interface EnergySettingsRepository : EnergySettingsQueries {
      */
     fun acceptConsent(userId: UserId, version: String, at: Instant)
 
-    /** Sets medication and threshold on the user's existing row; false when there is none (the consent comes first). */
-    fun saveSettings(userId: UserId, heartRateMedication: Boolean?, threshold: Int, at: Instant): Boolean
+    /** Sets medication, threshold and the questions switch on the user's existing row; false when there is none (the consent comes first). */
+    fun saveSettings(userId: UserId, heartRateMedication: Boolean?, threshold: Int, questions: Boolean, at: Instant): Boolean
+
+    /** Sets only the switch of something small (ADR 0035 section 12.7) on the user's existing row; false when there is none. */
+    fun setExercises(userId: UserId, on: Boolean, at: Instant): Boolean
 }
 
 /** What other features read of the Energie settings (ADR 0045 §7 R1). */
@@ -81,11 +90,35 @@ interface EnergyCategoryRepository {
 interface EnergyMomentRepository {
     fun find(userId: UserId, id: UUID): EnergyMoment?
 
-    /** Create or update by id: a second call with the same id changes the one row. `created_at` stays the first one. */
+    /** Create or update by id: a second call with the same id changes the one row, `question` included. `created_at` stays the first one. */
     fun upsert(userId: UserId, moment: EnergyMoment, at: Instant)
 
     /** Also when there is no such moment. */
     fun delete(userId: UserId, id: UUID)
+
+    /** True when any moment of the person names [question] (ADR 0034 section 20.5). */
+    fun namesQuestion(userId: UserId, question: UUID): Boolean
+}
+
+/**
+ * V73 `energy_question` (ADR 0034 section 20.8). SQL only in the adapter; every call names the user (ADR 0019). What may be asked and what an answer or an
+ * undo does is decided in core, under [lockWrites]. The kind, the times and the levels of a stored question never change.
+ */
+interface EnergyQuestionRepository {
+    /** The Energie write lock of [EnergySettingsRepository.lockWrites]. */
+    fun lockWrites(userId: UserId)
+
+    /** Every stored question of [date], whatever became of it, by start. */
+    fun questionsOn(userId: UserId, date: LocalDate): List<StoredQuestion>
+
+    /** One question of the person with when somebody put it aside; null for an unknown id or another person's. */
+    fun find(userId: UserId, id: UUID): AnsweredQuestion?
+
+    /** Stores [question] as OPEN under [id]. A question of the person with the same kind and start stays as it is and nothing is stored. */
+    fun insert(userId: UserId, id: UUID, question: NewQuestion, at: Instant)
+
+    /** Sets what became of a question; also when there is none. */
+    fun setStatus(userId: UserId, id: UUID, status: QuestionStatus, nothingAt: Instant?, at: Instant)
 }
 
 /** V51 `fatigue_check` (ADR 0034 sections 5, 9): one row per local date, the last answer wins. */
@@ -97,12 +130,30 @@ interface FatigueCheckRepository {
 }
 
 /**
- * The Energie rows of one person (ADR 0034 section 2.3): `energy_settings`, `energy_moment`, `energy_category`, `fatigue_check` (the last
- * three arrive with V51) and the T6 ledger rows (`notification_sent` type `ENERGY_LOW`, V52). Never a Garmin table, `daily_progress`,
+ * The Energie rows of one person (ADR 0034 section 2.3): `energy_settings`, `energy_question` (V73), `energy_exercise` (V75), `energy_moment`, `energy_category`, `fatigue_check` (the
+ * last three arrive with V51), the battery tables (V53) and the T6 and T7 ledger rows (`notification_sent` types `ENERGY_LOW`, V52, and `DAY_CHECK`, V74). Never a Garmin table, `daily_progress`,
  * `user_display` or `large_text`. The caller owns the transaction.
  */
 interface EnergyDataWipe {
     fun deleteAll(userId: UserId)
+}
+
+/**
+ * V75 `energy_exercise` (ADR 0035 section 12.8): ONE row per person, the last offer of something small. SQL only in the adapter; every call names the user
+ * (ADR 0019). What is offered and what a state does is decided in core ([dev.opencoach.core.energy.ExerciseRules]), under the Energie write lock.
+ */
+interface ExerciseRepository {
+    /** The person's row, or null. */
+    fun find(userId: UserId): StoredExercise?
+
+    /**
+     * The person's row AND the switch `energy_settings.exercises` in ONE statement (a read of the day takes both from one snapshot, so a `NEVER` in between
+     * cannot show the block with the switch it replaced), or null without a row.
+     */
+    fun findWithSwitch(userId: UserId): ExerciseAndSwitch?
+
+    /** Writes the row over the old one (no history); `updated_at` is [at]. */
+    fun save(userId: UserId, row: StoredExercise, at: Instant)
 }
 
 /** V53 `energy_battery_day` and `energy_battery_answer` (ADR 0035 section 5.1): writes of one person's answers; idempotent upserts on the natural key. */

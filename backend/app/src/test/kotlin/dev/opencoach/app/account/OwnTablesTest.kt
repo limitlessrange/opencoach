@@ -68,7 +68,10 @@ class OwnTablesTest {
         assertThat(named { it is Retention.History && it.date == HistoryDate.WholeWeek }).containsExactly("week_plan")
         val otherDay = OwnTables.EXPORTED.filter { dayColumn(it) != null && dayColumn(it) != "calendar_date" }.associate { it.name to checkNotNull(dayColumn(it)) }
         assertThat(otherDay).containsExactlyInAnyOrderEntriesOf(
-            mapOf("manual_workout" to "workout_date", "energy_moment" to "local_date", "plan_override" to "on_date", "notification_sent" to "local_date"),
+            mapOf(
+                "manual_workout" to "workout_date", "energy_moment" to "local_date", "energy_question" to "local_date", "plan_override" to "on_date",
+                "notification_sent" to "local_date", "week_message" to "week_start",
+            ),
         )
         assertThat(OwnTables.EXPORTED.single { it.name == "sync_run" }.retention).isEqualTo(Retention.History(HistoryDate.Moment("started_at")))
         assertThat(OwnTables.EXPORTED.single { it.name == "coach_message" }.retention).isEqualTo(Retention.Chats("created_at"))
@@ -76,7 +79,7 @@ class OwnTablesTest {
         assertThat(named { it == Retention.Never } + OwnTables.NOT_EXPORTED.keys.intersect(ALL_DATA_TABLES.toSet())).containsExactlyInAnyOrder(
             "coach_profile", "body_profile", "weight_goal", "heart_rate_zones", "coach_focus", "workout_template", "strength_exercise_setting", "strength_pin",
             "strength_advice_state", "food_own_product", "food_saved_meal", "food_saved_meal_item", "food_portion_memory", "energy_category", "energy_settings",
-            "user_display", "user_onboarding", "user_functions", "notification_settings", "push_subscription", "integration_secret", "calendar_feed",
+            "energy_exercise", "user_display", "user_onboarding", "user_functions", "notification_settings", "push_subscription", "integration_secret", "calendar_feed",
             "calendar_device_removed", "mealie_connection", "mealie_recipe", "coach_connection", "garmin_connection", "sync_state", "data_retention",
             "route_settings",
         )

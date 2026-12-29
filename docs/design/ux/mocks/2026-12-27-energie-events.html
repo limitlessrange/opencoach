@@ -1,0 +1,341 @@
+<!doctype html>
+<!--
+  Energie asks about moments that stand out (issue #339): one mock for every picture. Not shipped, not binding. Invented person and data.
+  Built from the web's own class names and its REAL style sheets (v5 tokens); the only new rules are the `ev-` ones in <style data-new>
+  and the frame around the phones. The record is the PNG: the sheets move on after this date.
+  Serve the repo root (python3 -m http.server <port> --bind 127.0.0.1), then /docs/design/ux/mocks/2026-12-27-energie-events.html?p=<picture>
+  p = verhaal keuze-1 keuze-2 keuze-3 keuze-4 (and check: states to look at, not a picture for the owner). It draws at double size, so shoot at twice the stage's width:
+  verhaal 2540, keuze-1 keuze-2 keuze-3 1720, keuze-4 860, with -wait-for '[data-ready]' (two dashes) and -schemes light.
+  `?screen=<id>` draws one screen alone at the window's width: day, sheet, done, nothing, evening, panel, watch, diary, settings, marks.
+  Add `&mode=dark`, `&large` ("Grote letters"), `&own=5` (sheet: five own activities), `&dot=empty` (the other mark), `&row=0` (no row in the list).
+  The wide dark picture is `?screen=evening&mode=dark` at 1440. The places of the markers are worked out here with the rules of
+  frontend/lib/energy.ts (markerSpots); `questionSpots` below is the new rule for the dots.
+-->
+<html lang="nl" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Vragen bij opvallende momenten</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  const alone = q.get('screen');
+  if (alone) {
+    document.documentElement.setAttribute('data-screen', alone);
+    if (q.has('mode')) document.documentElement.setAttribute('data-mode', q.get('mode'));
+    if (q.has('large')) document.documentElement.setAttribute('data-display', 'large');
+    const sheets = ['app/globals.css', 'app/ui.css', 'components/v2/v2.css', 'components/energy/energy.css', 'components/energy/day.css', 'components/energy/batteries.css'];
+    if (alone === 'diary') sheets.push('components/home/home.css', 'components/home/page-state.css', 'components/journal/journal.css');
+    if (alone === 'settings') sheets.push('components/notify/notify.css', 'components/settings/functions.css', 'components/settings/coach-settings.css', 'app/settings/settings.css');
+    for (const f of sheets) document.write(`<link rel="stylesheet" href="../../../../frontend/${f}">`);
+  }
+</script>
+<style data-new>
+  /* the open question on the chart: 24 px, the dashed ring of "not filled in yet" (the add tile) and the question's own mark, both ink.
+     The 3 px of surface around it keeps ring and line apart (ink on the line is under 3:1), as the now dot does */
+  .ev-dot { position: absolute; width: 24px; height: 24px; min-height: 0; margin: -12px 0 0 -12px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 3px var(--surface); color: var(--ink); display: grid; place-items: center; z-index: 1; cursor: pointer; }
+  .ev-dot::after { content: ""; position: absolute; inset: -16px; border-radius: 50%; } /* the 56 px hit area of the markers */
+  .ev-dot:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  .ev-sign { display: block; width: 24px; height: 24px; overflow: visible; }
+  .ev-sign[data-empty] { width: 18px; height: 18px; }
+  /* the same mark in the list, in the icon column of the rows, so the row is the key to the dot */
+  .ev-ic { width: calc(36 * var(--gl)); height: calc(36 * var(--gl)); display: grid; place-items: center; }
+  .ev-ic .ev-sign { width: calc(24 * var(--gl)); height: calc(24 * var(--gl)); }
+  .ev-ic .ev-sign[data-empty] { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
+  .ev-ask .ed-nm span { text-wrap: balance; } /* "Je energie zakte / van 52 naar 43.", never a number alone on a line */
+  /* what just happened, under the row it is about: at the names' edge, no rule between the two */
+  .ev-after { margin: 0; padding: 0 0 var(--sp-1) calc(36 * var(--gl) + var(--sp-3)); font-size: var(--en-text); line-height: 1.3; }
+  .ev-after .en-textbtn { display: flex; margin: 0; padding: 0; }
+  .ev-after[data-alone] { padding-top: var(--sp-3); }
+  .ed-mrow + .ev-after[data-alone], .ev-after + .ed-mrow { border-top: 1px solid var(--hair); }
+  /* the sheet: the last answer rests under the grid and stays on the screen while the grid is longer than the screen */
+  .ev-what { display: grid; gap: var(--sp-1); }
+  .ev-pick { display: flex; flex-direction: column; gap: var(--sp-3); }
+  .ev-none { position: sticky; bottom: 0; margin: 0 calc(-1 * var(--gutter)); padding: var(--sp-3) var(--gutter) calc(var(--sp-3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); background: var(--bg); }
+  .ev-none .en-secondary { text-wrap: balance; }
+  .en-scrim[data-ask] { scroll-padding-bottom: 104px; } /* a tile with the keyboard focus is never behind it */
+  @media (min-width: 43.75rem) { .ev-none { margin: 0 calc(-1 * var(--sp-7)); padding-inline: var(--sp-7); background: var(--surface); } }
+  /* picture 2: every mark of the chart in a row, twice as big */
+  .ev-marks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 20px 8px 18px; background: var(--surface); border-radius: var(--r-panel); }
+  .ev-marks li { display: grid; gap: 10px; align-content: start; justify-items: center; text-align: center; font-size: 15px; line-height: 1.25; }
+  .ev-marks li > div { position: relative; width: 100%; height: 84px; }
+  .ev-marks li > div > div { position: absolute; inset: 0; height: 42px; zoom: 2; }
+  .ev-marks li > div > div::before { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1.5px); height: 3px; background: var(--bb); }
+  .ev-marks li[data-loose] > div > div::before { content: none; }
+  .ev-marks li b { font-weight: 640; }
+  .ev-marks .ed-marker, .ev-marks .ed-nowdot, .ev-marks .ed-dot, .ev-marks .ev-dot { left: 50%; top: 50%; }
+  html[data-screen], html[data-screen] body { overflow: hidden; }
+  html[data-bare] .ui-shell, html[data-bare] body { min-height: 0; }
+  html[data-bare] .ui-main { padding: 14px; }
+  html[data-screen="marks"] body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-text); }
+  html[data-screen="marks"] ul { list-style: none; margin: 0; }
+</style>
+<style data-frame>
+  html[data-stage] * { box-sizing: border-box; }
+  html[data-stage] body { margin: 0; background: #FFFFFF; color: #0B0E14; font: 400 16px/1.45 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { padding: 28px 20px 32px; transform: scale(2); transform-origin: 0 0; display: grid; gap: 22px 30px; align-items: start; }
+  .stage[data-cols="1"] { width: 430px; }
+  .stage[data-cols="2"] { width: 860px; grid-template-columns: 390px 390px; }
+  .stage[data-cols="3"] { width: 1270px; grid-template-columns: 390px 390px 390px; }
+  .stage h1 { grid-column: 1 / -1; margin: 0; font-size: 27px; line-height: 31px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; text-wrap: balance; }
+  .stage .lead { grid-column: 1 / -1; margin: -14px 0 0; color: #444C5C; }
+  .stage h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 720; font-stretch: 90%; }
+  .stage .cap { margin: 4px 0 12px; color: #444C5C; text-wrap: pretty; }
+  .stage:not([data-cols="1"]) section > .cap { min-height: 47px; }
+  .stage .full { grid-column: 1 / -1; }
+  .stage iframe { display: block; width: 390px; border: 0; border-radius: 24px; outline: 1px solid #D5DCE5; background: #F2F5F8; }
+  .stage .full iframe { width: 810px; }
+</style>
+</head>
+<body>
+<script>
+// ------------------------------------------------------------------ parts (the web's own markup)
+const chev = '<svg class="ui-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+const icon = (d, cls = '', w = 1.75) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+// frontend/components/energy/EnergyIcons.tsx
+const PATHS = {
+  VISIT: 'M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3.5 19c.5-3.5 2.7-5.5 5.5-5.5s5 2 5.5 5.5M19.4 9a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM16.2 13.7c2.5.1 4 1.9 4.4 5.3',
+  GROCERIES: 'M5 8.5h14l-1.2 11.5H6.2zM9 11V7.5a3 3 0 0 1 6 0V11',
+  THERAPY: 'M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z',
+  NAP: 'M12.5 5.5a7 7 0 1 0 6.5 9.5 5.6 5.6 0 0 1-6.5-9.5zM16 3h4l-4 4.5h4',
+  REST: 'M5.5 11V8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3V11M3 12.5a2 2 0 0 1 4 0V14h10v-1.5a2 2 0 0 1 4 0V18H3zM5.5 18v2M18.5 18v2',
+  SCREEN: 'M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM9 20h6M12 16.5V20',
+  WALK: 'M8 3.5c1.6 0 2.4 2 2.4 4.4S9.5 11.8 8 11.8 5.6 10.4 5.6 8 6.4 3.5 8 3.5zM6 14.2h4v1.8a2 2 0 0 1-4 0zM16 7.5c1.6 0 2.4 2 2.4 4.4s-.9 3.9-2.4 3.9-2.4-1.4-2.4-3.8.8-4.5 2.4-4.5zM14 18.2h4v.3a2 2 0 0 1-4 0z',
+  PEOPLE: 'M14.6 7.5a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0zM7.5 9.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM20.5 9.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM7.5 19c.4-3.4 2.2-5.2 4.5-5.2s4.1 1.8 4.5 5.2M2.5 18c.3-2.3 1.4-3.6 3-3.8M21.5 18c-.3-2.3-1.4-3.6-3-3.8',
+  PHONE: 'M9.2 2.5h5.6a2.2 2.2 0 0 1 2.2 2.2v14.6a2.2 2.2 0 0 1-2.2 2.2H9.2A2.2 2.2 0 0 1 7 19.300V4.700a2.2 2.2 0 0 1 2.200-2.200zM11 18.5h2',
+  MUSIC: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+  PLANT: 'M12 21v-9M12 12C12 7.5 9 5 4.5 5 4.5 9.5 7.5 12 12 12zM12 14.5c0-4 2.5-6.500 7-6.500 0 4-2.500 6.500-7 6.500z',
+  plus: 'M12 5v14M5 12h14',
+  chevL: 'M15 5l-7 7 7 7',
+};
+const en = (name, cls = '') => icon(`<path d="${PATHS[name]}"/>`, cls);
+const NAMES = { VISIT: 'Bezoek', GROCERIES: 'Boodschappen', THERAPY: 'Therapie', NAP: 'Dutje', REST: 'Rust', SCREEN: 'Schermtijd' };
+
+// The mark of an open question. `pathLength` 32: eight dashes, evenly round the ring in every browser; the question mark is drawn, never typed.
+const mark = {
+  q: '<svg class="ev-sign" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="11" stroke-width="2" pathLength="32" stroke-dasharray="2.7 1.3" stroke-dashoffset="1.35"/><path d="M9.3 9.5a2.8 2.8 0 1 1 4.5 2.2c-1.1.85-1.8 1.3-1.8 2.4" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="17.4" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  empty: '<svg class="ev-sign" data-empty viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="8" stroke-width="2" pathLength="24" stroke-dasharray="2.6 1.4" stroke-dashoffset="1.3"/></svg>',
+};
+const sign = () => mark[q.get('dot') === 'empty' ? 'empty' : 'q'];
+
+const TABS = {
+  Vandaag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg>',
+  Energie: icon('<path d="M3 7c3 0 4.5 10 8.5 10S16 9 18 9"/><circle cx="20.5" cy="9" r="1.6"/>'),
+  Coach: icon('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/>'),
+  Week: icon('<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+  Verloop: icon('<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/>'),
+};
+const SET = icon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>');
+const BRAND = '<svg class="oc-mark" viewBox="0 0 100 100" fill="currentColor"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>';
+const nav = (on) => `<nav class="ui-nav"><span class="ui-brandrow">${BRAND}<span class="ui-brand">OpenCoach</span></span><ul class="ui-tabs">${Object.keys(TABS).map((t) => `<li><a href="#"${t === on ? ' aria-current="page"' : ''}>${TABS[t]}<span>${t}</span></a></li>`).join('')}</ul><a class="ui-nav-settings" href="#">${SET}<span>Instellingen</span></a></nav>`;
+const shell = (head, main, on) => `<div class="ui-shell"><div class="ui-content">${head}${main}</div>${nav(on)}</div>`;
+
+// ------------------------------------------------------------------ the day (invented): key points of the line, read every 15 minutes in whole numbers, as the watch does
+const min = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const curve = (keys) => {
+  const k = Object.entries(keys).map(([t, v]) => [min(t), v]);
+  const end = k[k.length - 1][0];
+  const at = [...new Set([...Array.from({ length: Math.floor(end / 15) + 1 }, (_, i) => i * 15), end])];
+  return at.map((x) => { const i = Math.max(1, k.findIndex(([m]) => m >= x)); const [a, b] = [k[i - 1], k[i]]; return { x, level: Math.round(a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0])) }; });
+};
+const MORNING = { '0:00': 37, '1:00': 41, '4:00': 57, '7:00': 71, '8:00': 69, '10:00': 62, '10:45': 57, '12:30': 54, '14:15': 52 };
+const shopping = { kind: 'GROCERIES', at: '10:00', dur: '45 min' };
+const drop = { q: 1, at: '14:15', what: 'Je energie zakte van 52 naar 43.' };
+const DAY = { line: curve({ ...MORNING, '15:00': 43, '16:00': 39, '17:05': 34 }), now: '17:05', age: '8 min geleden', usual: '30 tot 42', lowest: ['34', '17:05'], items: [shopping, drop] };
+const EVENING = {
+  line: curve({ ...MORNING, '15:00': 43, '16:00': 39, '17:05': 34, '18:45': 37, '20:15': 35, '21:00': 27, '21:30': 26 }), now: '21:30', age: '12 min geleden', usual: '22 tot 31', lowest: ['26', '21:30'],
+  items: [shopping, drop, { kind: 'SCREEN', at: '18:45', dur: '30 min' }, { q: 1, at: '20:15', what: 'Je energie zakte van 35 naar 27.' }],
+};
+// picture 4 needs a moment the watch calls rest, so its afternoon is another one
+const WATCH = { line: curve({ '0:00': 37, '1:00': 41, '4:00': 57, '7:00': 71, '8:00': 69, '10:00': 62, '12:30': 50, '14:15': 44, '15:00': 46, '17:05': 34 }), now: '17:05', items: [shopping, { q: 1, at: '14:15', what: 'Je horloge zag dit als rust.' }] };
+const LIMIT = 25;
+
+// ------------------------------------------------------------------ places in the plot
+const CLEAR = 56, LANE = 56, MARKER = 36;
+const levelAt = (pts, x) => { const i = pts.findIndex((p) => p.x >= x); if (i < 0) return pts[pts.length - 1].level; if (i === 0) return pts[0].level; const [a, b] = [pts[i - 1], pts[i]]; return a.level + ((b.level - a.level) * (x - a.x)) / (b.x - a.x); };
+/** Logged markers: markerSpots of frontend/lib/energy.ts, without gaps and folding (neither happens on these days). */
+function markerSpots(day, w, h) {
+  const out = [];
+  for (const m of day.items.filter((i) => !i.q)) {
+    const x = (min(m.at) / 1440) * w, y = ((100 - levelAt(day.line, min(m.at))) / 100) * h;
+    const near = out.some((s) => s.dy === 0 && Math.abs(s.x - x) < CLEAR);
+    out.push({ m, x, y, dy: !near ? 0 : y - LANE - MARKER / 2 >= 0 ? -LANE : LANE });
+  }
+  return out;
+}
+/**
+ * The new rule for a question's dot, after every logged marker has its place. Three places, the first free one wins: on the line, 56 px up,
+ * 56 px down (both with the stem, both inside the plot for the 36 px marker it can become). Free = 56 px from every marker and dot (on the
+ * line counted in time only, as markers do, so the icon of the answer lands in the same place), and 28 px from the now dot (15 + 10 + 3 air).
+ * None free: no dot, the row in the list asks the question.
+ */
+function questionSpots(day, w, h, markers) {
+  const taken = markers.map((s) => ({ x: s.x, y: s.y + s.dy }));
+  const now = { x: (min(day.now) / 1440) * w, y: ((100 - day.line[day.line.length - 1].level) / 100) * h };
+  const far = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) >= d;
+  const out = [];
+  for (const m of day.items.filter((i) => i.q)) {
+    const x = (min(m.at) / 1440) * w, y = ((100 - levelAt(day.line, min(m.at))) / 100) * h;
+    const dy = [0, -LANE, LANE].find((d) => (d === 0 || (y + d - MARKER / 2 >= 0 && y + d + MARKER / 2 <= h)) && taken.every((t) => (d === 0 ? Math.abs(t.x - x) >= CLEAR : far(t, { x, y: y + d }, CLEAR))) && far(now, { x, y: y + d }, 28));
+    if (dy === undefined) continue;
+    out.push({ m, x, y, dy });
+    taken.push({ x, y: y + dy });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ the day's blocks (EnergyDayView, EnergyPlot, BatteryCard)
+const chartBox = (day) => `<p class="ed-limitkey"><svg viewBox="0 0 30 4"><line x1="0" y1="2" x2="30" y2="2"/></svg>Jouw grens ${LIMIT}</p>
+  <figure class="ed-chart"><svg class="ed-plot" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="ed-base" x1="0" y1="100" x2="100" y2="100"/><line class="ed-limit" x1="0" y1="${100 - LIMIT}" x2="100" y2="${100 - LIMIT}"/><path class="ed-line" d="${day.line.map((p, i) => `${i ? 'L' : 'M'}${((p.x / 1440) * 100).toFixed(2)},${100 - p.level}`).join(' ')}"/></svg><span data-spots></span></figure>
+  <div class="ed-axis"><span style="left:25%">06:00</span><span style="left:50%">12:00</span><span style="left:75%">18:00</span></div>`;
+const row = (m) => m.q
+  ? (q.get('row') === '0' ? '' : `<button type="button" class="ed-mrow ev-ask"><span class="ev-ic">${sign()}</span><span class="ed-nm"><b>Wat deed je hier?</b><span>${m.what}</span></span><span class="ed-tm">${m.at}</span>${chev}</button>`)
+  : m.gone
+    ? `<p class="ev-after" data-alone>Goed, deze vraag is weg.<button type="button" class="en-textbtn">Ongedaan maken</button></p>`
+    : `<button type="button" class="ed-mrow"><span class="ed-ic">${en(m.kind)}</span><span class="ed-nm"><b>${NAMES[m.kind]}</b>${m.dur ? `<span>${m.dur}</span>` : ''}</span><span class="ed-tm">${m.at}</span>${chev}</button>${m.fresh ? `<p class="ev-after">Vastgelegd: ${NAMES[m.kind]} om ${m.at}.<button type="button" class="en-textbtn">Ongedaan maken</button></p>` : ''}`;
+const panel = (day) => `<section class="ed-panel">${chartBox(day)}<div class="ed-done"><h2>Vandaag gedaan</h2>${day.items.map(row).join('')}</div></section>`;
+const number = (day) => `<section class="ed-now"><div class="ed-date"><span>Dinsdag 5 januari</span><a class="ed-link" href="#">${en('chevL', 'ed-ico')}Gisteren</a></div>
+  <div class="ed-read"><p class="ed-num"><b>${day.line[day.line.length - 1].level}</b><span>van 100</span></p><p class="ed-when"><span>rond ${day.now}</span><span>${day.age}</span></p></div>
+  <div class="ed-sentences"><p class="en-p">Zoals je gewoon hebt rond deze tijd (${day.usual}).</p></div>
+  <details class="ui-explain ed-explain"><summary>Wat is dit?</summary></details></section>`;
+const ask = `<div class="ed-log"><button type="button" class="en-primary ed-ask">${en('plus')}Wat deed je?</button><p class="ed-result"></p></div>`;
+const parts = `<section class="ed-panel bt-card"><h2 class="ed-h2">Lichaam, gevoel en hoofd</h2><ul class="bt-rows">${[['Lichaam', 42], ['Gevoel', 67], ['Hoofd', 50]].map(([n, v]) => `<li class="bt-row"><span class="bt-name">${n}</span><span class="bt-track"><i style="width:${v}%"></i></span><span class="bt-n">${v}</span></li>`).join('')}</ul><div class="bt-verbs"><button type="button" class="en-textbtn">Aanpassen</button><details class="ui-explain ed-explain"><summary>Wat is dit?</summary></details></div></section>`;
+const figures = (day) => `<section class="ed-sec"><h2 class="ed-h2">Cijfers van vandaag</h2><dl class="ed-rows">${[['Energie bij opstaan', '71', '', 'zoals gewoonlijk'], ['Laagste vandaag', day.lowest[0], '', `rond ${day.lowest[1]}`], ['Slaap', '7 uur 5 min', '', 'zoals gewoonlijk'], ['Stress gemiddeld', '31', 'van 100', 'zoals gewoonlijk'], ['Rusthartslag', '58', 'per min', 'zoals gewoonlijk'], ['HRV', '41', 'ms', 'zoals gewoonlijk']].map(([a, b, u, w]) => `<div class="ed-row"><dt>${a}</dt><dd>${b}${u ? ` <small>${u}</small>` : ''}</dd><p class="ed-w">${w}</p></div>`).join('')}</dl></section>`;
+const doors = `<nav class="ed-doors"><a class="en-door" href="#"><span>Wat je ziet in je gegevens</span>${chev}</a><a class="en-door" href="#"><span>Instellingen voor Energie</span>${chev}</a></nav>`;
+const head = `<header class="ui-head"><div class="ui-head-lead"><h1>Energie</h1></div><div class="ui-actions ed-actions"><a class="ui-setbtn" href="#">${SET}</a></div></header>`;
+let shown = null; // the day on this screen, for the places in its plot
+const dayPage = (day) => { shown = day; return shell(head, `<main class="ui-main ed-main"><div class="ed-col">${number(day)}${panel(day)}</div><div class="ed-col">${ask}${parts}${figures(day)}${doors}</div></main>`, 'Energie'); };
+const bare = (body) => { document.documentElement.setAttribute('data-bare', ''); return `<div class="ui-shell"><div class="ui-content"><main class="ui-main">${body}</main></div></div>`; };
+const panelOnly = (day) => { shown = day; return bare(panel(day)); };
+
+// ------------------------------------------------------------------ the sheet (Sheet of EnergySheet, grid of LogGridSheet)
+const OWN = [['WALK', 'Wandelen'], ['PEOPLE', 'Kleinkinderen'], ['PHONE', 'Bellen'], ['PLANT', 'Tuin'], ['MUSIC', 'Zangkoor']];
+const tile = (k, n) => `<button type="button" class="ed-tile">${en(k)}<b>${n}</b></button>`;
+const sheet = () => {
+  const own = OWN.slice(0, Number(q.get('own') ?? 0));
+  const last = own.length === 5
+    ? '<p class="en-p2 ed-limit-line"><a class="ed-link" href="#">Je hebt 5 eigen activiteiten. Haal er een weg in Instellingen › Energie om een nieuwe te maken.</a></p>'
+    : `<button type="button" class="ed-tile ed-add${own.length % 2 === 0 ? ' ed-span' : ''}">${en('plus')}<b>Eigen activiteit toevoegen</b></button>`;
+  return `${dayPage(DAY)}<div class="en-scrim" data-ask><div class="en-sheet"><div class="en-sheet-in">
+    <div class="en-sheet-bar"><h1>Wat deed je hier?</h1><button type="button" class="en-textbtn">Sluiten</button></div>
+    <div class="ev-what"><p class="en-p">Van ongeveer 14:15 tot 15:00.</p><p class="en-p">${drop.what}</p></div>
+    <div class="ev-pick"><div class="ed-grid">${Object.entries(NAMES).map(([k, n]) => tile(k, n)).join('')}${own.map(([k, n]) => tile(k, n)).join('')}${last}</div>
+      <div class="ev-none"><button type="button" class="en-secondary">Niets bijzonders, of weet ik niet</button></div></div>
+    <p class="en-p2">Je antwoord blijft in Energie. De coach ziet het niet. Tijd en duur pas je daarna aan.</p>
+  </div></div></div>`;
+};
+
+// ------------------------------------------------------------------ Verloop > Dagboek and Instellingen > Energie, as they are today
+const sec = (title, body) => `<section class="ui-sec"><div class="ui-sec-h"><h2>${title}</h2></div><div class="ui-panel ui-flush">${body}</div></section>`;
+const items = (list) => `<ul class="jr-rows">${list.map((n) => `<li><button type="button" class="jr-chip jr-row" aria-pressed="false"><span class="ui-check"></span><span class="jr-row-name">${n}</span></button></li>`).join('')}</ul>`;
+const diary = () => shell(
+  `<header class="vs-bar"><div class="ui-switch ui-switch-wide vs-segments"><a href="#">Overzicht</a><a href="#">Trainingen</a><a href="#" aria-current="page">Dagboek</a></div><div class="ui-actions"><a class="ui-setbtn" href="#">${SET}</a></div></header>`,
+  `<main class="ui-main jr-sheet"><div class="ui-fchips"><a href="#" aria-current="page">${'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>'}Dagboek</a><a href="#">Lichaam</a></div>
+  <div class="jr-top"><fieldset class="ui-seg ui-seg-text jr-day"><div><span><input type="radio" id="d1" name="d" checked><label for="d1">Vandaag</label></span><span><input type="radio" id="d2" name="d"><label for="d2">Gisteren</label></span></div></fieldset><p class="ui-sub jr-status">Tik aan wat je deed. Het wordt direct opgeslagen; tik nogmaals om het te verwijderen.</p></div>
+  <div class="ui-cols"><div class="ui-col">${sec('Dagboek · een moment van vandaag', `<div class="jr-prompts"><ul class="ui-spots jr-moments"><li><button type="button" class="ui-spot"><span class="ui-spot-name"><span>Heel ontspannen <span class="jr-nowrap">14:15–15:00</span></span><span class="ui-sub">+2 Body Battery, hartslag 9 bpm onder normaal</span></span><span class="ui-spot-val">Wat was het?</span></button></li></ul></div>`)}${sec('Herstelzorg', items(['Sportmassage', 'Sauna', 'Stretchen of mobiliteit', 'Fysio', 'Foam rollen', 'Koude douche of ijsbad']))}${sec('Leefstijl', items(['Alcohol', 'Cafeïne na 14:00', 'Zware maaltijd laat', 'Scherm in bed']))}</div></div></main>`, 'Verloop');
+const toggle = (label, sub) => `<label class="nf-toggle"><span class="nf-toggle-text"><span class="nf-toggle-h">${label}</span><span class="nf-sub">${sub}</span></span><input type="checkbox" role="switch" class="nf-switch" checked></label>`;
+const settings = () => shell(
+  '<header class="ui-head"><div class="ui-head-lead"><a class="ui-back" href="#"><span>‹&nbsp;</span>Instellingen</a><h1>Energie</h1></div></header>',
+  `<main class="ui-main st-main"><div class="es-page">
+  <section class="es-group"><div class="es-rows">
+    <div class="es-item">${toggle('Melding bij lage energie', 'Een melding als je energie onder jouw grens zakt. Hooguit één keer per dag, nooit in de nacht.')}</div>
+    <div class="es-item"><div class="es-stepper"><div class="tx"><b>Jouw grens</b><span>Op de grafiek zie je die als stippellijn.</span></div><div class="es-step"><button type="button">&minus;</button><output>${LIMIT}</output><button type="button">+</button></div></div></div>
+    <div class="es-item">${toggle('Vragen bij opvallende momenten', 'Een stipje in je grafiek met één vraag. Hooguit twee per dag.')}</div>
+  </div></section>
+  <section class="es-group"><h2 class="es-title">Middel dat je hartslag verandert</h2><div class="es-seg"><button type="button" aria-pressed="false">Ja</button><button type="button" aria-pressed="true">Nee</button></div><p class="en-p2">Bij ja tellen je rusthartslag en HRV op de Energie-schermen niet mee.</p></section>
+  <section class="es-group"><h2 class="es-title">Eigen activiteiten · <span class="es-count">0 van 5</span></h2><div class="es-rows"><button type="button" class="st-row st-link es-consent es-own"><span class="es-own-ring es-own-new">${en('plus')}</span><span class="es-own-name">Eigen activiteit toevoegen</span></button></div></section>
+  <section class="es-group"><div class="es-rows"><button type="button" class="st-row st-link es-consent"><span class="es-consent-tx"><span>Afspraken</span><span class="es-consent-v">akkoord op 7 december 2026</span></span>${chev}</button></div></section>
+  <section class="es-danger"><button type="button" class="es-verb">Wis mijn energiegegevens</button></section>
+  </div></main>`, null);
+
+const marks = () => {
+  document.documentElement.setAttribute('data-bare', '');
+  const cell = (body, name, sub = '', loose = '') => `<li${loose}><div><div>${body}</div></div><span><b>${name}</b>${sub ? `<br>${sub}` : ''}</span></li>`;
+  return `<main style="padding:14px"><ul class="ev-marks">${[
+    cell(`<span class="ed-marker">${en('GROCERIES')}</span>`, 'Vastgelegd'),
+    cell('<span class="ed-marker ed-count"><span>+2</span></span>', 'Vastgelegd', 'twee bij elkaar'),
+    cell('<span class="ed-nowdot"></span>', 'Nu'),
+    cell('<span class="ed-nowdot ed-hollow"></span>', 'Laatste meting', 'even geleden'),
+    cell('<span class="ed-dot"></span>', 'Losse meting', '', ' data-loose'),
+    cell(`<span class="ev-dot">${mark.q}</span>`, 'Vraag', 'met vraagteken'),
+    cell(`<span class="ev-dot" style="width:18px;height:18px;margin:-9px 0 0 -9px">${mark.empty}</span>`, 'Vraag', 'leeg'),
+  ].join('')}</ul></main>`;
+};
+
+const answered = { ...DAY, items: [shopping, { kind: 'VISIT', at: '14:15', dur: '45 min', fresh: 1 }] };
+const nothing = { ...DAY, items: [shopping, { gone: 1, kind: null, at: '14:15' }] };
+const S = {
+  day: () => dayPage(DAY),
+  sheet,
+  done: () => dayPage(answered),
+  nothing: () => dayPage(nothing),
+  evening: () => dayPage(EVENING),
+  panel: () => panelOnly(DAY),
+  watch: () => dayPage({ ...WATCH, age: '8 min geleden', usual: '30 tot 42', lowest: ['34', '17:05'] }),
+  diary, settings, marks,
+};
+
+/** The markers, dots and now dot, on the plot's real size. */
+function draw() {
+  const host = document.querySelector('[data-spots]');
+  if (!host || !shown) return;
+  const day = { ...shown, items: shown.items.filter((i) => !i.gone) };
+  const { clientWidth: w, clientHeight: h } = document.querySelector('.ed-chart');
+  const logged = markerSpots(day, w, h), asked = questionSpots(day, w, h, logged);
+  const stem = (s) => (s.dy === 0 ? '' : `<span class="ed-stem" style="left:${s.x}px;top:${s.y + Math.min(0, s.dy)}px;height:${LANE}px"></span>`);
+  const last = day.line[day.line.length - 1];
+  const small = q.get('dot') === 'empty' ? 'width:18px;height:18px;margin:-9px 0 0 -9px;' : '';
+  host.innerHTML = `<span class="ed-nowdot" style="left:${(last.x / 1440) * w}px;top:${((100 - last.level) / 100) * h}px"></span>${logged.map((s) => `${stem(s)}<button type="button" class="ed-marker" style="left:${s.x}px;top:${s.y + s.dy}px">${en(s.m.kind)}</button>`).join('')}${asked.map((s) => `${stem(s)}<button type="button" class="ev-dot" data-dy="${s.dy}" style="${small}left:${s.x}px;top:${s.y + s.dy}px">${sign()}</button>`).join('')}`;
+}
+
+// ------------------------------------------------------------------ pictures
+const f = (id, h = '') => `<iframe data-src="${id}" data-h="${h}" title="${id}"></iframe>`;
+const col = (h, cap, id, tall) => `<section><h2>${h}</h2><p class="cap">${cap}</p>${f(id, tall)}</section>`;
+const P = {
+  verhaal: [3, 'Er valt iets op in je dag. In twee tikken zeg je wat je deed.', col('Een stip in je grafiek', 'Vanaf 14:15 zakte je energie snel. De stip en de rij eronder vragen wat je deed.', 'day', 1040) + col('Je tikt op de stip of op de rij', 'Je ziet wat er opviel. Eén tik is je antwoord.', 'sheet', 1040) + col('Het staat erin', 'De stip is nu een gewoon teken. Verkeerd getikt? Onder de rij maak je het ongedaan.', 'done', 1040)],
+  'keuze-1': [2, 'Hoe ziet de stip eruit?', col('Met een vraagteken', 'Je ziet dat hier iets gevraagd wordt. De stippelrand zegt: nog niet ingevuld.', 'panel') + col('Leeg', 'Rustiger. Maar je ziet niet wat hij wil. En hij lijkt op een oude meting.', 'panel&dot=empty') + `<section class="full"><h2>Alle tekens in de grafiek, twee keer zo groot</h2><p class="cap" style="min-height:0">Ze verschillen in vorm en grootte, niet alleen in kleur.</p>${f('marks')}</section>`],
+  'keuze-2': [2, 'Alleen een stip, of ook een rij in de lijst?', '<p class="lead">Hier staat ‘Grote letters’ aan.</p>' + col('Alleen de stip', 'Rustiger. Je moet hem wel zien, en precies raken.', 'panel&large&row=0') + col('De stip en een rij', 'De rij zegt wat de stip is. Hij is groot en makkelijk aan te tikken.', 'panel&large')],
+  'keuze-3': [2, 'Twee plekken vragen naar hetzelfde moment', '<p class="lead">Antwoord je op één plek, dan verdwijnt de vraag op de andere. Je antwoord blijft staan waar je het gaf.</p>' + col('Energie', 'De nieuwe stip. De coach ziet je antwoord hier niet.', 'watch', 990) + col('Verloop › Dagboek', 'Deze vraag is er nu al. De coach ziet je antwoord hier wel.', 'diary', 990)],
+  'keuze-4': [1, 'Een schakelaar om de vragen uit te zetten', col('Instellingen › Energie', 'De nieuwe rij staat onder ‘Jouw grens’. Uit: geen stippen en geen vragen meer.', 'settings')],
+  // not for the owner: the states to check by eye, in a phone of 844 (shoot at 2540)
+  check: [3, 'Controle op 390 bij 844', col('Vijf eigen activiteiten', '', 'sheet&own=5', 844) + col('Grote letters', '', 'sheet&large', 844) + col('Vijf eigen, grote letters', '', 'sheet&own=5&large', 844) + col('Donker', '', 'day&mode=dark', 844) + col('Donker', '', 'sheet&mode=dark', 844) + col('Na ‘Niets bijzonders’', '', 'nothing', 1040)],
+};
+
+if (alone) {
+  document.body.innerHTML = S[alone]();
+  draw();
+  addEventListener('resize', draw);
+  document.fonts.ready.then(() => document.body.setAttribute('data-ready', ''));
+} else {
+  document.documentElement.setAttribute('data-stage', '');
+  const [cols, title, body] = P[q.get('p') ?? 'verhaal'];
+  document.body.innerHTML = `<main class="stage" data-cols="${cols}"><h1>${title}</h1>${body}</main>`;
+  const frames = [...document.querySelectorAll('iframe')];
+  const ready = frames.map((el) => new Promise((ok) => {
+    el.addEventListener('load', async () => {
+      const d = el.contentDocument;
+      await d.fonts.ready;
+      if (el.dataset.h) el.style.height = `${el.dataset.h}px`;
+      else {
+        el.style.height = '200px';
+        await new Promise((r) => setTimeout(r, 60));
+        const h = Math.ceil(d.querySelector('main').getBoundingClientRect().bottom);
+        el.style.height = `${h + (d.querySelector('.ui-nav') ? 72 : 0)}px`; // the whole page, nothing left behind the tab bar
+      }
+      ok();
+    });
+    el.src = `?screen=${el.dataset.src}`;
+  }));
+  Promise.all([document.fonts.ready, ...ready]).then(() => {
+    const s = document.querySelector('.stage');
+    document.body.style.height = `${s.getBoundingClientRect().height}px`; // the page's height follows the doubled drawing
+    document.body.style.overflow = 'hidden';
+    document.body.setAttribute('data-ready', '');
+  });
+}
+</script>
+</body>
+</html>

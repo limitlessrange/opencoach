@@ -9,10 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.PlanStatus
-import dev.opencoach.mobile.api.ProposalStatus
 import dev.opencoach.mobile.api.WeekResponse
 import dev.opencoach.mobile.api.WeekView
-import dev.opencoach.mobile.format.CalendarDate
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.PlanStore
@@ -36,11 +34,9 @@ fun todayProposal(plan: PlanStore, onOpenWeek: () -> Unit, onOpenCoach: () -> Un
     val state by plan.thisWeek.state.collectAsState()
     val results by plan.results.collectAsState()
     val week = (state as? LoadState.Data)?.value ?: return null
-    val today = plan.todayDate()
-    val tomorrow = CalendarDate.parse(today)?.plusDays(1)?.toString()
-    val open = week.proposals.filter { it.status == ProposalStatus.OPEN || it.id in results }
-    val near = open.firstOrNull { p -> PlanText.oldWorkout(p, week.days)?.date.let { it == today || it == tomorrow } } ?: return null
-    val rest = open.size - 1
+    // The same rule the week message's flow asks: what stands here keeps Monday's message out (H10).
+    val near = PlanText.nearProposal(week, plan.todayDate(), results.keys) ?: return null
+    val rest = PlanText.shownProposals(week, results.keys).size - 1
     return {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ProposalCard(near, PlanText.oldWorkout(near, week.days), showDay = true, plan = plan, onAsk = if (PlanText.coachOn(week)) onOpenCoach else null, fallbackPlan = week.accepted?.source == dev.opencoach.mobile.api.PlanSource.FALLBACK)
@@ -55,7 +51,8 @@ fun draftDoor(plan: PlanStore, onOpen: (String) -> Unit): DoorItem? {
     val lang = LocalLang.current
     val thisState by plan.thisWeek.state.collectAsState()
     val nextState by plan.nextWeek.state.collectAsState()
-    fun waiting(w: WeekResponse?) = w != null && w.view == WeekView.DRAFT && w.draft?.status == PlanStatus.DRAFT
+    // ADR 0051 H21: the Sunday draft is the message's (it has no door here, also not after help is switched off); look at the other week.
+    fun waiting(w: WeekResponse?) = w != null && w.view == WeekView.DRAFT && w.draft?.status == PlanStatus.DRAFT && !dev.opencoach.mobile.text.WeekMessageRules.draftIsSundays(w)
     val thisWeek = (thisState as? LoadState.Data)?.value
     val nextWeek = (nextState as? LoadState.Data)?.value
     val (slot, w) = when {

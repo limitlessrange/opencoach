@@ -1,0 +1,78 @@
+/* ADR 0051 (help with planning), step 1: the question on Vandaag (look b), the setup question (look a). Prefix `pl-`.
+   The card is a .cn-card (coach-note.css): surface, panel radius, padding 16. Existing tokens only; light and dark follow them. */
+.pl-card { display: grid; gap: 0; padding-bottom: var(--sp-4); }
+.pl-h { margin: 0; font-size: var(--fs-title); line-height: 1.35; font-weight: 680; color: var(--ink); text-wrap: pretty; }
+.pl-text { margin: var(--sp-1) 0 0; font-size: var(--fs-body); line-height: 1.45; color: var(--ink); text-wrap: pretty; }
+/* two Secondary buttons, 8 apart, 12 above: side by side while they fit, else under each other; a label may take two lines */
+.pl-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.pl-btn { height: auto; min-height: var(--tap-min); padding-block: 8px; text-align: center; text-wrap: balance; }
+/* under each other = the same width (system.md #321); 360 at 100 % text keeps them side by side */
+@media (max-width: 21.9rem) { .pl-btn { flex: 1 1 100%; } }
+@media (max-width: 25rem) { html[data-display="large"] .pl-btn { flex: 1 1 100%; } }
+/* English labels are longer ("No, I plan myself": 128 + 8 + 168 px do not fit the 288 px of a 360 card): stack up to 24rem, side by side from 390 */
+@media (max-width: 24rem) { html[lang="en"] .pl-btn { flex: 1 1 100%; } }
+@media (max-width: 27rem) { html[lang="en"][data-display="large"] .pl-btn { flex: 1 1 100%; } }
+.pl-chosen { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pl-foot { margin: var(--sp-3) 0 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+/* the failed save: "Niet opgeslagen." + "Opnieuw" under the buttons (or under the result line) */
+.pl-fail { margin: var(--sp-2) 0 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); }
+.pl-retry { padding-inline: var(--sp-1); }
+.pl-fail + .pl-foot { margin-top: 0; }
+.pl-card:has(> .pl-links) { padding-bottom: var(--sp-1); } /* the 44 px link brings its own space */
+/* the result line in place of the question: tick + 17/560 ink; the focus goes here */
+.pl-done { margin: 0; display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-body); line-height: 1.45; font-weight: 560; color: var(--ink); overflow-wrap: anywhere; }
+.pl-done .v4-tick { flex: none; width: calc(16 * var(--gl)); height: calc(16 * var(--gl)); margin-top: calc((1.45em - 16 * var(--gl)) / 2); }
+.pl-done { scroll-margin-top: var(--sp-4); }
+.pl-done:focus { outline: none; }
+.pl-done:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* links 17/650 accent-text: one left, one right; stacked at the left when they do not fit (large text) */
+.pl-links { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-3); margin-top: var(--sp-1); }
+.pl-links .cn-reply { min-height: var(--tap-min); }
+.pl-undo { min-height: var(--tap-min); font-size: var(--fs-body); font-weight: 650; color: var(--accent-text); margin-inline: calc(-1 * var(--sp-2)); padding-inline: var(--sp-2); }
+
+/* ADR 0051 step 2: the message about the week (look c). Prefix `wm-`; the result line, its links and the failed save are the ones above. */
+.wm-card { grid-template-columns: minmax(0, 1fr); }
+.wm-card:has(> .cn-reply:last-child) { padding-bottom: var(--sp-1); } /* the 44 px link brings its own space */
+.wm-card > .cn-eyebrow { margin: 0; align-items: flex-start; }
+.wm-card .cn-ic { margin-top: calc((1lh - 16 * var(--gl)) / 2); } /* beside the first line, also when the words take two */
+.wm-card > .cn-reply { justify-self: start; }
+.wm-h, .wm-text { margin: var(--sp-1) 0 0; }
+.wm-note { margin: var(--sp-2) 0 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
+/* the week in rows: day, time and name, under them `.wk-line` from the time on (the grammar of the Week page's row); no arrow, no press state */
+.wm-rows { list-style: none; margin: var(--sp-2) 0 0; padding: 0; border-top: 1px solid var(--hair); font-size: var(--fs-body); }
+.wm-rows > li { position: relative; padding: 9px 0; border-bottom: 1px solid var(--hair); }
+.wm-rows > li:last-child { padding-bottom: 0; border-bottom: 0; }
+.wm-rows:has(+ .wm-note) > li:last-child { padding-bottom: 9px; border-bottom: 1px solid var(--hair); } /* the meals are the week's, not the last row's */
+.wm-row { display: grid; grid-template-columns: 2em 3.05em minmax(0, 1fr); column-gap: var(--sp-1); align-items: baseline; color: var(--ink); }
+html[lang="en"] .wm-row { grid-template-columns: 2.5em 3.05em minmax(0, 1fr); } /* "Mon" is a letter longer than "Ma" */
+.wm-day { font-weight: 640; }
+.wm-time { font-weight: 400; font-variant-numeric: tabular-nums; }
+.wm-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+/* the stair beside the first line, also when the words take two */
+.wm-row > .wk-line { align-items: flex-start; line-height: 1.4; }
+.wm-row > .wk-line > .v3-stair { margin-top: calc((1.4em - 11 * var(--gl)) / 2); }
+/* the two answers, 8 apart, 12 above: each as wide as its label in one row; under each other they are as wide as each other */
+.wm-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.wm-btn { height: auto; min-height: var(--tap-min); padding-block: 8px; text-wrap: balance; }
+.wm-btns .wk-primary[aria-busy="true"] { background: var(--accent-press); color: var(--on-accent-press); } /* saving: the button stays down */
+.wm-btns .ui-btn2[aria-busy="true"] { background: var(--surface2); }
+.wm-btns + .cn-reply, .pl-fail + .cn-reply { margin-top: var(--sp-1); }
+.wm-foot { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.wm-over { margin: var(--sp-2) 0 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); text-wrap: pretty; }
+.pl-undo.wk-del { color: var(--ink); } /* "Nooit meer sturen" switches something off: not green (S5, #220) */
+@media (max-width: 23.5rem) { .wm-btn { flex: 1 1 100%; } }
+html[data-display="large"] .wm-btns { display: grid; justify-content: start; }
+@media (max-width: 27rem) { html[data-display="large"] .wm-btns { justify-content: stretch; } }
+/* a phone with a much bigger text (320 at 200 %): day and time, name, intensity, each on its own line at the left edge */
+@media (max-width: 18rem) {
+  .wm-row, html[lang="en"] .wm-row { grid-template-columns: auto minmax(0, 1fr); column-gap: 0.4em; }
+  .wm-row > .wm-name, .wm-row > .wk-line { grid-column: 1 / -1; }
+  .wm-card .cn-reply { display: block; } /* a link on two lines keeps its "›" behind the last word */
+}
+
+/* the setup question (look a): built like the weight question; its line keeps two lines so "Verder" never moves */
+.pl-setup { display: grid; gap: var(--sp-3); margin-top: var(--sp-2); }
+.pl-setup + .ob-dir { margin-top: var(--sp-2); } /* 16 + 8 = 24, as above the first question */
+.pl-setup-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); min-height: max(2.8em, var(--tap-min)); overflow-wrap: anywhere; }
+.pl-setup-fail { font-weight: 560; color: var(--ink); } /* after .pl-setup-line */
+.pl-setup-line .wk-textbtn { padding-inline: var(--sp-1); }

@@ -74,7 +74,7 @@ class JdbcEnergyRepositoriesTest @Autowired constructor(
     @Test
     fun `no row means no consent and no settings`() {
         assertThat(settings.find(testUser())).isNull()
-        assertThat(settings.saveSettings(testUser(), true, 30, t1)).describedAs("the consent comes first").isFalse()
+        assertThat(settings.saveSettings(testUser(), true, 30, false, t1)).describedAs("the consent comes first").isFalse()
         assertThat(settings.find(testUser())).isNull()
     }
 
@@ -87,12 +87,13 @@ class JdbcEnergyRepositoriesTest @Autowired constructor(
         assertThat(row.consentAt).isEqualTo(t1)
         assertThat(row.heartRateMedication).isNull()
         assertThat(row.threshold).isEqualTo(25)
+        assertThat(row.questions).describedAs("the switch starts on").isTrue()
     }
 
     @Test
     fun `a second consent of the same version keeps the first moment and the settings, another version takes the new moment`() {
         settings.acceptConsent(testUser(), "energie-1", t1)
-        assertThat(settings.saveSettings(testUser(), true, 40, t1)).isTrue()
+        assertThat(settings.saveSettings(testUser(), true, 40, false, t1)).isTrue()
 
         settings.acceptConsent(testUser(), "energie-1", t2)
         val same = checkNotNull(settings.find(testUser()))
@@ -106,19 +107,22 @@ class JdbcEnergyRepositoriesTest @Autowired constructor(
         assertThat(next.consentAt).isEqualTo(t2)
         assertThat(next.heartRateMedication).isTrue()
         assertThat(next.threshold).isEqualTo(40)
+        assertThat(listOf(same.questions, next.questions)).describedAs("a consent keeps the switch").containsOnly(false)
     }
 
     @Test
-    fun `saveSettings writes the medication answer, including null, and the threshold, and keeps the consent`() {
+    fun `saveSettings writes the medication answer, including null, the threshold and the questions switch, and keeps the consent`() {
         settings.acceptConsent(testUser(), "energie-1", t1)
 
-        assertThat(settings.saveSettings(testUser(), false, 55, t2)).isTrue()
+        assertThat(settings.saveSettings(testUser(), false, 55, false, t2)).isTrue()
         assertThat(checkNotNull(settings.find(testUser())).heartRateMedication).isFalse()
-        assertThat(settings.saveSettings(testUser(), null, 5, t2)).isTrue()
+        assertThat(checkNotNull(settings.find(testUser())).questions).isFalse()
+        assertThat(settings.saveSettings(testUser(), null, 5, true, t2)).isTrue()
 
         val row = checkNotNull(settings.find(testUser()))
         assertThat(row.heartRateMedication).isNull()
         assertThat(row.threshold).isEqualTo(5)
+        assertThat(row.questions).isTrue()
         assertThat(row.consentVersion).isEqualTo("energie-1")
         assertThat(row.consentAt).isEqualTo(t1)
         assertThat(row.updatedAt).isEqualTo(t2)
@@ -177,6 +181,8 @@ class JdbcEnergyRepositoriesTest @Autowired constructor(
             Triple("WEEK", "2026-W11", "2026-03-14"),
             Triple("ENERGY_LOW", "low:2026-03-14", "2026-03-14"),
             Triple("ENERGY_LOW", "low:2026-03-15", "2026-03-15"),
+            Triple("DAY_CHECK", "day:2026-03-14", "2026-03-14"),
+            Triple("DAY_CHECK", "day:2026-03-15", "2026-03-15"),
         )) {
             jdbc.update(
                 "INSERT INTO notification_sent (user_id, type, subject, sent_at, local_date) VALUES (?, ?, ?, now(), ?::date)",
@@ -187,8 +193,8 @@ class JdbcEnergyRepositoriesTest @Autowired constructor(
         wipe.deleteAll(testUser())
 
         assertThat(jdbc.queryForList("SELECT subject FROM notification_sent WHERE user_id = ? ORDER BY subject", String::class.java, testUser().value))
-            .describedAs("the earlier T6 row is gone; today's T6 row (the once-a-day memory) and the WEEK row stay")
-            .containsExactly("2026-W11", "low:2026-03-15")
+            .describedAs("the earlier T6 and T7 rows are gone; today's rows (the once-a-day memory) and the WEEK row stay")
+            .containsExactly("2026-W11", "day:2026-03-15", "low:2026-03-15")
     }
 
     // ------------------------------------------------------------------------------------------------ isolation
@@ -201,7 +207,7 @@ class JdbcEnergyRepositoriesTest @Autowired constructor(
 
         assertThat(settings.find(other)).describedAs("owner scope, other user's settings").isNull()
         assertThat(display.find(other)).describedAs("owner scope, other user's display").isNull()
-        assertThat(settings.saveSettings(other, true, 30, t1)).isFalse()
+        assertThat(settings.saveSettings(other, true, 30, true, t1)).isFalse()
         // Last: a refused write aborts the test's transaction.
         assertThatThrownBy { settings.acceptConsent(other, "energie-1", t1) }.describedAs("the policy refuses a row for another user").isInstanceOf(DataAccessException::class.java)
     }

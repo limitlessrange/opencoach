@@ -1,10 +1,13 @@
 package dev.opencoach.mobile
 
+import dev.opencoach.mobile.api.EnergyFunction
 import dev.opencoach.mobile.api.FunctionSwitch
 import dev.opencoach.mobile.api.FunctionsView
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.onboarding
+import dev.opencoach.mobile.settings.InMemoryStore
+import dev.opencoach.mobile.settings.ShellMemory
 import dev.opencoach.mobile.state.ActiveFunctions
 import dev.opencoach.mobile.state.FunctionKey
 import dev.opencoach.mobile.state.FunctionsResult
@@ -115,17 +118,90 @@ class FunctionsStoreTest {
     }
 
     @Test
-    fun `a network failure on a re-read gives all on after an answer that hid parts`() = runTest {
+    fun `a failure of the server on a re-read gives all on after an answer that hid parts`() = runTest {
         val server = Server(mapOf(get to off))
         val s = store(server)
         s.onForeground()
         advanceUntilIdle()
         assertEquals(false, s.active.value.food)
-        server.answers[get] = 0 to ""
+        server.answers[get] = 500 to "{}"
         s.onForeground()
         advanceUntilIdle()
         assertEquals(ActiveFunctions.ALL_ON, s.active.value, "unknown is all on, never a stale hide")
         assertNull(s.known.value)
+    }
+
+    // ---- ADR 0033 E65 (#328): the first frame of the next start has the tabs of the last answer ----
+
+    private fun memory(prefs: InMemoryStore, server: String = "http://stub", alive: () -> Boolean = { true }) = ShellMemory(prefs, server, alive)
+
+    @Test
+    fun `a next start draws the tabs of the last answer before anything answered`() = runTest {
+        val prefs = InMemoryStore()
+        val first = FunctionsStore(this, Server(mapOf(get to off)).api(this), memory = memory(prefs))
+        first.onForeground()
+        advanceUntilIdle()
+        val energyOn = 200 to wire.encodeToString(FunctionsView.serializer(), FunctionsView(week = on(), food = on(), weight = on(), energy = EnergyFunction(on = true)))
+        assertEquals(listOf("today", "coach", "days"), FunctionsStore(this, Server(emptyMap()).api(this), memory = memory(prefs)).active.value.tabKeys, "a tab that is off does not come by")
+
+        val second = FunctionsStore(this, Server(mapOf(get to energyOn)).api(this), memory = memory(prefs))
+        second.onForeground()
+        advanceUntilIdle()
+        val third = FunctionsStore(this, Server(mapOf(get to energyOn)).api(this), memory = memory(prefs))
+        val before = third.active.value
+        assertEquals(listOf("today", "energy", "coach", "food", "week", "days"), before.tabKeys, "Energie is there from the first frame")
+        assertNull(third.known.value, "drawn, not known: nothing was answered yet")
+        third.onForeground()
+        advanceUntilIdle()
+        assertEquals(before, third.active.value, "the answer moves nothing")
+    }
+
+    @Test
+    fun `the answer of the server wins over the kept tabs`() = runTest {
+        val prefs = InMemoryStore()
+        memory(prefs).remember(ActiveFunctions(energy = true))
+        val s = FunctionsStore(this, Server(mapOf(get to off)).api(this), memory = memory(prefs))
+        assertTrue(s.active.value.energy)
+        s.onForeground()
+        advanceUntilIdle()
+        assertEquals(listOf("today", "coach", "days"), s.active.value.tabKeys)
+        assertEquals(s.active.value, memory(prefs).functions, "and is what the next start draws")
+    }
+
+    @Test
+    fun `a start without a connection keeps the kept tabs and one the server refuses does not`() = runTest {
+        val prefs = InMemoryStore()
+        val kept = ActiveFunctions(food = false, energy = true)
+        memory(prefs).remember(kept)
+        val offline = FunctionsStore(this, Server(mapOf(get to (0 to ""))).api(this), memory = memory(prefs))
+        offline.onForeground()
+        advanceUntilIdle()
+        assertTrue(offline.view.state.value is LoadState.Error)
+        assertEquals(kept, offline.active.value)
+        assertNull(offline.known.value)
+        for (status in listOf(404, 500)) {
+            val s = FunctionsStore(this, Server(mapOf(get to (status to "{}"))).api(this), memory = memory(prefs))
+            s.onForeground()
+            advanceUntilIdle()
+            assertEquals(ActiveFunctions.ALL_ON, s.active.value, "$status")
+        }
+    }
+
+    @Test
+    fun `the kept tabs are not those of another server or of an ended login and a broken record is none`() {
+        val prefs = InMemoryStore()
+        memory(prefs, alive = { false }).remember(ActiveFunctions(food = false))
+        assertNull(memory(prefs).functions, "a late answer of an ended login writes nothing")
+        memory(prefs).remember(ActiveFunctions(food = false))
+        assertEquals(ActiveFunctions(food = false), memory(prefs).functions)
+        assertNull(memory(prefs, server = "http://other").functions)
+        ShellMemory.forget(prefs)
+        assertNull(memory(prefs).functions)
+        for (bad in listOf("{", "[]", """{"v":2,"server":"http://stub"}""", """{"v":1,"server":"http://stub"}""")) {
+            prefs.set(ShellMemory.KEY, bad)
+            assertNull(memory(prefs).functions, bad)
+            assertEquals(false, memory(prefs).startsOnEnergy, bad)
+        }
     }
 
     @Test
@@ -406,9 +482,10 @@ class FunctionsStoreTest {
         assertEquals(false, s.active.value.food)
     }
 
-    // The failure the timeout produces (a network error, here an offline server) is all on: the last answer does not stay.
+    // The failure the timeout produces (a network error, here an offline server): nothing is known any more (the mode reads CONNECTED), but the tabs
+    // stay where they are (E65): no connection says nothing about the switches.
     @Test
-    fun `a read that fails on the network after an answer ends all on`() = runTest {
+    fun `a read that fails on the network after an answer keeps the tabs and knows nothing`() = runTest {
         val server = Server(mapOf(get to off))
         val s = store(server)
         s.onForeground()
@@ -417,7 +494,7 @@ class FunctionsStoreTest {
         server.answers[get] = 0 to ""
         s.view.reload()
         advanceUntilIdle()
-        assertEquals(ActiveFunctions.ALL_ON, s.active.value)
+        assertEquals(listOf("today", "coach", "days"), s.active.value.tabKeys)
         assertNull(s.known.value)
     }
 

@@ -1,5 +1,6 @@
 package dev.opencoach.mobile.text
 
+import dev.opencoach.mobile.api.FoodDay
 import dev.opencoach.mobile.api.LogStatus
 import dev.opencoach.mobile.api.TargetHistory
 import dev.opencoach.mobile.api.TargetHistoryDay
@@ -43,15 +44,24 @@ enum class LogFocus { BUTTON, ROW, HEADING }
  */
 object BurnedLog {
     /** The line of a day: never on today (the last day of the answer); `ENOUGH`, null, absent and an unknown code have none. */
-    fun lineOf(d: TargetHistoryDay, isToday: Boolean): LogLine? {
+    fun lineOf(d: TargetHistoryDay, isToday: Boolean): LogLine? = lineOf(d.logStatus, d.intakeKcal, isToday)
+
+    private fun lineOf(status: LogStatus?, intakeKcal: Double?, isToday: Boolean): LogLine? {
         if (isToday) return null
-        return when (d.logStatus) {
-            LogStatus.LOW -> if (d.intakeKcal != null) LogLine.LOW else null
+        return when (status) {
+            LogStatus.LOW -> if (intakeKcal != null) LogLine.LOW else null
             LogStatus.MARKED -> LogLine.MARKED
             LogStatus.CONFIRMED -> LogLine.CONFIRMED
             LogStatus.ENOUGH, LogStatus.UNKNOWN, null -> null
         }
     }
+
+    /**
+     * ADR 0022 F40: the line on a day's own page in Eten: only a day before [today], only `LOW` and `CONFIRMED` (with `MARKED` the tick
+     * under it says it).
+     */
+    fun pageLineOf(day: FoodDay, today: String): LogLine? =
+        lineOf(day.logStatus, day.totals.kcal, day.date >= today)?.takeIf { it != LogLine.MARKED }
 
     /** Opening rule (amends design 2): a day opens with a burned value, or with a line of the table. */
     fun canOpen(d: TargetHistoryDay, isToday: Boolean): Boolean = d.burnedKcal != null || lineOf(d, isToday) != null
@@ -62,9 +72,19 @@ object BurnedLog {
     /** The log of an open day, or null (no line: no text and no button). [saving] is the section's, whichever day it is on. */
     fun view(lang: Lang, d: TargetHistoryDay, isToday: Boolean, saving: LogSaving?): DayLog? {
         val line = lineOf(d, isToday) ?: return null
-        val mine = saving?.takeIf { it.date == d.date }
+        return viewOf(lang, d.date, line, d.intakeKcal, saving)
+    }
+
+    /** The same block on the day's page in Eten ([pageLineOf]). */
+    fun pageView(lang: Lang, day: FoodDay, today: String, saving: LogSaving?): DayLog? {
+        val line = pageLineOf(day, today) ?: return null
+        return viewOf(lang, day.date, line, day.totals.kcal, saving)
+    }
+
+    private fun viewOf(lang: Lang, date: String, line: LogLine, intakeKcal: Double?, saving: LogSaving?): DayLog {
+        val mine = saving?.takeIf { it.date == date }
         val reason = when (line) {
-            LogLine.LOW -> FoodText.w(lang, "burned.log.low", "kcal" to FoodText.n(d.intakeKcal ?: 0.0, lang))
+            LogLine.LOW -> FoodText.w(lang, "burned.log.low", "kcal" to FoodText.n(intakeKcal ?: 0.0, lang))
             LogLine.MARKED -> lang.food["burned.log.marked"]
             LogLine.CONFIRMED -> lang.food["burned.log.confirmed"]
         }
@@ -84,18 +104,27 @@ object BurnedLog {
 
     /** What the answer says a day is after [sends]; "IDLE when the answer already says what was sent" (SAVE_FAILED x history lands). */
     fun saysSent(h: TargetHistory, date: String, sends: LogSend): Boolean =
-        h.days.firstOrNull { it.date == date }?.logStatus == if (sends == LogSend.COMPLETE) LogStatus.CONFIRMED else LogStatus.MARKED
+        h.days.firstOrNull { it.date == date }?.logStatus == sentStatus(sends)
 
     /**
      * The saving after a history read landed (design 8 table, "history lands"): READING and READ_FAILED end; SAVING is not changed by it (the
      * answer was sent before the 204); SAVE_FAILED ends only when the answer already says what was sent.
      */
-    fun afterLanding(s: LogSaving?, h: TargetHistory): LogSaving? = when (s?.phase) {
+    fun afterLanding(s: LogSaving?, h: TargetHistory): LogSaving? = landed(s) { saysSent(h, it.date, it.sends) || !hasLine(h, it.date) }
+
+    /** [afterLanding] for a day page's read: a read of another day ends the saving, like a day without a line. */
+    fun afterPageLanding(s: LogSaving?, day: FoodDay, today: String): LogSaving? = landed(s) {
+        it.date != day.date || day.logStatus == sentStatus(it.sends) || pageLineOf(day, today) == null
+    }
+
+    private fun landed(s: LogSaving?, over: (LogSaving) -> Boolean): LogSaving? = when (s?.phase) {
         null -> null
         LogPhase.READING, LogPhase.READ_FAILED -> null
         LogPhase.SAVING -> s
-        LogPhase.SAVE_FAILED -> if (saysSent(h, s.date, s.sends) || !hasLine(h, s.date)) null else s
+        LogPhase.SAVE_FAILED -> if (over(s)) null else s
     }
+
+    private fun sentStatus(sends: LogSend): LogStatus = if (sends == LogSend.COMPLETE) LogStatus.CONFIRMED else LogStatus.MARKED
 
     /** The day of the answer has a line (not today, not gone, not ENOUGH): a failure of a day without one ends for good, it may not come back. */
     private fun hasLine(h: TargetHistory, date: String): Boolean {

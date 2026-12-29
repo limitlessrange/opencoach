@@ -243,6 +243,10 @@ describe("Week: generating polls every 3 s and stops on unmount", () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "Neem dit plan" })).toBeInTheDocument());
+    // #214: the next week's read follows the draft's answer; let it go out before the page leaves
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
     unmount();
     const afterUnmount = fetch.calls().length;
     await act(async () => {

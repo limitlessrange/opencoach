@@ -3,6 +3,7 @@ package dev.opencoach.core.journal
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.effect.port.InsightsQueries
+import dev.opencoach.core.journal.port.ClosedQuestionQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository
 import java.time.Clock
@@ -20,6 +21,7 @@ class JournalService(
     private val repo: JournalRepository,
     private val queries: JournalQueries,
     private val sessions: InsightsQueries,
+    private val answered: ClosedQuestionQueries,
     private val clock: Clock,
     private val zone: ZoneId,
 ) {
@@ -119,9 +121,20 @@ class JournalService(
         candidates(r).firstOrNull { it.id == id }
             ?: throw NoMomentException("No open moment $id")
 
+    /**
+     * The open moments minus those Energie already has an answer to (ADR 0034 section 20.6). Only for the list: [openCandidate] still finds such a moment, so
+     * a label or a dismiss from a second device that still shows it is kept.
+     */
+    private fun listed(r: Request): List<MomentCandidate> {
+        val open = candidates(r)
+        if (open.isEmpty()) return open
+        val closed = answered.closedSpans(r.userId, r.yesterday.minusDays(1), r.today)
+        return open.filter { c -> closed.none { SameMoment.of(c.start, c.end, it.start, it.end) } }
+    }
+
     private fun journal(r: Request): Journal {
         val entries = repo.entriesIn(r.userId, r.yesterday, r.today).sortedBy { it.item.ordinal }
-        val open = candidates(r)
+        val open = listed(r)
         val span = MomentDetector.heartRateSpan(open, zone)
         val samples = if (span == null) emptyList() else queries.heartRateSamples(r.userId, span.start, span.end)
         val moments = open.map { c ->

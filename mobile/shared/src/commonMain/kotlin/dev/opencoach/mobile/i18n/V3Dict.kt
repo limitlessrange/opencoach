@@ -207,6 +207,101 @@ class V3Dict(
     val back: (to: String) -> String,
     val spoken: (stair: String, s1: String?, s2: String, p: String, r: String, s: String) -> String,
     val answerSpoken: (domain: String, word: String, core: String) -> String,
+    // domain pages
+    val domainLede: String,
+    val recoveryWhat: String,
+    val sleepWhat: String,
+    // The words of one screen each, in a class of their own: one constructor takes at most 255 arguments on the JVM (#163).
+    // Call sites keep reading `lang.v3.<word>`: the properties below forward.
+    private val cijfers: V3Cijfers,
+    private val healPage: V3HealPage,
+    private val verloop: V3Verloop,
+) {
+    val cijfersTitle: String get() = cijfers.cijfersTitle
+    val cijfersTail: String get() = cijfers.cijfersTail
+    val cijfersSub: (date: String) -> String get() = cijfers.cijfersSub
+    val ourScore: String get() = cijfers.ourScore
+    val outOf100: String get() = cijfers.outOf100
+    val thresholds: List<String> get() = cijfers.thresholds
+    val capSentence: (score: String, base: String, n: Int, final: String?) -> String get() = cijfers.capSentence
+    val capWeek: (score: String, base: String, final: String) -> String get() = cijfers.capWeek
+    val againstNormal: String get() = cijfers.againstNormal
+    val sourceGarmin: String get() = cijfers.sourceGarmin
+    val sourceOurs: String get() = cijfers.sourceOurs
+    val sourceLog: String get() = cijfers.sourceLog
+    val placeWord: (below: Boolean?, low: String, high: String) -> String get() = cijfers.placeWord
+    val spotRowDetail: (healing: String, usual: String?, earlier: Int) -> String get() = cijfers.spotRowDetail
+    val sleepNeedLine: (need: String, percent: String?, debt: String?) -> String get() = cijfers.sleepNeedLine
+    val sleepScoreName: String get() = cijfers.sleepScoreName
+    val sleepName: String get() = cijfers.sleepName
+    val stressName: String get() = cijfers.stressName
+    val stressNote: (n: Int) -> String get() = cijfers.stressNote
+    val load7: String get() = cijfers.load7
+    val loadAvgWeek: String get() = cijfers.loadAvgWeek
+    val loadNormalWeek: (weeks: Int) -> String get() = cijfers.loadNormalWeek
+    val loadUnmeasured: String get() = cijfers.loadUnmeasured
+    val intensityMinutes: String get() = cijfers.intensityMinutes
+    val intensityOf: (total: String, goal: String?) -> String get() = cijfers.intensityOf
+    val loadTakeaway: (PerformingState?) -> String get() = cijfers.loadTakeaway
+    val loadWhat: String get() = cijfers.loadWhat
+    val loadLegend7: (v: String) -> String get() = cijfers.loadLegend7
+    val loadLegendAvg: (v: String) -> String get() = cijfers.loadLegendAvg
+    val vo2Takeaway: (value: String, steady: Boolean, up: Boolean) -> String get() = cijfers.vo2Takeaway
+    val vo2Text: String get() = cijfers.vo2Text
+    val fitnessAge: String get() = cijfers.fitnessAge
+    val fitnessAgeValue: (age: String, real: String?) -> String get() = cijfers.fitnessAgeValue
+    val methodTitle: String get() = cijfers.methodTitle
+    val method: List<Pair<String, String>> get() = cijfers.method
+    val methodFoot: String get() = cijfers.methodFoot
+    val watZieJe: String get() = cijfers.watZieJe
+    val since: (weekday: String, date: String) -> String get() = healPage.since
+    val healLede: (day: Int) -> String get() = healPage.healLede
+    val healLedeTail: (range: String?) -> String get() = healPage.healLedeTail
+    val healReported: (answer: String) -> String get() = healPage.healReported
+    val curveTakeaway: (earlier: Int, usual: String?) -> String get() = healPage.curveTakeaway
+    val curveWhat: String get() = healPage.curveWhat
+    val curveAxis: String get() = healPage.curveAxis
+    val severityAxis: List<String> get() = healPage.severityAxis
+    val todayQ: String get() = healPage.todayQ
+    val usuallyGoneLabel: String get() = healPage.usuallyGoneLabel
+    val healQuestion: (part: String) -> String get() = healPage.healQuestion
+    val together: String get() = healPage.together
+    val fromLog: String get() = healPage.fromLog
+    val patternLine: (sport: String, worse: Boolean) -> String get() = healPage.patternLine
+    val patternCount: (n: Int, of: Int) -> String get() = healPage.patternCount
+    val physio: String get() = healPage.physio
+    val reported: String get() = healPage.reported
+    val withSession: String get() = healPage.withSession
+    val notAnswered: String get() = healPage.notAnswered
+    val rest: String get() = healPage.rest
+    val earlier: String get() = healPage.earlier
+    val earlierCount: (n: Int) -> String get() = healPage.earlierCount
+    val earlierCountClosed: (n: Int) -> String get() = healPage.earlierCountClosed
+    val days: (n: Int) -> String get() = healPage.days
+    val verloopTop: (week: Int) -> String get() = verloop.verloopTop
+    val verloopLede: (performing: String?, recovery: String?, shortNights: Int?) -> String get() = verloop.verloopLede
+    val slopeTitle: String get() = verloop.slopeTitle
+    val slopeSub: String get() = verloop.slopeSub
+    val slopeNames: Map<SlopeMetric, Pair<String, String>> get() = verloop.slopeNames
+    val slopeNow: String get() = verloop.slopeNow
+    val slopeTakeaway: (changed: List<String>, anyStable: Boolean) -> String get() = verloop.slopeTakeaway
+    val slopeChange: (SlopeMetric, TrendDirection) -> String get() = verloop.slopeChange
+    val slopeWhat: (period: String) -> String get() = verloop.slopeWhat
+    val perWeek: String get() = verloop.perWeek
+    val perWeekSub: String get() = verloop.perWeekSub
+    val thisWeek: String get() = verloop.thisWeek
+    val lastWeek: String get() = verloop.lastWeek
+    val weekNumber: (n: Int) -> String get() = verloop.weekNumber
+    val recoveredMornings: (n: Int, of: Int) -> String get() = verloop.recoveredMornings
+    val shortNights: (n: Int) -> String get() = verloop.shortNights
+    val verloopSport: (sport: String, n: Int, km: String?, load: String?) -> List<String> get() = verloop.verloopSport
+    val verloopMoreSports: (n: Int) -> String get() = verloop.verloopMoreSports
+    val perDay: String get() = verloop.perDay
+    val perDaySub: String get() = verloop.perDaySub
+}
+
+/** The words of Alle cijfers and the method. */
+class V3Cijfers(
     // Alle cijfers
     val cijfersTitle: String,
     val cijfersTail: String,
@@ -247,10 +342,10 @@ class V3Dict(
     val method: List<Pair<String, String>>,
     val methodFoot: String,
     val watZieJe: String,
-    // domain pages
-    val domainLede: String,
-    val recoveryWhat: String,
-    val sleepWhat: String,
+)
+
+/** The words of one spot's healing page. */
+class V3HealPage(
     // healing page
     val since: (weekday: String, date: String) -> String,
     val healLede: (day: Int) -> String,
@@ -277,6 +372,10 @@ class V3Dict(
     /** The earlier-times aside of a spot that is not open: no "usually" (that word explains the open spot's band). */
     val earlierCountClosed: (n: Int) -> String,
     val days: (n: Int) -> String,
+)
+
+/** The words of Verloop's head, slopes and week list. */
+class V3Verloop(
     // Verloop
     val verloopTop: (week: Int) -> String,
     val verloopLede: (performing: String?, recovery: String?, shortNights: Int?) -> String,
@@ -507,124 +606,130 @@ val NlV3 = V3Dict(
     back = { "‹ $it" },
     spoken = { stair, s1, s2, p, r, s -> listOfNotNull("$stair.", s1, s2, "Presteren: $p.", "Herstel: $r.", "Slaap en stress: $s.").joinToString(" ") },
     answerSpoken = { d, w, c -> "$d: $w. $c" },
-    cijfersTitle = "Alle cijfers",
-    cijfersTail = " en de methode",
-    cijfersSub = { "$it, na je laatste slaap. Elk getal met je normaal en waar het vandaan komt." },
-    ourScore = "onze score, niet die van Garmin",
-    outOf100 = "van 100",
-    thresholds = listOf("onder 50 · Rustige dag", "50–74 · Gewone dag", "75+ · Goed om te gaan"),
-    capSentence = { score, base, n, final ->
-        "$score geeft $base." + if (final != null) " ${if (n == 1) "Eén signaal" else if (n == 2) "Twee signalen" else "$n signalen"} ${if (n == 1) "maakt" else "maken"} het $final." else ""
-    },
-    capWeek = { score, base, final -> "$score geeft $base. Je weekoordeel maakt het $final." },
-    againstNormal = "tegen je normaal, 28 dagen",
-    sourceGarmin = "Garmin",
-    sourceOurs = "onze berekening",
-    sourceLog = "jouw log",
-    placeWord = { below, l, h -> "${when (below) { true -> "onder normaal"; false -> "boven normaal"; null -> "binnen normaal" }} · $l–$h" },
-    spotRowDetail = { h, u, e -> h + (if (u != null) " · bij jou meestal $u dagen" else "") + (if (e > 0) " ($e keer eerder)" else "") },
-    sleepNeedLine = { n, p, d -> "nodig volgens Garmin $n" + (if (p != null) " ($p$NB%)" else "") + (if (d != null) " · 7 dagen −$d" else "") },
-    sleepScoreName = "Slaapscore",
-    sleepName = "Slaap",
-    stressName = "Stress tot nu toe",
-    stressNote = { n -> "gemiddeld vandaag · $n eerdere dagen om deze tijd" },
-    load7 = "Belasting 7 dagen",
-    loadAvgWeek = "Gemiddelde week, 4 weken",
-    loadNormalWeek = { "Je normale week ($it weken)" },
-    loadUnmeasured = "Trainingen zonder belasting-cijfer",
-    intensityMinutes = "Intensiteitsminuten, 7 dagen",
-    intensityOf = { t, g -> if (g == null) t else "$t van $g" },
-    loadTakeaway = { s ->
-        when (s) {
-            PerformingState.BUILDING -> "Je laatste 7 dagen liggen boven je normale week."
-            PerformingState.MUCH_MORE -> "Je laatste 7 dagen liggen ver boven je normale week."
-            PerformingState.LOWER -> "Je laatste 7 dagen liggen onder je normale week."
-            PerformingState.NO_TRAINING -> "In 4 weken zag je horloge geen training."
-            else -> "Je laatste 7 dagen liggen binnen je normale week."
-        }
-    },
-    loadWhat = "Staafjes zijn trainingen. De dikke lijn telt steeds de laatste 7 dagen op, de stippellijn is je gemiddelde week over 4 weken. Twee lijnen, geen ratio: een ratio voorspelt blessures niet.",
-    loadLegend7 = { "7 dagen $it" },
-    loadLegendAvg = { "gem. week $it" },
-    vo2Takeaway = { v, steady, up -> "VO2 max $v: " + if (steady) "gelijk in 12 weken." else if (up) "hoger dan 12 weken geleden." else "lager dan 12 weken geleden." },
-    vo2Text = "Hoe goed je lijf zuurstof gebruikt. Hij beweegt langzaam; pas 1 punt in 12 weken telt.",
-    fitnessAge = "Fitnessleeftijd",
-    fitnessAgeValue = { a, r -> if (r == null) a else "$a (je bent $r)" },
-    methodTitle = "Methode",
-    method = listOf(
-        "Jouw normaal" to " = je gemiddelde over 28 dagen ± de spreiding. Herstel vanaf 14 dagen, je normale week vanaf 28 dagen. Slaap vanaf de eerste dag (Garmin's slaapbehoefte).",
-        "Herstel" to ": Hersteld = HRV, rusthartslag en Body Battery in orde; Nog bezig = één of twee niet; Achter = alle drie niet, of één heel ver buiten je normaal. In orde = niet aan de slechte kant van je normaal en niet duidelijk slechter dan je laatste 7 dagen.",
-        "Presteren" to ": je 7 dagen tegen je normale week (middelste helft van je laatste 8 weken). Meer is niet beter: 'veel meer dan normaal' staat altijd naast je advies.",
-        "Lichaam" to " = wat jij logt. 'Meestal' is jouw eigen mediaan, pas vanaf 3 eerdere keren.",
+    cijfers = V3Cijfers(
+        cijfersTitle = "Alle cijfers",
+        cijfersTail = " en de methode",
+        cijfersSub = { "$it, na je laatste slaap. Elk getal met je normaal en waar het vandaan komt." },
+        ourScore = "onze score, niet die van Garmin",
+        outOf100 = "van 100",
+        thresholds = listOf("onder 50 · Rustige dag", "50–74 · Gewone dag", "75+ · Goed om te gaan"),
+        capSentence = { score, base, n, final ->
+            "$score geeft $base." + if (final != null) " ${if (n == 1) "Eén signaal" else if (n == 2) "Twee signalen" else "$n signalen"} ${if (n == 1) "maakt" else "maken"} het $final." else ""
+        },
+        capWeek = { score, base, final -> "$score geeft $base. Je weekoordeel maakt het $final." },
+        againstNormal = "tegen je normaal, 28 dagen",
+        sourceGarmin = "Garmin",
+        sourceOurs = "onze berekening",
+        sourceLog = "jouw log",
+        placeWord = { below, l, h -> "${when (below) { true -> "onder normaal"; false -> "boven normaal"; null -> "binnen normaal" }} · $l–$h" },
+        spotRowDetail = { h, u, e -> h + (if (u != null) " · bij jou meestal $u dagen" else "") + (if (e > 0) " ($e keer eerder)" else "") },
+        sleepNeedLine = { n, p, d -> "nodig volgens Garmin $n" + (if (p != null) " ($p$NB%)" else "") + (if (d != null) " · 7 dagen −$d" else "") },
+        sleepScoreName = "Slaapscore",
+        sleepName = "Slaap",
+        stressName = "Stress tot nu toe",
+        stressNote = { n -> "gemiddeld vandaag · $n eerdere dagen om deze tijd" },
+        load7 = "Belasting 7 dagen",
+        loadAvgWeek = "Gemiddelde week, 4 weken",
+        loadNormalWeek = { "Je normale week ($it weken)" },
+        loadUnmeasured = "Trainingen zonder belasting-cijfer",
+        intensityMinutes = "Intensiteitsminuten, 7 dagen",
+        intensityOf = { t, g -> if (g == null) t else "$t van $g" },
+        loadTakeaway = { s ->
+            when (s) {
+                PerformingState.BUILDING -> "Je laatste 7 dagen liggen boven je normale week."
+                PerformingState.MUCH_MORE -> "Je laatste 7 dagen liggen ver boven je normale week."
+                PerformingState.LOWER -> "Je laatste 7 dagen liggen onder je normale week."
+                PerformingState.NO_TRAINING -> "In 4 weken zag je horloge geen training."
+                else -> "Je laatste 7 dagen liggen binnen je normale week."
+            }
+        },
+        loadWhat = "Staafjes zijn trainingen. De dikke lijn telt steeds de laatste 7 dagen op, de stippellijn is je gemiddelde week over 4 weken. Twee lijnen, geen ratio: een ratio voorspelt blessures niet.",
+        loadLegend7 = { "7 dagen $it" },
+        loadLegendAvg = { "gem. week $it" },
+        vo2Takeaway = { v, steady, up -> "VO2 max $v: " + if (steady) "gelijk in 12 weken." else if (up) "hoger dan 12 weken geleden." else "lager dan 12 weken geleden." },
+        vo2Text = "Hoe goed je lijf zuurstof gebruikt. Hij beweegt langzaam; pas 1 punt in 12 weken telt.",
+        fitnessAge = "Fitnessleeftijd",
+        fitnessAgeValue = { a, r -> if (r == null) a else "$a (je bent $r)" },
+        methodTitle = "Methode",
+        method = listOf(
+            "Jouw normaal" to " = je gemiddelde over 28 dagen ± de spreiding. Herstel vanaf 14 dagen, je normale week vanaf 28 dagen. Slaap vanaf de eerste dag (Garmin's slaapbehoefte).",
+            "Herstel" to ": Hersteld = HRV, rusthartslag en Body Battery in orde; Nog bezig = één of twee niet; Achter = alle drie niet, of één heel ver buiten je normaal. In orde = niet aan de slechte kant van je normaal en niet duidelijk slechter dan je laatste 7 dagen.",
+            "Presteren" to ": je 7 dagen tegen je normale week (middelste helft van je laatste 8 weken). Meer is niet beter: 'veel meer dan normaal' staat altijd naast je advies.",
+            "Lichaam" to " = wat jij logt. 'Meestal' is jouw eigen mediaan, pas vanaf 3 eerdere keren.",
+        ),
+        methodFoot = "Vaste regels, geen AI. Verbanden, geen diagnose. Twijfel je over pijn, vraag een fysio of huisarts.",
+        watZieJe = "Wat zie je?",
     ),
-    methodFoot = "Vaste regels, geen AI. Verbanden, geen diagnose. Twijfel je over pijn, vraag een fysio of huisarts.",
-    watZieJe = "Wat zie je?",
     domainLede = "Dezelfde woorden als op Vandaag; hier met de cijfers erachter.",
     recoveryWhat = "Elke stip is een dag; het vlak in dezelfde kleur is jouw normaal over 28 dagen. Vandaag is de grote stip.",
     sleepWhat = "Elke staaf is je slaap van één dag; de stippellijn is wat je lijf volgens Garmin nodig had.",
-    since = { w, d -> "sinds $w $d" },
-    healLede = { "Dag$NB$it." },
-    healLedeTail = { r -> if (r != null) " Bij jou meestal weg na $r dagen." else " We volgen het mee." },
-    healReported = { "Gisteren meldde je $it." },
-    curveTakeaway = { e, u ->
-        if (u != null) "Het grijze vlak: daar was het de $e keer hiervoor meestal over." else if (e > 0) "De ${e + 1}e keer dat we dit volgen." else "De eerste keer dat we dit volgen."
-    },
-    curveWhat = "De dikke lijn met rondjes is deze keer, per dag hoe het voelde. Het grijze vlak is wanneer het bij jou meestal over was.",
-    curveAxis = "dagen sinds het begin →",
-    severityAxis = listOf("weg", "licht", "matig", "ernstig"),
-    todayQ = "vandaag?",
-    usuallyGoneLabel = "meestal weg",
-    healQuestion = { "Hoe is je $it vandaag?" },
-    together = "Wat bij jou samenvalt",
-    fromLog = "uit je lichaamslog",
-    patternLine = { s, w -> if (w) "Na $s meld je vaker 'slechter'." else "Na $s meld je vaker 'beter'." },
-    patternCount = { n, of -> "$n van $of keer · een verband, geen bewijs" },
-    physio = "Wordt het erger, of is het na 7 dagen niet weg? Vraag dan een fysiotherapeut of je huisarts.",
-    reported = "Wat je meldde",
-    withSession = "met je training van die dag",
-    notAnswered = "Nog niet ingevuld",
-    rest = "rust",
-    earlier = "Eerdere keren",
-    earlierCount = { "$it${NB}keer · daarom${NB}'meestal'" },
-    earlierCountClosed = { "$it${NB}keer" },
-    days = { if (it == 1) "1 dag" else "$it dagen" },
-    verloopTop = { "week $it" },
-    verloopLede = { p, r, s ->
-        val parts = listOfNotNull(p?.lowercase(), r?.let { "herstel ${it.lowercase()}" }, s?.let { if (it == 0) "nooit kort geslapen" else if (it == 1) "1 keer kort geslapen" else "$it keer kort geslapen" })
-        if (parts.isEmpty()) "Deze week." else "Deze week: " + parts.joinToString(", ") + "."
-    },
-    slopeTitle = "Jij nu, en 4 weken geleden",
-    slopeSub = "7 dagen gemiddeld",
-    slopeNames = mapOf(
-        SlopeMetric.RESTING_HR to ("Rusthartslag" to "bpm"), SlopeMetric.HRV to ("HRV" to "ms"), SlopeMetric.VO2_MAX to ("VO2 max" to "Garmin"),
-        SlopeMetric.SLEEP_DURATION to ("Slaap" to "per dag"), SlopeMetric.PAIN_DAYS to ("Pijndagen" to "per 4 weken"),
+    healPage = V3HealPage(
+        since = { w, d -> "sinds $w $d" },
+        healLede = { "Dag$NB$it." },
+        healLedeTail = { r -> if (r != null) " Bij jou meestal weg na $r dagen." else " We volgen het mee." },
+        healReported = { "Gisteren meldde je $it." },
+        curveTakeaway = { e, u ->
+            if (u != null) "Het grijze vlak: daar was het de $e keer hiervoor meestal over." else if (e > 0) "De ${e + 1}e keer dat we dit volgen." else "De eerste keer dat we dit volgen."
+        },
+        curveWhat = "De dikke lijn met rondjes is deze keer, per dag hoe het voelde. Het grijze vlak is wanneer het bij jou meestal over was.",
+        curveAxis = "dagen sinds het begin →",
+        severityAxis = listOf("weg", "licht", "matig", "ernstig"),
+        todayQ = "vandaag?",
+        usuallyGoneLabel = "meestal weg",
+        healQuestion = { "Hoe is je $it vandaag?" },
+        together = "Wat bij jou samenvalt",
+        fromLog = "uit je lichaamslog",
+        patternLine = { s, w -> if (w) "Na $s meld je vaker 'slechter'." else "Na $s meld je vaker 'beter'." },
+        patternCount = { n, of -> "$n van $of keer · een verband, geen bewijs" },
+        physio = "Wordt het erger, of is het na 7 dagen niet weg? Vraag dan een fysiotherapeut of je huisarts.",
+        reported = "Wat je meldde",
+        withSession = "met je training van die dag",
+        notAnswered = "Nog niet ingevuld",
+        rest = "rust",
+        earlier = "Eerdere keren",
+        earlierCount = { "$it${NB}keer · daarom${NB}'meestal'" },
+        earlierCountClosed = { "$it${NB}keer" },
+        days = { if (it == 1) "1 dag" else "$it dagen" },
     ),
-    slopeNow = "nu",
-    slopeTakeaway = { changed, stable ->
-        if (changed.isEmpty()) "Alles is gelijk aan 4 weken geleden."
-        else "Vergeleken met 4 weken geleden: " + changed.joinToString(" en ") + "." + if (stable) " De rest is gelijk." else ""
-    },
-    slopeChange = { m, d ->
-        when (m) {
-            SlopeMetric.RESTING_HR -> "je rusthartslag is " + (if (d == TrendDirection.UP) "hoger" else "lager")
-            SlopeMetric.HRV -> "je HRV is " + (if (d == TrendDirection.UP) "hoger" else "lager")
-            SlopeMetric.VO2_MAX -> "je VO2 max is " + (if (d == TrendDirection.UP) "hoger" else "lager")
-            SlopeMetric.SLEEP_DURATION -> "je slaapt " + (if (d == TrendDirection.UP) "langer" else "korter")
-            else -> "je had " + (if (d == TrendDirection.UP) "meer" else "minder") + " pijndagen"
-        }
-    },
-    slopeWhat = { "Links het gemiddelde van $it, rechts van de laatste 7 dagen. Jij tegenover jezelf, nooit tegenover anderen." },
-    perWeek = "Per week",
-    perWeekSub = "dezelfde drie antwoorden en je weekoordeel",
-    thisWeek = "Deze week",
-    lastWeek = "Vorige week",
-    weekNumber = { "Week $it" },
-    recoveredMornings = { n, of -> "$n van $of ochtenden hersteld" },
-    shortNights = { if (it == 0) "nooit kort geslapen" else if (it == 1) "1 keer kort geslapen" else "$it keer kort geslapen" },
-    verloopSport = { sport, n, km, load -> listOfNotNull("$sport $n${NB}keer", km?.let { "$it${NB}km" }, load?.let { "belasting $it" }) },
-    verloopMoreSports = { "+$it andere" },
-    perDay = "Per dag",
-    perDaySub = "sport · gereedheid",
+    verloop = V3Verloop(
+        verloopTop = { "week $it" },
+        verloopLede = { p, r, s ->
+            val parts = listOfNotNull(p?.lowercase(), r?.let { "herstel ${it.lowercase()}" }, s?.let { if (it == 0) "nooit kort geslapen" else if (it == 1) "1 keer kort geslapen" else "$it keer kort geslapen" })
+            if (parts.isEmpty()) "Deze week." else "Deze week: " + parts.joinToString(", ") + "."
+        },
+        slopeTitle = "Jij nu, en 4 weken geleden",
+        slopeSub = "7 dagen gemiddeld",
+        slopeNames = mapOf(
+            SlopeMetric.RESTING_HR to ("Rusthartslag" to "bpm"), SlopeMetric.HRV to ("HRV" to "ms"), SlopeMetric.VO2_MAX to ("VO2 max" to "Garmin"),
+            SlopeMetric.SLEEP_DURATION to ("Slaap" to "per dag"), SlopeMetric.PAIN_DAYS to ("Pijndagen" to "per 4 weken"),
+        ),
+        slopeNow = "nu",
+        slopeTakeaway = { changed, stable ->
+            if (changed.isEmpty()) "Alles is gelijk aan 4 weken geleden."
+            else "Vergeleken met 4 weken geleden: " + changed.joinToString(" en ") + "." + if (stable) " De rest is gelijk." else ""
+        },
+        slopeChange = { m, d ->
+            when (m) {
+                SlopeMetric.RESTING_HR -> "je rusthartslag is " + (if (d == TrendDirection.UP) "hoger" else "lager")
+                SlopeMetric.HRV -> "je HRV is " + (if (d == TrendDirection.UP) "hoger" else "lager")
+                SlopeMetric.VO2_MAX -> "je VO2 max is " + (if (d == TrendDirection.UP) "hoger" else "lager")
+                SlopeMetric.SLEEP_DURATION -> "je slaapt " + (if (d == TrendDirection.UP) "langer" else "korter")
+                else -> "je had " + (if (d == TrendDirection.UP) "meer" else "minder") + " pijndagen"
+            }
+        },
+        slopeWhat = { "Links het gemiddelde van $it, rechts van de laatste 7 dagen. Jij tegenover jezelf, nooit tegenover anderen." },
+        perWeek = "Per week",
+        perWeekSub = "antwoorden en oordeel",
+        thisWeek = "Deze week",
+        lastWeek = "Vorige week",
+        weekNumber = { "Week $it" },
+        recoveredMornings = { n, of -> "$n van $of ochtenden hersteld" },
+        shortNights = { if (it == 0) "nooit kort geslapen" else if (it == 1) "1 keer kort geslapen" else "$it keer kort geslapen" },
+        verloopSport = { sport, n, km, load -> listOfNotNull("$sport $n${NB}keer", km?.let { "$it${NB}km" }, load?.let { "belasting $it" }) },
+        verloopMoreSports = { "+$it andere" },
+        perDay = "Per dag",
+        perDaySub = "sport · gereedheid",
+    ),
 )
 
 val EnV3 = V3Dict(
@@ -830,124 +935,130 @@ val EnV3 = V3Dict(
     back = { "‹ $it" },
     spoken = { stair, s1, s2, p, r, s -> listOfNotNull("$stair.", s1, s2, "Performance: $p.", "Recovery: $r.", "Sleep and stress: $s.").joinToString(" ") },
     answerSpoken = { d, w, c -> "$d: $w. $c" },
-    cijfersTitle = "All numbers",
-    cijfersTail = " and the method",
-    cijfersSub = { "$it, after your last sleep. Every number with your normal and where it comes from." },
-    ourScore = "our score, not Garmin's",
-    outOf100 = "of 100",
-    thresholds = listOf("below 50 · Easy day", "50–74 · Normal day", "75+ · Good to go"),
-    capSentence = { score, base, n, final ->
-        "$score gives $base." + if (final != null) " ${if (n == 1) "One signal" else if (n == 2) "Two signals" else "$n signals"} ${if (n == 1) "makes" else "make"} it $final." else ""
-    },
-    capWeek = { score, base, final -> "$score gives $base. Your weekly verdict makes it $final." },
-    againstNormal = "against your normal, 28 days",
-    sourceGarmin = "Garmin",
-    sourceOurs = "our calculation",
-    sourceLog = "your log",
-    placeWord = { below, l, h -> "${when (below) { true -> "below normal"; false -> "above normal"; null -> "within normal" }} · $l–$h" },
-    spotRowDetail = { h, u, e -> h + (if (u != null) " · for you usually $u days" else "") + (if (e > 0) " ($e times before)" else "") },
-    sleepNeedLine = { n, p, d -> "needed according to Garmin $n" + (if (p != null) " ($p$NB%)" else "") + (if (d != null) " · 7 days −$d" else "") },
-    sleepScoreName = "Sleep score",
-    sleepName = "Sleep",
-    stressName = "Stress so far",
-    stressNote = { n -> "average today · $n earlier days at this time" },
-    load7 = "Load 7 days",
-    loadAvgWeek = "Average week, 4 weeks",
-    loadNormalWeek = { "Your usual week ($it weeks)" },
-    loadUnmeasured = "Workouts without a load value",
-    intensityMinutes = "Intensity minutes, 7 days",
-    intensityOf = { t, g -> if (g == null) t else "$t of $g" },
-    loadTakeaway = { s ->
-        when (s) {
-            PerformingState.BUILDING -> "Your last 7 days are above your usual week."
-            PerformingState.MUCH_MORE -> "Your last 7 days are far above your usual week."
-            PerformingState.LOWER -> "Your last 7 days are below your usual week."
-            PerformingState.NO_TRAINING -> "Your watch saw no workout in 4 weeks."
-            else -> "Your last 7 days are within your usual week."
-        }
-    },
-    loadWhat = "Bars are workouts. The thick line adds up the last 7 days, the dotted line is your average week over 4 weeks. Two lines, no ratio: a ratio does not predict injuries.",
-    loadLegend7 = { "7 days $it" },
-    loadLegendAvg = { "avg. week $it" },
-    vo2Takeaway = { v, steady, up -> "VO2 max $v: " + if (steady) "the same for 12 weeks." else if (up) "higher than 12 weeks ago." else "lower than 12 weeks ago." },
-    vo2Text = "How well your body uses oxygen. It moves slowly; only 1 point in 12 weeks counts.",
-    fitnessAge = "Fitness age",
-    fitnessAgeValue = { a, r -> if (r == null) a else "$a (you are $r)" },
-    methodTitle = "Method",
-    method = listOf(
-        "Your normal" to " = your average over 28 days ± the spread. Recovery from 14 days, your usual week from 28 days. Sleep from the first day (Garmin's sleep need).",
-        "Recovery" to ": Recovered = HRV, resting heart rate and Body Battery in order; Still recovering = one or two not; Behind = all three not, or one far outside your normal. In order = not on the wrong side of your normal and not clearly worse than your last 7 days.",
-        "Performance" to ": your 7 days against your usual week (middle half of your last 8 weeks). More is not better: 'much more than usual' always sits next to your advice.",
-        "Body" to " = what you log. 'Usually' is your own median, only from 3 earlier times.",
+    cijfers = V3Cijfers(
+        cijfersTitle = "All numbers",
+        cijfersTail = " and the method",
+        cijfersSub = { "$it, after your last sleep. Every number with your normal and where it comes from." },
+        ourScore = "our score, not Garmin's",
+        outOf100 = "of 100",
+        thresholds = listOf("below 50 · Easy day", "50–74 · Normal day", "75+ · Good to go"),
+        capSentence = { score, base, n, final ->
+            "$score gives $base." + if (final != null) " ${if (n == 1) "One signal" else if (n == 2) "Two signals" else "$n signals"} ${if (n == 1) "makes" else "make"} it $final." else ""
+        },
+        capWeek = { score, base, final -> "$score gives $base. Your weekly verdict makes it $final." },
+        againstNormal = "against your normal, 28 days",
+        sourceGarmin = "Garmin",
+        sourceOurs = "our calculation",
+        sourceLog = "your log",
+        placeWord = { below, l, h -> "${when (below) { true -> "below normal"; false -> "above normal"; null -> "within normal" }} · $l–$h" },
+        spotRowDetail = { h, u, e -> h + (if (u != null) " · for you usually $u days" else "") + (if (e > 0) " ($e times before)" else "") },
+        sleepNeedLine = { n, p, d -> "needed according to Garmin $n" + (if (p != null) " ($p$NB%)" else "") + (if (d != null) " · 7 days −$d" else "") },
+        sleepScoreName = "Sleep score",
+        sleepName = "Sleep",
+        stressName = "Stress so far",
+        stressNote = { n -> "average today · $n earlier days at this time" },
+        load7 = "Load 7 days",
+        loadAvgWeek = "Average week, 4 weeks",
+        loadNormalWeek = { "Your usual week ($it weeks)" },
+        loadUnmeasured = "Workouts without a load value",
+        intensityMinutes = "Intensity minutes, 7 days",
+        intensityOf = { t, g -> if (g == null) t else "$t of $g" },
+        loadTakeaway = { s ->
+            when (s) {
+                PerformingState.BUILDING -> "Your last 7 days are above your usual week."
+                PerformingState.MUCH_MORE -> "Your last 7 days are far above your usual week."
+                PerformingState.LOWER -> "Your last 7 days are below your usual week."
+                PerformingState.NO_TRAINING -> "Your watch saw no workout in 4 weeks."
+                else -> "Your last 7 days are within your usual week."
+            }
+        },
+        loadWhat = "Bars are workouts. The thick line adds up the last 7 days, the dotted line is your average week over 4 weeks. Two lines, no ratio: a ratio does not predict injuries.",
+        loadLegend7 = { "7 days $it" },
+        loadLegendAvg = { "avg. week $it" },
+        vo2Takeaway = { v, steady, up -> "VO2 max $v: " + if (steady) "the same for 12 weeks." else if (up) "higher than 12 weeks ago." else "lower than 12 weeks ago." },
+        vo2Text = "How well your body uses oxygen. It moves slowly; only 1 point in 12 weeks counts.",
+        fitnessAge = "Fitness age",
+        fitnessAgeValue = { a, r -> if (r == null) a else "$a (you are $r)" },
+        methodTitle = "Method",
+        method = listOf(
+            "Your normal" to " = your average over 28 days ± the spread. Recovery from 14 days, your usual week from 28 days. Sleep from the first day (Garmin's sleep need).",
+            "Recovery" to ": Recovered = HRV, resting heart rate and Body Battery in order; Still recovering = one or two not; Behind = all three not, or one far outside your normal. In order = not on the wrong side of your normal and not clearly worse than your last 7 days.",
+            "Performance" to ": your 7 days against your usual week (middle half of your last 8 weeks). More is not better: 'much more than usual' always sits next to your advice.",
+            "Body" to " = what you log. 'Usually' is your own median, only from 3 earlier times.",
+        ),
+        methodFoot = "Fixed rules, no AI. Associations, not a diagnosis. In doubt about pain, ask a physio or your GP.",
+        watZieJe = "What am I seeing?",
     ),
-    methodFoot = "Fixed rules, no AI. Associations, not a diagnosis. In doubt about pain, ask a physio or your GP.",
-    watZieJe = "What am I seeing?",
     domainLede = "The same words as on Today; here with the numbers behind them.",
     recoveryWhat = "Each dot is a day; the band in the same colour is your normal over 28 days. Today is the big dot.",
     sleepWhat = "Each bar is one day's sleep; the dotted line is what your body needed according to Garmin.",
-    since = { w, d -> "since $w $d" },
-    healLede = { "Day$NB$it." },
-    healLedeTail = { r -> if (r != null) " For you it usually goes after $r days." else " We keep track." },
-    healReported = { "Yesterday you reported $it." },
-    curveTakeaway = { e, u ->
-        if (u != null) "The grey area: where it was usually over the $e times before." else if (e > 0) "The ${ordinalEn(e + 1)} time we track this." else "The first time we track this."
-    },
-    curveWhat = "The thick line with circles is this time, how it felt each day. The grey area is when it was usually over for you.",
-    curveAxis = "days since it started →",
-    severityAxis = listOf("gone", "mild", "moderate", "severe"),
-    todayQ = "today?",
-    usuallyGoneLabel = "usually gone",
-    healQuestion = { "How is your $it today?" },
-    together = "What coincides for you",
-    fromLog = "from your body log",
-    patternLine = { s, w -> if (w) "After $s you report 'worse' more often." else "After $s you report 'better' more often." },
-    patternCount = { n, of -> "$n of $of times · an association, not proof" },
-    physio = "Getting worse, or not gone after 7 days? Then ask a physiotherapist or your GP.",
-    reported = "What you reported",
-    withSession = "with that day's workout",
-    notAnswered = "Not answered yet",
-    rest = "rest",
-    earlier = "Earlier times",
-    earlierCount = { "$it${NB}times · hence${NB}'usually'" },
-    earlierCountClosed = { "$it${NB}times" },
-    days = { if (it == 1) "1 day" else "$it days" },
-    verloopTop = { "week $it" },
-    verloopLede = { p, r, s ->
-        val parts = listOfNotNull(p?.lowercase(), r?.let { "recovery ${it.lowercase()}" }, s?.let { if (it == 0) "no short sleep" else if (it == 1) "1 short sleep" else "$it short sleeps" })
-        if (parts.isEmpty()) "This week." else "This week: " + parts.joinToString(", ") + "."
-    },
-    slopeTitle = "You now, and 4 weeks ago",
-    slopeSub = "7-day average",
-    slopeNames = mapOf(
-        SlopeMetric.RESTING_HR to ("Resting heart rate" to "bpm"), SlopeMetric.HRV to ("HRV" to "ms"), SlopeMetric.VO2_MAX to ("VO2 max" to "Garmin"),
-        SlopeMetric.SLEEP_DURATION to ("Sleep" to "per day"), SlopeMetric.PAIN_DAYS to ("Pain days" to "per 4 weeks"),
+    healPage = V3HealPage(
+        since = { w, d -> "since $w $d" },
+        healLede = { "Day$NB$it." },
+        healLedeTail = { r -> if (r != null) " For you it usually goes after $r days." else " We keep track." },
+        healReported = { "Yesterday you reported $it." },
+        curveTakeaway = { e, u ->
+            if (u != null) "The grey area: where it was usually over the $e times before." else if (e > 0) "The ${ordinalEn(e + 1)} time we track this." else "The first time we track this."
+        },
+        curveWhat = "The thick line with circles is this time, how it felt each day. The grey area is when it was usually over for you.",
+        curveAxis = "days since it started →",
+        severityAxis = listOf("gone", "mild", "moderate", "severe"),
+        todayQ = "today?",
+        usuallyGoneLabel = "usually gone",
+        healQuestion = { "How is your $it today?" },
+        together = "What coincides for you",
+        fromLog = "from your body log",
+        patternLine = { s, w -> if (w) "After $s you report 'worse' more often." else "After $s you report 'better' more often." },
+        patternCount = { n, of -> "$n of $of times · an association, not proof" },
+        physio = "Getting worse, or not gone after 7 days? Then ask a physiotherapist or your GP.",
+        reported = "What you reported",
+        withSession = "with that day's workout",
+        notAnswered = "Not answered yet",
+        rest = "rest",
+        earlier = "Earlier times",
+        earlierCount = { "$it${NB}times · hence${NB}'usually'" },
+        earlierCountClosed = { "$it${NB}times" },
+        days = { if (it == 1) "1 day" else "$it days" },
     ),
-    slopeNow = "now",
-    slopeTakeaway = { changed, stable ->
-        if (changed.isEmpty()) "Everything is the same as 4 weeks ago."
-        else "Compared with 4 weeks ago: " + changed.joinToString(" and ") + "." + if (stable) " The rest is the same." else ""
-    },
-    slopeChange = { m, d ->
-        when (m) {
-            SlopeMetric.RESTING_HR -> "your resting heart rate is " + (if (d == TrendDirection.UP) "higher" else "lower")
-            SlopeMetric.HRV -> "your HRV is " + (if (d == TrendDirection.UP) "higher" else "lower")
-            SlopeMetric.VO2_MAX -> "your VO2 max is " + (if (d == TrendDirection.UP) "higher" else "lower")
-            SlopeMetric.SLEEP_DURATION -> "you sleep " + (if (d == TrendDirection.UP) "longer" else "shorter")
-            else -> "you had " + (if (d == TrendDirection.UP) "more" else "fewer") + " pain days"
-        }
-    },
-    slopeWhat = { "Left the average of $it, right of the last 7 days. You against yourself, never against others." },
-    perWeek = "Per week",
-    perWeekSub = "the same three answers and your weekly verdict",
-    thisWeek = "This week",
-    lastWeek = "Last week",
-    weekNumber = { "Week $it" },
-    recoveredMornings = { n, of -> "$n of $of mornings recovered" },
-    shortNights = { if (it == 0) "no short sleep" else if (it == 1) "1 short sleep" else "$it short sleeps" },
-    verloopSport = { sport, n, km, load -> listOfNotNull("$sport ${if (n == 1) "once" else "$n${NB}times"}", km?.let { "$it${NB}km" }, load?.let { "load $it" }) },
-    verloopMoreSports = { "+$it more" },
-    perDay = "Per day",
-    perDaySub = "sport · readiness",
+    verloop = V3Verloop(
+        verloopTop = { "week $it" },
+        verloopLede = { p, r, s ->
+            val parts = listOfNotNull(p?.lowercase(), r?.let { "recovery ${it.lowercase()}" }, s?.let { if (it == 0) "no short sleep" else if (it == 1) "1 short sleep" else "$it short sleeps" })
+            if (parts.isEmpty()) "This week." else "This week: " + parts.joinToString(", ") + "."
+        },
+        slopeTitle = "You now, and 4 weeks ago",
+        slopeSub = "7-day average",
+        slopeNames = mapOf(
+            SlopeMetric.RESTING_HR to ("Resting heart rate" to "bpm"), SlopeMetric.HRV to ("HRV" to "ms"), SlopeMetric.VO2_MAX to ("VO2 max" to "Garmin"),
+            SlopeMetric.SLEEP_DURATION to ("Sleep" to "per day"), SlopeMetric.PAIN_DAYS to ("Pain days" to "per 4 weeks"),
+        ),
+        slopeNow = "now",
+        slopeTakeaway = { changed, stable ->
+            if (changed.isEmpty()) "Everything is the same as 4 weeks ago."
+            else "Compared with 4 weeks ago: " + changed.joinToString(" and ") + "." + if (stable) " The rest is the same." else ""
+        },
+        slopeChange = { m, d ->
+            when (m) {
+                SlopeMetric.RESTING_HR -> "your resting heart rate is " + (if (d == TrendDirection.UP) "higher" else "lower")
+                SlopeMetric.HRV -> "your HRV is " + (if (d == TrendDirection.UP) "higher" else "lower")
+                SlopeMetric.VO2_MAX -> "your VO2 max is " + (if (d == TrendDirection.UP) "higher" else "lower")
+                SlopeMetric.SLEEP_DURATION -> "you sleep " + (if (d == TrendDirection.UP) "longer" else "shorter")
+                else -> "you had " + (if (d == TrendDirection.UP) "more" else "fewer") + " pain days"
+            }
+        },
+        slopeWhat = { "Left the average of $it, right of the last 7 days. You against yourself, never against others." },
+        perWeek = "Per week",
+        perWeekSub = "answers and verdict",
+        thisWeek = "This week",
+        lastWeek = "Last week",
+        weekNumber = { "Week $it" },
+        recoveredMornings = { n, of -> "$n of $of mornings recovered" },
+        shortNights = { if (it == 0) "no short sleep" else if (it == 1) "1 short sleep" else "$it short sleeps" },
+        verloopSport = { sport, n, km, load -> listOfNotNull("$sport ${if (n == 1) "once" else "$n${NB}times"}", km?.let { "$it${NB}km" }, load?.let { "load $it" }) },
+        verloopMoreSports = { "+$it more" },
+        perDay = "Per day",
+        perDaySub = "sport · readiness",
+    ),
 )
 
 private fun ordinalEn(n: Int): String = when {

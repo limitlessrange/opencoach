@@ -558,7 +558,7 @@ export function EntryEditor({
               </div>
             </div>
           ) : (
-            <button type="button" className="wk-textbtn fd-deleteverb" disabled={busy} onClick={() => setConfirming(true)}>
+            <button type="button" className="wk-textbtn wk-del fd-deleteverb" disabled={busy} onClick={() => setConfirming(true)}>
               {f("food.edit.delete")}
             </button>
           )}

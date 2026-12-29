@@ -36,6 +36,7 @@ import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.home.HomeService
 import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.FakeInsightsQueries
+import dev.opencoach.core.journal.FakeClosedQuestions
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalService
@@ -130,7 +131,7 @@ private class StatusWorld {
         return HomeService(
             BodyService(bodyRepo, clock, zone, journal), dashboards, WorkoutResponseService(workouts, dashboards, clock, zone),
             CheckinService(checkinRepo, clock, zone, dashboards),
-            JournalService(journal, FakeJournalQueries(), insightsQueries, clock, zone), WeekVerdictService(dashboards, inputs, status), clock, zone,
+            JournalService(journal, FakeJournalQueries(), insightsQueries, FakeClosedQuestions(), clock, zone), WeekVerdictService(dashboards, inputs, status), clock, zone,
         )
     }
 }

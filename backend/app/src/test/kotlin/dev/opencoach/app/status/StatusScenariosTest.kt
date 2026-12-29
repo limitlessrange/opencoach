@@ -63,7 +63,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.json.JsonAssert
+import org.springframework.test.json.JsonComparator
 import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
@@ -234,7 +234,7 @@ class StatusScenariosTest {
         if (writeFixtures) {
             write(name, json, dir)
         } else if (dir == fixtures017) {
-            JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(Files.readString(dir.resolve(name)), json)
+            JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(Files.readString(dir.resolve(name)), json)
         }
     }
 
@@ -264,6 +264,8 @@ class StatusScenariosTest {
         // T4 (in every run, see run()) plus a MORNING before today's walk
         val (t4, _) = run(StubScenario.DEFAULT, "default", "07:00", "t4-morning-healing.json")
         assertThat(t4.phase).isEqualTo(Phase.MORNING)
+        // The clients' only served example of BEHIND (S8c): the morning after the Saturday run
+        assertThat(t4.recovery.state).isEqualTo(RecoveryState.BEHIND)
 
         // T2 night not in yet (before noon)
         val (t2, _) = run(StubScenario.NIGHT_PENDING, "night-pending", "09:00", "t2-night-pending.json", Phase.MORNING)

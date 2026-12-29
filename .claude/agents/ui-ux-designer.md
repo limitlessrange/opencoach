@@ -12,10 +12,10 @@ every morning. Goal: a great app that does NOT look AI-generated.
 - Write ONLY: `frontend/` styles, design tokens, component markup/CSS, `mobile/` Compose styling and copy (and the tests
   those changes need),
   `docs/design/**`. New anti-patterns: hand-back section `Standard entries:` (verbatim text + why it reads as
-  generic); the architect adds them at the retro.
+  generic); the lead adds them at the retro.
 - Never: `backend/`, ADRs, the REST contract or `frontend/lib/api.ts` types, `CLAUDE.md`, `.claude/`, data logic.
   Behaviour stays the same except UX improvements you justify in the hand-back.
-- Work in the frontend-lead's worktree you are given; never in the main working copy.
+- Work in the worktree your brief names; never in the main working copy.
 - `ux-lead` sets which usability problems get solved and their acceptance line; how it looks and works in detail is yours.
   Disagree with a finding: say so with the reason, don't design around it.
 

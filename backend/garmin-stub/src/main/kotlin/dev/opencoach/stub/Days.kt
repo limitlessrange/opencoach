@@ -144,27 +144,22 @@ internal class Days(private val seed: Long, private val zone: ZoneId, val today:
             Scenarios.yogaWeek(rel) -> 87 + (2 * s).roundToInt()
             Scenarios.basketballStreak(rel) -> 66 - streakDay(rel) // 66 down to 60
             isBadDay(date) -> 61 + (3 * noise.unit(date, "sleep-bad")).roundToInt()
-            else -> 70 + (10 * s).roundToInt()
-        } - if (!restPaid(rel) && afterTuesdayStrength(date, rel)) Scenarios.STRENGTH_SLEEP_DIP else 0
+            else -> 70 + ((if (sessionNight(date, rel) == null) 10 else 4) * s).roundToInt()
+        } + (sessionNight(date, rel)?.sleepScore ?: 0)
     }
 
-    /** S3: a Wednesday on the rhythm whose Tuesday evening strength session took place. */
-    private fun afterTuesdayStrength(date: LocalDate, rel: Long) =
-        date.dayOfWeek == DayOfWeek.WEDNESDAY && Scenarios.rhythmDay(rel) && Scenarios.rhythmDay(rel - 1)
-
-    /** S2: a Sunday on the rhythm whose Saturday run took place. */
-    private fun afterSaturdayRun(date: LocalDate, rel: Long) =
-        date.dayOfWeek == DayOfWeek.SUNDAY && Scenarios.rhythmDay(rel) && Scenarios.rhythmDay(rel - 1)
+    /** S1 to S4: the night before [date], when the session of the day before decides it. */
+    private fun sessionNight(date: LocalDate, rel: Long): Scenarios.SessionNight? =
+        if (restPaid(rel)) null else Scenarios.nightAfter(rel - 1, date.minusDays(1).dayOfWeek)
 
     /**
-     * A scattered poor night (about 12% of normal days), so the readiness history is not flat. Never on the S2/S3 dip days:
+     * A scattered poor night (about 12% of normal days), so the readiness history is not flat. Never on a night that a scenario decides (S1 to S4):
      * a dip on top of a poor night would read as a different scenario (a TAKE_IT_EASY day outside the streak).
      */
     private fun isBadDay(date: LocalDate) = watchBad(date) || isScatteredBadDay(date)
 
     private fun isScatteredBadDay(date: LocalDate) =
-        noise.unit(date, "bad-day") < 0.12 && !(date.dayOfWeek == DayOfWeek.SUNDAY && afterSaturdayRun(date, rel(date))) &&
-            !afterTuesdayStrength(date, rel(date))
+        noise.unit(date, "bad-day") < 0.12 && Scenarios.nightAfter(rel(date) - 1, date.minusDays(1).dayOfWeek) == null
 
     private fun hrvOf(date: LocalDate, rel: Long): Int {
         val s = noise.signed(date, "hrv")
@@ -174,9 +169,8 @@ internal class Days(private val seed: Long, private val zone: ZoneId, val today:
             Scenarios.yogaWeek(rel) -> 72 + (2 * s).roundToInt()
             Scenarios.basketballStreak(rel) -> (STREAK_HRV[streakDay(rel)] + 0.5 * s).roundToInt()
             isBadDay(date) -> 48 + (2 * s).roundToInt()
-            else -> 56 + (8 * s).roundToInt()
-        } - (if (!restPaid(rel) && afterSaturdayRun(date, rel)) Scenarios.RUN_DIP_HRV else 0) +
-            fitterShift(date, Scenarios.FITTER_HRV_SHIFT)
+            else -> 56 + ((if (sessionNight(date, rel) == null) 8 else 3) * s).roundToInt()
+        } + (sessionNight(date, rel)?.hrv ?: 0) + fitterShift(date, Scenarios.FITTER_HRV_SHIFT)
     }
 
     private fun restingHrOf(date: LocalDate, rel: Long): Int? {
@@ -188,10 +182,9 @@ internal class Days(private val seed: Long, private val zone: ZoneId, val today:
             Scenarios.yogaWeek(rel) -> 49 + s.roundToInt()
             Scenarios.basketballStreak(rel) -> STREAK_RESTING_HR[streakDay(rel)]
             isBadDay(date) -> 57 + s.roundToInt()
-            else -> 53 + (2 * s).roundToInt()
+            else -> 53 + ((if (sessionNight(date, rel) == null) 2 else 1) * s).roundToInt()
         }?.let {
-            it + (if (!restPaid(rel) && afterSaturdayRun(date, rel)) Scenarios.RUN_DIP_RESTING_HR else 0) +
-                watchRise(date) - fitterShift(date, Scenarios.FITTER_RESTING_HR_SHIFT)
+            it + (sessionNight(date, rel)?.restingHr ?: 0) + watchRise(date) - fitterShift(date, Scenarios.FITTER_RESTING_HR_SHIFT)
         }
     }
 
@@ -358,9 +351,10 @@ internal class Days(private val seed: Long, private val zone: ZoneId, val today:
                 else -> Unit
             }
         }
+        val round = Scenarios.roundDay(rel, date.dayOfWeek)
         val (kind, time, minutes) = when {
-            Scenarios.basketballStreak(rel) -> Triple(ActivityKind.BASKETBALL, LocalTime.of(19, 0), 60)
-            Scenarios.yogaWeek(rel) -> Triple(ActivityKind.YOGA, LocalTime.of(7, 30), 40)
+            Scenarios.basketballStreak(rel) || round in ROUND_BASKETBALL -> Triple(ActivityKind.BASKETBALL, LocalTime.of(19, 0), 60)
+            Scenarios.yogaWeek(rel) || round == Scenarios.RoundDay.YOGA -> Triple(ActivityKind.YOGA, LocalTime.of(7, 30), 40)
             else -> when (date.dayOfWeek) {
                 DayOfWeek.MONDAY -> Triple(ActivityKind.RUN, LocalTime.of(7, 0), 45)
                 DayOfWeek.TUESDAY -> Triple(ActivityKind.STRENGTH, LocalTime.of(19, 30), 45)
@@ -379,6 +373,7 @@ internal class Days(private val seed: Long, private val zone: ZoneId, val today:
 
     private companion object {
         val GOOD_TODAY = setOf(StubScenario.GOOD_DAY, StubScenario.FITTER, StubScenario.WATCH, StubScenario.EARLY_WATCH)
+        val ROUND_BASKETBALL = setOf(Scenarios.RoundDay.FIRST_BASKETBALL, Scenarios.RoundDay.SECOND_BASKETBALL)
         const val STREAK_START = -20L
         const val RECOVERY_SECONDS = 150
 

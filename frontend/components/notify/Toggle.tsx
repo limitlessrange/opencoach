@@ -9,13 +9,15 @@ import { useId } from "react";
  * D93 (Instellingen › Functies): `consequence` is the line that names the price of each state. Both texts sit in the one
  * grid cell, so the row has the height of the longer one and a tap crossfades them (150 ms, cut under Reduce Motion)
  * without moving anything below. On it reads ink2, off it reads ink: an off row is never dimmer than an on row. `reason`
- * is the third line (ink3), a second `aria-describedby` id; it is absent when null.
+ * is the third line (ink3), a second `aria-describedby` id; it is absent when null. `describedBy` is the id of a line outside
+ * the label that describes the switch as well, or in place of `consequence`.
  */
 export function Toggle({
   label,
   sub,
   consequence,
   reason,
+  describedBy,
   checked,
   onChange,
   disabled,
@@ -25,6 +27,7 @@ export function Toggle({
   sub?: string;
   consequence?: { on: string; off: string };
   reason?: string | null;
+  describedBy?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
 }) {
@@ -32,7 +35,7 @@ export function Toggle({
   const head = `${id}-h`;
   const line = `${id}-s`;
   const why = `${id}-r`;
-  const described = [consequence || sub ? line : null, reason ? why : null].filter(Boolean).join(" ");
+  const described = [consequence || sub ? line : null, reason ? why : null, describedBy].filter(Boolean).join(" ");
   return (
     <label className="nf-toggle">
       <span className="nf-toggle-text">

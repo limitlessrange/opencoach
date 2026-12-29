@@ -1,0 +1,1 @@
+{"$extends":"energy-day/GET_energy_day.json","$merge":{"moments":[{"id":"8f0c5a2e-3d41-4b7a-9c10-5d2e7a6b1f09","category":"VISIT","ownCategory":null,"at":"2026-12-07T13:30:00Z","minutes":null,"effect":null,"asked":false}]}}

@@ -139,13 +139,13 @@ main > .hero { padding-top: clamp(48px, 6vw, 96px); }
 .labels h2 { font-size: 1.25rem; line-height: 1.3; font-weight: 720; font-stretch: 90%; }
 .labels p { margin: 4px 0 0; color: var(--ink2); }
 /* where each label points on the screen, as a share of the screen height (status bar + shot): measured on the shots */
-.labels .y-answer { --y: .229; }
-.labels .y-food { --y: .415; }
-.labels .y-train { --y: .639; }
-.labels .y-coach { --y: .767; }
-:lang(en) .labels .y-food { --y: .457; }
-:lang(en) .labels .y-train { --y: .674; }
-:lang(en) .labels .y-coach { --y: .809; }
+.labels .y-answer { --y: .222; }
+.labels .y-food { --y: .435; }
+.labels .y-train { --y: .648; }
+.labels .y-coach { --y: .81; }
+:lang(en) .labels .y-food { --y: .476; }
+:lang(en) .labels .y-train { --y: .633; }
+:lang(en) .labels .y-coach { --y: .79; }
 @media (min-width: 1100px) {
   .anno { --w: 380px; --sw: calc(var(--w) - 2 * var(--w) * .034); --sh: calc(var(--sw) * 852 / 393);
     /* leader: from 12 px beside the label, across the 48 px gap and the bezel, to 8 px inside the screen edge */

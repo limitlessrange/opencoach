@@ -61,34 +61,6 @@ class CallDict(
     val line: CallLineDict,
     val short: Map<CallLevel, String>,
     val shortNone: String,
-    val sleepDuration: (size: String?, short: Boolean) -> String,
-    val sleepAgainst: (value: String, usual: String) -> String,
-    val against: (value: String, usual: String) -> String,
-    val hrv: (size: String?, below: Boolean) -> String,
-    val restingHr: (size: String?, below: Boolean) -> String,
-    val sleepScore: (size: String?, below: Boolean) -> String,
-    val bodyBatteryAtWake: (size: String?, below: Boolean) -> String,
-    val recoverySign: String,
-    val part: String,
-    /** kind PAIN/STIFF/SORE; severity "BAD"/"MILD"/"OTHER". */
-    val complaintState: (kind: BodyKind, severity: String, still: Boolean) -> String,
-    val complaintLead: (part: String, state: String, worse: Boolean) -> String,
-    val since: (whenText: String) -> String,
-    val sinceToday: String,
-    val hardLead: (what: String) -> String,
-    val session: String,
-    val aerobic: (value: String) -> String,
-    val anaerobic: (value: String) -> String,
-    val loadHigh: String,
-    val loadHighRest: (ratio: String, safe: String) -> String,
-    val energyLow: String,
-    val energyLowRest: (n: String) -> String,
-    val bandWord: Map<ReadinessBand, String>,
-    val readiness: (word: String?, score: String?) -> String,
-    val readinessEasing: String,
-    val allInLine: String,
-    val restPaidOff: String,
-    val restPaidOffRest: (score: String) -> String,
 )
 
 class BandsDict(
@@ -160,8 +132,6 @@ class HomeDict(
     val bodyTitle: String,
     val bodyNothing: String,
     val energyLegend: String,
-    val lastWorkoutTitle: String,
-    val lastWorkoutEmpty: String,
 )
 
 class InsightsFindingDict(
@@ -172,7 +142,10 @@ class InsightsFindingDict(
     val recovery2: (type: String, metric: String) -> String,
     val recovery3: (type: String) -> String,
     val timeOfDay: (type: String, change: String) -> String,
+    /** A card that is not clear names no change (ADR 0008 amendment 2026-12-28 point 2). */
+    val timeOfDayUnclear: (type: String, metric: String) -> String,
     val backToBack: (type: String, change: String) -> String,
+    val backToBackUnclear: (type: String, metric: String) -> String,
 )
 
 class InsightsJournalDict(
@@ -192,10 +165,8 @@ class InsightsDict(
     val loadError: String,
     val emptyNoSessions: (min: Int) -> String,
     val guardrail: String,
-    /** CLEAR, SMALL, NONE. */
-    val effectClear: String,
-    val effectSmall: String,
-    val effectNone: String,
+    /** The sentence under the finding of a CLEAR card whose sessions fall on fixed days of the week (point 5). */
+    val fixedDays: String,
     val kindHeadings: Map<InsightKind, String>,
     val metrics: Map<EffectMetric, String>,
     val points: (size: String) -> String,

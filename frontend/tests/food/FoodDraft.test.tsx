@@ -216,13 +216,15 @@ describe("UX5: unsent add input is kept in memory (ADR 0022 F17.3)", () => {
     expect(bodies[1]).not.toHaveProperty("photo");
   });
 
-  it("(c) another date opens clean", async () => {
+  it("(c) another date opens clean, and the text is back on its own date (F26.9)", async () => {
     serve(base());
     const view = panel();
     await describeIt("een bord pasta");
-    await reopen(view, "2026-11-30");
+    const other = await reopen(view, "2026-11-30");
     expect(method("Beschrijven")).toBeChecked(); // the default (F31.2), not a kept method
     expect(await screen.findByLabelText("Wat heb je gegeten?")).toHaveValue("");
+    await reopen(other);
+    expect(await screen.findByLabelText("Wat heb je gegeten?")).toHaveValue("een bord pasta");
   });
 
   it("older than 3 hours opens clean", async () => {

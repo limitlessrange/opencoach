@@ -311,6 +311,7 @@ class LargeTextDetailsUiTest {
     /**
      * #322: every arrow of the app takes [dev.opencoach.mobile.ui.components.gcIconSize]; a fixed size stays small beside grown words. A line that names an
      * arrow names that size too, or it hands the arrow to a button of this file list that does ([handed], checked in the same way: [drawn]).
+     * `TextWithGlyph` without a `glyphSize` of its own gives the arrow the size of its text, so that grows as well.
      */
     @Test
     fun `every arrow in the source is drawn and grows with the words`() {
@@ -320,7 +321,7 @@ class LargeTextDetailsUiTest {
         }.toList()
         assertTrue(lines.size > 5_000, "the source was read: ${root.absolutePath}")
         val arrow = Regex("""(GcIcons\.Chevron\w+|GcIcons\.ArrowUpRight|EnergyPaths\.CHEVRON\w*|"M9\.5 6l6 6-6 6"|"M6 9\.5l6 6 6-6")""")
-        val handed = Regex("""(\b(PagerButton|StepButton)\(GcIcons|^\s*val glyph = when|^\s*(chevron|disclosure != null) -> )""")
+        val handed = Regex("""(\b(PagerButton|StepButton)\(GcIcons|\bTextWithGlyph\((?!.*glyphSize)|^\s*val glyph = when|^\s*(chevron|disclosure != null) -> )""")
         val small = lines.filter { (_, _, l) -> arrow.containsMatchIn(l) && "gcIconSize(" !in l && !handed.containsMatchIn(l) }
         assertEquals(emptyList(), small.map { "${it.first}:${it.second}" }, "an arrow without gcIconSize")
         // An icon a button is given (it may be an arrow). Not arrows: the round and the outlined icon button. The glyph in a text has the text's size.

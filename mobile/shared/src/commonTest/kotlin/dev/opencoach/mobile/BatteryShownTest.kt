@@ -152,6 +152,25 @@ class BatteryShownTest {
     }
 
     @Test
+    fun `the card says nine sentences and one question as the server sends them`() {
+        val served = batteries(Fixtures.adr35BatteryAskNew)
+        assertEquals(9, served.items.size)
+        assertTrue(Lang.NL.batteries["battery.card.intro"].startsWith("Negen korte zinnen en één vraag."))
+        assertTrue(Lang.EN.batteries["battery.card.intro"].startsWith("Nine short sentences and one question."))
+    }
+
+    @Test
+    fun `the app counts the list it is served and nothing assumes nine`() {
+        val served = new.copy(items = new.items.take(3), total = 4)
+        assertEquals("0 van 4 ingevuld", BatteryShown.count(Lang.NL, served))
+        assertEquals(4, BatteryShown.tally(served).size)
+        assertEquals(3, BatteryShown.lastStep(served))
+        val last = BatteryShown.screen(Lang.NL, served, 3, false)
+        assertTrue(last.tenth, "the limit question is the last screen, whatever its number")
+        assertEquals("Vraag 4 van 4", BatteryShown.progress(Lang.NL, last))
+    }
+
+    @Test
     fun `a day that cannot be changed shows the rows without a verb`() {
         val plan = assertNotNull(BatteryShown.card(past, null, false, false))
         assertTrue(plan.rows)

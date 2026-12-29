@@ -142,6 +142,8 @@ data class JournalCard(
     val groups: List<JournalEffectGroup>,
     /** WITH dates, newest first. */
     val days: List<LocalDate>,
+    /** As on [dev.opencoach.core.insights.InsightCard]: only on a CLEAR card, when its headline metric falls on fixed weekdays. */
+    val fixedDays: Boolean,
 )
 
 data class JournalInsights(val minDays: Int, val startedOn: LocalDate?, val cards: List<JournalCard>)

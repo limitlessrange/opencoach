@@ -582,7 +582,6 @@ export function homeFor(s: Status): Home {
       tagOptions: [],
     },
     call: s.verdict.call,
-    lastWorkout: null,
     painPatterns: { minObservations: 3, parts: [] },
     journal: { today: { date: s.date, entries: [] }, yesterday: { date: day(-1), entries: [] }, moments: [] },
   };

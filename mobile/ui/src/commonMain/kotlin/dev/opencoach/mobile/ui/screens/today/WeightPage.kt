@@ -90,7 +90,9 @@ fun WeightPage(plan: PlanStore, food: FoodStore, coach: CoachStore, onOpen: (Str
     // D98 section 4: the section's week, open days, last answer, failed flag and the return observer live here, above `Page`: the error page below
     // replaces the whole column, and the section must come back as it was. Leaving this page drops them (a new visit).
     val noGarmin = Burned.noGarmin(NoGarminText.knownMode(if (env == null) null else functions))
-    val burned = rememberBurned(food, noGarmin)
+    // ADR 0022 F40.3: the doors of the section to Eten only while Eten is on.
+    val foodOn = (functions as? LoadState.Data)?.value?.food?.on != false
+    val burned = rememberBurned(food, noGarmin, foodOn)
     // E30: Gewicht's own result line lives until the person leaves the page.
     DisposableEffect(env) { onDispose { env?.manual?.clearWeightResult() } }
     LaunchedEffect(plan, food, coach) {
@@ -162,7 +164,7 @@ fun WeightPage(plan: PlanStore, food: FoodStore, coach: CoachStore, onOpen: (Str
             }
             // ADR 0022 F37 (D98): "Gegeten en verbrand" or, when the design says so, the chart as it is; Dagdoel keeps its own HistoryPart.
             Column {
-                HistorySection(food, burned, noGarmin)
+                HistorySection(food, burned, noGarmin, onToFood = if (foodOn) ({ date -> onOpen("food-day:$date") }) else null)
             }
             GcListSection(Modifier.padding(top = 8.dp)) {
                 val day = (row as? LoadState.Data)?.value

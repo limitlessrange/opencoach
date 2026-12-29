@@ -38,10 +38,10 @@ class PlannerFunctionsTest {
     @Test
     fun `with Weekplan off the Sunday draft skips the user, no plan and no model call`() {
         val model = FakeLanguageModel.replying(planJson)
-        val w = PlannerWorld(clock = clockAt(WEEK.plusDays(6), "18:00"), model = model).apply { enable() }
-        val sunday = SundayDraftJob(WeekPlannerService(w.plans, w.profiles.changes, w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE), w.profiles, w.plans, w.clock, ZONE, w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED))
+        val w = PlannerWorld(clock = clockAt(WEEK.plusDays(6), "18:00"), model = model).apply { enable(CoachProfile(sessionsPerWeek = 3)); helpYes() }
+        val sunday = w.sundayWith(w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED))
 
-        assertThat(sunday.run(TEST_USER)).isEqualTo(SundayOutcome.SKIPPED_WEEK_OFF)
+        assertThat(sunday.run(TEST_USER, w.clock.now)).isEqualTo(SundayOutcome.SKIPPED_WEEK_OFF)
 
         assertThat(w.plans.plansOfWeek(TEST_USER, nextWeek)).isEmpty()
         assertThat(model.requests).isEmpty()
@@ -49,12 +49,13 @@ class PlannerFunctionsTest {
 
     @Test
     fun `with Weekplan on the same user gets the draft`() {
-        val model = FakeLanguageModel.replying(planJson)
-        val w = PlannerWorld(clock = clockAt(WEEK.plusDays(6), "18:00"), model = model).apply { enable() }
-        val contexts = w.scopedContexts(allOn.copy(food = false, weight = false), GarminMode.PENDING)
-        val sunday = SundayDraftJob(WeekPlannerService(w.plans, w.profiles.changes, contexts, w.models, w.writer, w.clock, ZONE), w.profiles, w.plans, w.clock, ZONE, contexts)
+        val model = FakeLanguageModel.replying(
+            """{"focus":"f","workouts":[{"date":"${nextWeek.plusDays(1)}","kind":"RUN","title":"Run","intensity":"EASY","start":"18:00","minutes":40}],"restDays":[],"meals":[]}""",
+        )
+        val w = PlannerWorld(clock = clockAt(WEEK.plusDays(6), "18:00"), model = model).apply { enable(CoachProfile(sessionsPerWeek = 3)); helpYes() }
+        val sunday = w.sundayWith(w.scopedContexts(allOn.copy(food = false, weight = false), GarminMode.PENDING))
 
-        assertThat(sunday.run(TEST_USER)).isEqualTo(SundayOutcome.DRAFTED)
+        assertThat(sunday.run(TEST_USER, w.clock.now)).isEqualTo(SundayOutcome.DRAFTED)
         assertThat(w.plans.plansOfWeek(TEST_USER, nextWeek)).hasSize(1)
     }
 

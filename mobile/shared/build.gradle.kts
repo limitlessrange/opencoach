@@ -84,6 +84,8 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.adr46", rootProject.file("../docs/adr/0046-less-data-to-leak.md").absolutePath)
     // The ADR 0049 section 1.5 words (download and delete your data) are read by OwnDataWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr49", rootProject.file("../docs/adr/0049-own-data-and-second-step.md").absolutePath)
+    // The ADR 0051 section 9.1 words (help with planning, step 1) are read by PlanningWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr51", rootProject.file("../docs/adr/0051-help-with-planning.md").absolutePath)
     // The ADR 0032 section 8.1 words (feedback as a GitHub issue) are read by FeedbackWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr32", rootProject.file("../docs/adr/0032-feedback-to-github.md").absolutePath)
     // The ADR 0033 section 13 words (without a Garmin) are read by NoGarminWordsParityTest; it fails when the file is missing.
@@ -118,4 +120,6 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.toolfixtures", rootProject.file("../tools/fixtures").absolutePath)
     // The web dictionaries (settings, auth, admin, day) are read by FormWordsParityTest; it fails when the folder is missing.
     systemProperty("gc.webi18n", rootProject.file("../frontend/lib/i18n").absolutePath)
+    // The words of "Wat helpt" (ADR 0016 section 7) are read by SoreSpotWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr16", rootProject.file("../docs/adr/0016-pain-aware-coach.md").absolutePath)
 }

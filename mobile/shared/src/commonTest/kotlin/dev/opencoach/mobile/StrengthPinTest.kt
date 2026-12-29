@@ -60,7 +60,7 @@ class StrengthPinTest {
         assertEquals(96.0, back.exercises.first().e1rmKg)
         // The real shape of the backend's overview: one pinned exercise with five sets, the rest unpinned with an estimate and no `recent`.
         val real = served()
-        assertEquals(listOf(true, false, false, false), real.exercises.map { it.pinned })
+        assertEquals(listOf(true, false, false, false, false), real.exercises.map { it.pinned })
         assertEquals(5, real.exercises.first().recent.size)
         assertEquals(25.0, real.exercises.first().e1rmKg)
         assertTrue(real.exercises.drop(1).all { it.recent.isEmpty() })

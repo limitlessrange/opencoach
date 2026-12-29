@@ -123,7 +123,7 @@ class TodayNoteUiTest {
     }
 
     @Test
-    fun `a note that arrives while the page is scrolled waits for the next load at the top`() {
+    fun `a note that arrives while the page is scrolled waits until the page is back at the top`() {
         val answers = Answers("""{"status":"NONE"}""")
         run(answers, height = 500) { _, host ->
             waitUntil(timeoutMillis = 10_000) { host().stores.today.note.state.value is dev.opencoach.mobile.state.LoadState.Data }
@@ -145,14 +145,50 @@ class TodayNoteUiTest {
             assertEquals(landings, host().stores.today.note.landings, "nothing loaded the note on the way up")
             val backAt = onAllNodesWithTag(TodayTags.DATE, useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
             assertTrue(backAt >= 0f, "the page is back at the top (the date line is at $backAt)")
-            assertTrue(!noteShown(), "back at the top it still waits for a load")
-            // A load that answers a new text, so the state visibly changes: a same-text answer can fold into the state on show
-            // when its short refreshing step is never composed (known edge, docs/next-levels.md), which made this line flaky.
-            val updated = ready.replace("\"text\": \"", "\"text\": \"Bijgewerkt. ")
-            check(updated != ready) { "the fixture's text was replaced" }
-            answers.note = updated
-            host().stores.today.note.reload()
+            assertTrue(noteShown(), "back at the top the note that waited shows (#345)")
+        }
+    }
+
+    @Test
+    fun `a note that is gone while the page is scrolled stays until the page is back at the top`() {
+        val answers = Answers(ready)
+        run(answers, height = 500) { _, host ->
             waitUntil(timeoutMillis = 10_000) { noteShown() }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.PLAN, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            onRoot().performTouchInput { swipeUp() }
+            waitForIdle()
+            answers.note = """{"status":"NONE"}"""
+            host().stores.today.note.reload()
+            waitUntil(timeoutMillis = 10_000) { (host().stores.today.note.state.value as? dev.opencoach.mobile.state.LoadState.Data)?.value?.text == null }
+            waitForIdle()
+            assertTrue(noteShown(), "nothing moves while the page is scrolled")
+            val landings = host().stores.today.note.landings
+            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)[0]
+                .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -100_000f) }
+            waitForIdle()
+            assertEquals(landings, host().stores.today.note.landings, "nothing loaded the note on the way up")
+            assertTrue(!noteShown(), "back at the top the note that is gone goes (#345)")
+        }
+    }
+
+    @Test
+    fun `a read that fails while the page is scrolled takes no note away`() {
+        val answers = Answers(ready)
+        run(answers, height = 500) { _, host ->
+            waitUntil(timeoutMillis = 10_000) { noteShown() }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.PLAN, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            onRoot().performTouchInput { swipeUp() }
+            waitForIdle()
+            answers.note = null
+            host().stores.today.note.reload()
+            waitUntil(timeoutMillis = 10_000) { host().stores.today.note.state.value is dev.opencoach.mobile.state.LoadState.Error }
+            waitForIdle()
+            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)[0]
+                .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -100_000f) }
+            waitForIdle()
+            val backAt = onAllNodesWithTag(TodayTags.DATE, useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
+            assertTrue(backAt >= 0f, "the page is back at the top (the date line is at $backAt)")
+            assertTrue(noteShown(), "a failure is no answer: the note stays")
         }
     }
 

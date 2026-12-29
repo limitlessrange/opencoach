@@ -44,7 +44,8 @@ class HomeServiceTest {
     private val journalRepo = dev.opencoach.core.journal.FakeJournalRepository()
 
     private fun journalService(clock: Clock, zone: ZoneId) = dev.opencoach.core.journal.JournalService(
-        journalRepo, dev.opencoach.core.journal.FakeJournalQueries(), dev.opencoach.core.insights.FakeInsightsQueries(), clock, zone,
+        journalRepo, dev.opencoach.core.journal.FakeJournalQueries(), dev.opencoach.core.insights.FakeInsightsQueries(),
+        dev.opencoach.core.journal.FakeClosedQuestions(), clock, zone,
     )
 
     private fun service(now: String = "2026-11-20T10:00:00Z", zone: ZoneId = ZoneOffset.UTC): HomeService {
@@ -80,13 +81,12 @@ class HomeServiceTest {
         CheckIn(LocalDate.parse(date), energy, at("2026-11-20T06:41:00Z"))
 
     @Test
-    fun `home on an empty world has no workout, patterns, check-in or sync time and an insufficient call`() {
+    fun `home on an empty world has no patterns, check-in or sync time and an insufficient call`() {
         val home = service().home(TEST_USER)
 
         assertThat(home.date).isEqualTo(LocalDate.of(2026, 11, 20))
         assertThat(home.lastSyncedAt).isNull()
         assertThat(home.checkin).isNull()
-        assertThat(home.lastWorkout).isNull()
         assertThat(home.painPatterns.parts).isEmpty()
         assertThat(home.body.open).isEmpty()
         assertThat(home.call.status).isEqualTo(CallStatus.INSUFFICIENT_DATA)
@@ -117,58 +117,6 @@ class HomeServiceTest {
 
         assertThat(home.lastSyncedAt).isEqualTo(at("2026-11-20T06:30:12Z"))
         assertThat(home.checkin).isEqualTo(c)
-    }
-
-    @Test
-    fun `finding the last workout does not run the type counts of the workout list`() {
-        queries.activities += workout(1, "2026-11-20T07:00:00Z", durationSeconds = 3600.0)
-
-        assertThat(service().home(TEST_USER).lastWorkout).isNotNull()
-        assertThat(queries.typeCountCalls).isZero()
-    }
-
-    @Test
-    fun `an activity still in progress is skipped in favour of the previous one`() {
-        queries.activities += workout(1, "2026-11-20T07:00:00Z", durationSeconds = 3600.0) // ended 08:00
-        queries.activities += workout(2, "2026-11-20T09:30:00Z", durationSeconds = 3600.0) // ends 10:30 > now
-
-        val last = service().home(TEST_USER).lastWorkout
-
-        assertThat(last?.detail?.workout?.id).isEqualTo(1L)
-    }
-
-    @Test
-    fun `the latest ended activity wins and the last workout carries its response and route`() {
-        queries.activities += workout(1, "2026-11-19T07:00:00Z")
-        queries.activities += workout(2, "2026-11-20T07:00:00Z")
-
-        val last = checkNotNull(service().home(TEST_USER).lastWorkout)
-
-        assertThat(last.detail.workout.id).isEqualTo(2L)
-        assertThat(last.response).isSameAs(last.detail.response)
-        assertThat(last.route).isNull()
-    }
-
-    @Test
-    fun `the last workout with the shared dashboards equals its standalone detail`() {
-        fullStore()
-        queries.activities += workout(1, "2026-11-18T18:00:00Z")
-        queries.activities += workout(2, "2026-11-19T18:00:00Z", durationSeconds = null)
-        queries.samples[2] = listOf(dev.opencoach.core.model.HeartRateSample(at("2026-11-19T19:10:00Z"), 120))
-        queries.activities += workout(3, "2026-11-20T09:30:00Z", durationSeconds = 3600.0) // in progress
-
-        val last = checkNotNull(service().home(TEST_USER).lastWorkout)
-        val clock = Clock.fixed(Instant.parse("2026-11-20T10:00:00Z"), ZoneOffset.UTC)
-        val standalone = WorkoutResponseService(queries, DashboardService(inputs), clock, ZoneOffset.UTC).detail(2)
-
-        assertThat(last.detail).isEqualTo(standalone)
-    }
-
-    @Test
-    fun `only an in-progress activity means no last workout`() {
-        queries.activities += workout(2, "2026-11-20T09:30:00Z", durationSeconds = 3600.0)
-
-        assertThat(service().home(TEST_USER).lastWorkout).isNull()
     }
 
     @Test

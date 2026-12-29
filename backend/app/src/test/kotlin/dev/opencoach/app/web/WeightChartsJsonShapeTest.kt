@@ -124,7 +124,7 @@ class WeightChartsJsonShapeTest {
     private val none = "11-20 82.4; 11-27 82.1; 12-02 81.8; 12-06 81.9"
 
     @Test
-    fun `owner-sparse, unclear with a Garmin goal 93 and a profile goal 90, has points, no lines and the profile goal`() {
+    fun `owner-sparse, unclear with a Garmin goal 93 and a profile goal 90, has points, no change and the profile goal`() {
         val actual = body(garmin(ownerSparse), WeightDirection.LOSE, 93000.0, 90.0)
 
         assertFixture("weight-charts-owner-sparse.json", actual)
@@ -137,12 +137,10 @@ class WeightChartsJsonShapeTest {
         assertThat(c.get("verdict").stringValue()).isEqualTo("UNCLEAR")
         assertThat(c.get("points").size()).isEqualTo(8)
         assertThat(values(c, "waterPct").count { it != null }).isEqualTo(7)
-        assertThat(c.get("fatLine").isNull).isTrue()
-        assertThat(c.get("muscleLine").isNull).isTrue()
     }
 
     @Test
-    fun `dense, loss mostly fat with only a Garmin goal, has 30 points and both lines that state the readout's change`() {
+    fun `dense, loss mostly fat with only a Garmin goal, has 30 points and the readout's change`() {
         val actual = body(garmin(dense), WeightDirection.LOSE, 80000.0, null)
 
         assertFixture("weight-charts-dense.json", actual)
@@ -154,16 +152,12 @@ class WeightChartsJsonShapeTest {
         assertThat(c.get("verdict").stringValue()).isEqualTo("LOSS_MOSTLY_FAT")
         assertThat(c.get("course").stringValue()).isEqualTo("FITS")
         assertThat(c.get("points").size()).isEqualTo(30)
-        assertThat(c.get("fatLine").get("fromDate").stringValue()).isEqualTo("2026-11-11")
-        assertThat(c.get("fatLine").get("toDate").stringValue()).isEqualTo("2026-12-05")
-        assertThat(c.get("fatLine").get("fromKg").doubleValue()).isEqualTo(19.19)
-        assertThat(c.get("fatLine").get("toKg").doubleValue()).isEqualTo(18.47)
-        assertThat(c.get("muscleLine").get("fromKg").doubleValue()).isEqualTo(34.82)
-        assertThat(c.get("muscleLine").get("toKg").doubleValue()).isEqualTo(34.78)
+        assertThat(c.get("fatChangePerWeekKg").isNull).isFalse()
+        assertThat(c.get("muscleChangePerWeekKg").isNull).isFalse()
     }
 
     @Test
-    fun `no-water, a weekly weigher on hold, has lines and no water anywhere`() {
+    fun `no-water, a weekly weigher on hold, has a change per week and no water anywhere`() {
         val actual = body(garmin(noWater), WeightDirection.HOLD, null, null)
 
         assertFixture("weight-charts-no-water.json", actual)
@@ -177,12 +171,11 @@ class WeightChartsJsonShapeTest {
         assertThat(c.get("course").stringValue()).isEqualTo("FITS")
         assertThat(c.get("waterPct").isNull).isTrue()
         assertThat(values(c, "waterPct")).containsOnlyNulls()
-        assertThat(c.get("fatLine").isNull).isFalse()
-        assertThat(c.get("muscleLine").isNull).isFalse()
+        assertThat(c.get("fatChangePerWeekKg").isNull).isFalse()
     }
 
     @Test
-    fun `one-day, a single composition day, has one point, no lines and no goal`() {
+    fun `one-day, a single composition day, has one point, no change and no goal`() {
         val actual = body(garmin(oneDay), null, null, null)
 
         assertFixture("weight-charts-one-day.json", actual)
@@ -190,7 +183,7 @@ class WeightChartsJsonShapeTest {
         assertThat(c.get("verdict").stringValue()).isEqualTo("UNCLEAR")
         assertThat(c.get("points").size()).isEqualTo(1)
         assertThat(c.get("waterPct").doubleValue()).isEqualTo(54.9)
-        assertThat(c.get("fatLine").isNull).isTrue()
+        assertThat(c.get("fatChangePerWeekKg").isNull).isTrue()
         assertThat(json.readTree(actual).get("goalSource").isNull).isTrue()
     }
 
@@ -207,40 +200,20 @@ class WeightChartsJsonShapeTest {
     }
 
     @Test
-    fun `the composition object has exactly the twelve ADR names in order and a line has exactly its four`() {
+    fun `the composition object has exactly the ten ADR names in order and no trend line`() {
         val c = composition(body(garmin(dense), WeightDirection.LOSE, null, null))
 
         assertThat(c.propertyNames().asSequence().toList()).containsExactly(
             "latestDate", "fatKg", "fatPct", "muscleKg", "fatChangePerWeekKg", "muscleChangePerWeekKg", "verdict", "course",
-            "waterPct", "points", "fatLine", "muscleLine",
+            "waterPct", "points",
         )
         assertThat(c.get("points").get(0).propertyNames().asSequence().toList()).containsExactly("date", "fatKg", "muscleKg", "waterPct")
-        assertThat(c.get("fatLine").propertyNames().asSequence().toList()).containsExactly("fromDate", "fromKg", "toDate", "toKg")
-    }
-
-    @Test
-    fun `the lines are non-null exactly when the readout's change is, and the line's slope equals that change`() {
-        val dense = composition(body(garmin(dense), WeightDirection.LOSE, null, null))
-        val unclear = composition(body(garmin(ownerSparse), WeightDirection.LOSE, null, null))
-
-        assertThat(dense.get("fatChangePerWeekKg").isNull).isFalse()
-        assertThat(dense.get("fatLine").isNull).isFalse()
-        assertThat(unclear.get("fatChangePerWeekKg").isNull).isTrue()
-        assertThat(unclear.get("fatLine").isNull).isTrue()
-        assertThat(unclear.get("muscleChangePerWeekKg").isNull).isTrue()
-        assertThat(unclear.get("muscleLine").isNull).isTrue()
-        val line = dense.get("fatLine")
-        val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(line.get("fromDate").stringValue()), LocalDate.parse(line.get("toDate").stringValue()))
-        val perWeek = (line.get("toKg").doubleValue() - line.get("fromKg").doubleValue()) / days * 7
-        assertThat(perWeek).isEqualTo(dense.get("fatChangePerWeekKg").doubleValue(), org.assertj.core.data.Offset.offset(0.02))
     }
 
     @Test
     fun `the new response types print no value`() {
         assertThat(WeightCompositionPointResponse(LocalDate.parse("2026-12-06"), 24.7, 38.45, 52.5).toString())
             .isEqualTo("WeightCompositionPointResponse(redacted)")
-        assertThat(WeightTrendLineResponse(LocalDate.parse("2026-11-11"), 19.19, LocalDate.parse("2026-12-05"), 18.47).toString())
-            .isEqualTo("WeightTrendLineResponse(redacted)")
     }
 
     companion object {

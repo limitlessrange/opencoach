@@ -310,7 +310,7 @@ fun BodyForYouSection(store: BodyCoachStore, onOpenSpot: (String) -> Unit) {
     if (rows.isEmpty()) return
     val c = Gc.colors
     Column {
-        SectionHeader(lang.body.bodyHeading)
+        SectionHeader(lang.body.bodyHeading, sub = lang.body.bodySub)
         Panel(padding = false) {
             rows.forEachIndexed { i, r ->
                 if (i > 0) Hairline(Modifier.padding(start = Gc.spacing.s16))

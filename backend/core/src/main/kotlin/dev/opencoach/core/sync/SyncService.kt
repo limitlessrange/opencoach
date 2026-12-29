@@ -76,6 +76,9 @@ class SyncService(
         if (strengthRepository != null && strengthDecoder != null) StrengthBackfill(strengthRepository, strengthDecoder, settings) else null
     private val lock = ReentrantLock()
 
+    /** A run that is RUNNING and started before this moment belongs to a process that is gone. */
+    private val createdAt = clock.instant()
+
     /** The user whose run or snapshot holds [lock]; null while it is free. */
     @Volatile
     private var holder: UserId? = null
@@ -416,21 +419,12 @@ class SyncService(
 
     /**
      * Marks [userId]'s runs left RUNNING by a previous process (killed or stopped mid-run) as FAILED. Call once per
-     * user at startup, before the first run. Does nothing while a run of this instance is in progress.
+     * user at startup. Only runs older than this instance count, so a cron run that is quicker than the startup keeps going.
      */
-    fun failStaleRuns(userId: UserId): Int {
-        if (!lock.tryLock()) {
-            log.info("Stale-run cleanup skipped: a sync run is in progress")
-            return 0
+    fun failStaleRuns(userId: UserId): Int =
+        runRepo.failStaleRuns(userId, startedBefore = createdAt, at = clock.instant(), error = STALE_RUN_ERROR).also {
+            if (it > 0) log.warn("Marked {} stale sync run(s) of user {} as failed", it, userId)
         }
-        try {
-            return runRepo.failStaleRuns(userId, clock.instant(), STALE_RUN_ERROR).also {
-                if (it > 0) log.warn("Marked {} stale sync run(s) of user {} as failed", it, userId)
-            }
-        } finally {
-            lock.unlock()
-        }
-    }
 
     fun status(userId: UserId): SyncStatus {
         val saved = stateRepo.findAll(userId).associateBy { it.stream }

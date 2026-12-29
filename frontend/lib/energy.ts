@@ -1,7 +1,7 @@
 // Pure helpers of the Energie day (ADR 0034 sections 4-6, design docs/design/energy/proposal.md section 3): local times, the age,
 // durations, the chart's geometry and text alternative, the check's position. Every word comes from the caller's dictionary
 // (`energy.words`); nothing here types a user-visible word.
-import type { EnergyCategory, EnergyDay, EnergyIcon, EnergyItem, EnergyMoment, EnergyMomentEffect, EnergyOwnCategory } from "@/lib/api";
+import type { EnergyCategory, EnergyDay, EnergyIcon, EnergyItem, EnergyMoment, EnergyMomentEffect, EnergyOwnCategory, EnergyQuestion } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 import { fill } from "@/lib/planWords";
 
@@ -183,16 +183,24 @@ export interface MarkerSpot {
  * reach of the same lane-1 marker fold into it, and it shows their count instead of a picture.
  */
 export function markerSpots(moments: readonly EnergyMoment[], runs: readonly (readonly Pt[])[], date: string, plotWidthPx: number, plotHeightPx: number): MarkerSpot[] {
-  const sorted = [...moments].sort((a, b) => a.at.localeCompare(b.at));
   const items: MarkerSpot[] = [];
   const px: number[] = [];
+  placeMarkers(items, px, moments, runs, date, plotWidthPx, plotHeightPx);
+  return items;
+}
+
+/** Places `list` (by time) into `items`, next to what stands there already: the shared rule of {@link markerSpots} and {@link chartSpots}. */
+function placeMarkers(items: MarkerSpot[], px: number[], list: readonly EnergyMoment[], runs: readonly (readonly Pt[])[], date: string, plotWidthPx: number, plotHeightPx: number, nowX: number | null = null): void {
+  const sorted = [...list].sort((a, b) => a.at.localeCompare(b.at));
   for (const moment of sorted) {
     const minute = Math.min(1440, Math.max(0, minutesOfDay(moment.at, date)));
     const x = (minute / 1440) * plotWidthPx;
     const level = levelAt(runs, minute);
     const gap = level === null;
     const near = (lane: 0 | 1) => items.findIndex((s, i) => s.lane === lane && Math.abs(px[i] - x) < MARKER_CLEAR_PX);
-    if (near(0) < 0) {
+    // #355: a marker with a level, nearer than NOW_CLEAR_PX to the "now" dot, is treated as if a marker already stood on the line there
+    const coversNow = !gap && nowX !== null && Math.abs(nowX - x) < NOW_CLEAR_PX;
+    if (near(0) < 0 && !coversNow) {
       items.push({ moment, more: 1, left: (minute / 1440) * 100, top: gap ? 100 : 100 - level, gap, lane: 0, dy: 0 });
       px.push(x);
       continue;
@@ -210,18 +218,116 @@ export function markerSpots(moments: readonly EnergyMoment[], runs: readonly (re
     items.push({ moment, more: 1, left: (minute / 1440) * 100, top: gap ? 100 : 100 - level, gap, lane: 1, dy: goUp ? -LANE_PX : LANE_PX });
     px.push(x);
   }
-  return items;
 }
 
-/** The chart's text alternative (design section 3.3): start, wake, lowest, now, limit, moments. */
-export function chartAlt(w: Words, day: EnergyDay, yesterday: boolean, momentNames: string[]): string {
+/** A question's dot (ADR 0034 section 20.14 "The chart"): a circle of this many px; it keeps it at large text, as markers keep 36. */
+export const DOT_PX = 24;
+/** The "now" dot keeps this far from a question's dot on the line (px). */
+export const NOW_CLEAR_PX = 28;
+/** The centre of a dot keeps this far from every other centre as drawn, whatever its place: a line that falls or rises brings two places together, and a tap on the dot has to reach the dot (px). */
+export const SPOT_CLEAR_PX = 40;
+
+export interface DotSpot {
+  question: EnergyQuestion;
+  left: number;
+  top: number;
+  gap: boolean;
+  /** Where the dot stands: on the line (in a data gap: on the base line), {@link LANE_PX} above it or {@link LANE_PX} below it, with a stem. */
+  place: "line" | "up" | "down";
+  dy: number;
+}
+
+export type ChartSpot = ({ kind: "marker" } & MarkerSpot) | ({ kind: "dot" } & DotSpot);
+
+/** The moment a spot stands for, as an instant (a marker: its time; a dot: the start of the question). */
+const spotTime = (s: ChartSpot): string => (s.kind === "marker" ? s.moment.at : s.question.start);
+
+const markerPlace = (s: MarkerSpot): "line" | "up" | "down" => (s.lane === 0 ? "line" : s.dy < 0 ? "up" : "down");
+
+/**
+ * Everything the chart draws on the line, in reading order (by time; a dot first when it shares the time of a marker). The markers of
+ * the moments go as always, the ones that answered a question (`asked`) after the others by the same rule, then the dots: a dot takes
+ * the first free place, on the line, {@link LANE_PX} above it, {@link LANE_PX} below it (the dot stays inside the plot), else it has none.
+ * Free = {@link MARKER_CLEAR_PX} from every marker and dot in that place (up and down counted apart), and on the line also
+ * {@link NOW_CLEAR_PX} from the "now" dot (`nowMinute`, null on yesterday), and {@link SPOT_CLEAR_PX} between the centres as drawn, in any place. A dot is never folded into a "+N" and never moves a marker.
+ */
+export function chartSpots(
+  moments: readonly EnergyMoment[],
+  questions: readonly EnergyQuestion[],
+  runs: readonly (readonly Pt[])[],
+  date: string,
+  plotWidthPx: number,
+  plotHeightPx: number,
+  nowMinute: number | null = null,
+): ChartSpot[] {
+  const items: MarkerSpot[] = [];
+  const px: number[] = [];
+  const nowX = nowMinute === null ? null : (nowMinute / 1440) * plotWidthPx;
+  placeMarkers(items, px, moments.filter((m) => !m.asked), runs, date, plotWidthPx, plotHeightPx, nowX);
+  placeMarkers(items, px, moments.filter((m) => m.asked), runs, date, plotWidthPx, plotHeightPx, nowX);
+  const dots: DotSpot[] = [];
+  const dotPx: number[] = [];
+  for (const question of [...questions].sort((a, b) => a.start.localeCompare(b.start))) {
+    const minute = Math.min(1440, Math.max(0, minutesOfDay(question.start, date)));
+    const x = (minute / 1440) * plotWidthPx;
+    const level = levelAt(runs, minute);
+    const gap = level === null;
+    const centre = gap ? plotHeightPx - DOT_PX / 2 : ((100 - level) / 100) * plotHeightPx;
+    const covered = (dy: number) =>
+      items.some((s, i) => Math.hypot(px[i] - x, (s.gap ? plotHeightPx - MARKER_PX / 2 : (s.top / 100) * plotHeightPx + s.dy) - (centre + dy)) < SPOT_CLEAR_PX) ||
+      dots.some((d, i) => Math.hypot(dotPx[i] - x, (d.gap ? plotHeightPx - DOT_PX / 2 : (d.top / 100) * plotHeightPx) + d.dy - (centre + dy)) < SPOT_CLEAR_PX);
+    const free = (place: "line" | "up" | "down") =>
+      !covered(place === "up" ? -LANE_PX : place === "down" ? LANE_PX : 0) &&
+      !items.some((s, i) => markerPlace(s) === place && Math.abs(px[i] - x) < MARKER_CLEAR_PX) &&
+      !dots.some((d, i) => d.place === place && Math.abs(dotPx[i] - x) < MARKER_CLEAR_PX) &&
+      !(place === "line" && nowX !== null && Math.abs(nowX - x) < NOW_CLEAR_PX);
+    const room = { line: true, up: centre - LANE_PX - DOT_PX / 2 >= 0, down: centre + LANE_PX + DOT_PX / 2 <= plotHeightPx };
+    const place = (["line", "up", "down"] as const).find((p) => room[p] && free(p));
+    if (!place) continue;
+    dots.push({ question, left: (minute / 1440) * 100, top: gap ? 100 : 100 - level, gap, place, dy: place === "up" ? -LANE_PX : place === "down" ? LANE_PX : 0 });
+    dotPx.push(x);
+  }
+  const all: ChartSpot[] = [...items.map((s): ChartSpot => ({ kind: "marker", ...s })), ...dots.map((d): ChartSpot => ({ kind: "dot", ...d }))];
+  return all.sort((a, b) => spotTime(a).localeCompare(spotTime(b)) || (a.kind === b.kind ? 0 : a.kind === "dot" ? -1 : 1));
+}
+
+/** The sentence about what stood out (ADR 0034 section 12.13): the kind's own words, with the levels for a fall or a rise. */
+export function questionSentence(w: Words, q: Pick<EnergyQuestion, "kind" | "before" | "after">): string {
+  return fill(w[`energy.question.${q.kind}`], { before: q.before ?? "", after: q.after ?? "" });
+}
+
+/** "Van ongeveer 14:00 tot 14:45." / "Gisteren, van ongeveer ...". */
+export function questionWhen(w: Words, q: Pick<EnergyQuestion, "start" | "end">, yesterday: boolean): string {
+  return fill(w[yesterday ? "energy.question.whenYesterday" : "energy.question.when"], { from: hhmm(q.start), to: hhmm(q.end) });
+}
+
+/** A question's length in whole minutes: the body of its answer (`minutes` = end - start; the server keeps both on 5 minutes). */
+export const questionMinutes = (q: Pick<EnergyQuestion, "start" | "end">): number => Math.round((Date.parse(q.end) - Date.parse(q.start)) / 60_000);
+
+/** The reading of a dot or a row aloud: "Wat deed je hier? Rond 14:15. Je energie zakte van 52 naar 43." */
+export const questionAloud = (w: Words, q: EnergyQuestion): string => fill(w["energy.question.marker"], { time: hhmm(q.start), what: questionSentence(w, q) });
+
+/** The chart's text alternative (design section 3.3): start, wake, lowest, now, limit, moments, and the times of the questions. */
+export function chartAlt(w: Words, day: EnergyDay, yesterday: boolean, momentNames: string[], questionTimes: string[] = []): string {
   const parts = [w[yesterday ? "energy.chart.alt.startYesterday" : "energy.chart.alt.start"]];
   if (day.wake) parts.push(fill(w["energy.chart.alt.wake"], { level: day.wake.level }));
   if (day.lowest) parts.push(fill(w["energy.chart.alt.lowest"], { level: day.lowest.level, time: hhmm(day.lowest.at) }));
   if (day.now && !yesterday) parts.push(fill(w["energy.chart.alt.now"], { level: day.now.level, time: hhmm(day.now.at) }));
   parts.push(fill(w["energy.chart.alt.limit"], { n: day.threshold }));
   if (momentNames.length > 0) parts.push(fill(w["energy.chart.alt.moments"], { list: momentNames.join(", ") }));
+  if (questionTimes.length > 0) parts.push(fill(w["energy.chart.alt.questions"], { list: questionTimes.join(", ") }));
   return parts.join(" ");
+}
+
+/** The list under the chart (ADR 0034 section 20.14 "The list"): moments and questions by time, a question first at the same time. */
+export type ListItem = { kind: "moment"; moment: EnergyMoment } | { kind: "question"; question: EnergyQuestion } | { kind: "ghost"; start: string };
+/** `ghost`: the place of a question that is gone and whose line ("Goed, deze vraag is weg.") stands where its row was. */
+export function listItems(moments: readonly EnergyMoment[], questions: readonly EnergyQuestion[], ghost?: string): ListItem[] {
+  const items: ListItem[] = [...moments.map((moment): ListItem => ({ kind: "moment", moment })), ...questions.map((question): ListItem => ({ kind: "question", question }))];
+  if (ghost !== undefined) items.push({ kind: "ghost", start: ghost });
+  const time = (i: ListItem) => (i.kind === "moment" ? i.moment.at : i.kind === "question" ? i.question.start : i.start);
+  const rank = (i: ListItem) => (i.kind === "moment" ? 1 : 0);
+  return items.sort((a, b) => time(a).localeCompare(time(b)) || rank(a) - rank(b));
 }
 
 // ---- insights (ADR 0034 section 10; design section 9) ----

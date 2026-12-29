@@ -162,6 +162,37 @@ class TextFitTest {
         assertEquals(emptyList(), TextFit.rangeSpaces("5–6", TextFit.ranges("5–6").single()))
     }
 
+    /** 14f (#330): each pair of the ruling stays on one line. */
+    @Test
+    fun `a number stays with the words that belong to it`() {
+        // Through [TextFit.bind], on a line wide enough for all: overlapping finds ("458 van 150 g" and "150 g") are one piece.
+        fun units(s: String) = TextFit.bind(s, TextFit.numberUnits(s)) { true }.map { s.substring(it.start, it.end) }
+        assertEquals(listOf("14 eerdere dagen"), units("Nog 14 eerdere dagen"))
+        assertEquals(listOf("458 van 150 g"), units("Koolhydraten: 458 van 150 g"))
+        assertEquals(listOf("je bent 40)"), units("Vanaf 45 (je bent 40)"))
+        assertEquals(listOf("< 50"), units("Score < 50"))
+        assertEquals(listOf("eiwit 1 g"), units("Havermout, eiwit 1 g"))
+        assertEquals(listOf("di 19:30"), units("Basketbal di 19:30"))
+        assertEquals(listOf("1 training"), units("Nog 1 training"))
+        assertEquals(listOf("7-"), units("Je 7-daggemiddelde"))
+    }
+
+    /** 14f (#330): a range that fits a line of its own stays whole when the dot behind it no longer fits beside it. */
+    @Test
+    fun `a time range stays whole where it fits and the dot after it is left free`() {
+        val s = "Tijden 06:30 – 21:30 · 30 min"
+        val bound = TextFit.bind(s, TextFit.ranges(s) + TextFit.numberUnits(s)) { it.end - it.start <= 14 }.map { s.substring(it.start, it.end) }
+        assertEquals(listOf("06:30 – 21:30", "30 min"), bound)
+    }
+
+    /** 14f (#330): a model name breaks only at its hyphens, never with a drawn sign, and a number's hyphen never ends a line. */
+    @Test
+    fun `a model name is a literal and a number hyphen is not a break place`() {
+        assertTrue(TextFit.isLiteral("gemini-2.5-flash"))
+        assertEquals(listOf(7, 11), TextFit.literalPoints("gemini-2.5-flash"))
+        assertTrue(!fit("gemini-2.5-flash", 100f, floor = 1f).shown.contains(drawn))
+    }
+
     @Test
     fun `chunks under four letters are never measured`() {
         var asked = 0

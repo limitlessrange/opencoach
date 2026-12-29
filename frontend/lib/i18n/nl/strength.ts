@@ -84,12 +84,24 @@ export const strength = {
     targetReached: (sets: number, reps: number) => `${sets} × ${reps} gehaald`,
     liftedHeavier: (lifted: string, planned: string) => `Je tilde ${lifted} kg; je workout staat op ${planned} kg`,
     done: "Gedaan",
+    /** #202: a workout you change in Garmin Connect is "Aangepast", not "Gedaan". */
+    updated: "Aangepast",
     dismiss: "Negeren",
     doneFor: (exercise: string) => `Gedaan: ${exercise}`,
+    updatedFor: (workout: string) => `Aangepast: ${workout}`,
     dismissFor: (exercise: string) => `Negeren: ${exercise}`,
     notSaved: "Niet opgeslagen",
     retry: "Opnieuw",
     notSavedSpoken: "Voorstel niet opgeslagen. Je kunt opnieuw proberen.",
+  },
+  /** ADR 0015 (2026-12-26): the decided suggestions, to put one back. */
+  decided: {
+    toggle: (n: number) => `Gedaan of genegeerd (${n})`,
+    DONE: "Je tikte op Gedaan",
+    UPDATED: "Je tikte op Aangepast",
+    DISMISSED: "Je tikte op Negeren",
+    putBack: "Terugzetten",
+    putBackFor: (exercise: string) => `Terugzetten: ${exercise}`,
   },
   list: {
     title: "Oefeningen",
@@ -132,6 +144,7 @@ export const strength = {
     planned: "in je workout",
     plannedSame: "in je workout: gelijk aan wat je tilde",
     tooFew: "Te weinig trainingen voor een lijn. Vanaf 3 trainingen in deze periode zie je het verloop.",
+    since: (date: string) => `Sinds ${date}`,
     chartLabel: (what: string, span: string) => `${what}, ${span}`,
     topSpoken: (from: string, to: string, n: number) => `Zwaarste gewicht per training: van ${from} naar ${to} kg in ${trainingen(n)}`,
     volumeSpoken: (last: string, n: number) => `Volume per training: laatst ${last} kg, ${trainingen(n)}`,

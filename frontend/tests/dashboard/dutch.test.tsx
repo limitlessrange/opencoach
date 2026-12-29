@@ -8,12 +8,10 @@ import { Sparkline } from "@/components/dashboard/Sparkline";
 import { YourMorning } from "@/components/dashboard/YourMorning";
 import { Tally } from "@/components/ui/Tally";
 import { setActiveLang } from "@/lib/i18n";
-import { CALL_LINE, callLine, callShort, reasonText } from "@/lib/call";
 import { formatCode, formatLabel, formatSigned } from "@/lib/format";
 import { loadError, plainError } from "@/lib/errors";
 import { ApiError } from "@/lib/api";
 import { dashboardInsufficient, dashboardOk } from "../fixtures/dashboard";
-import { callEasy, callInsufficient } from "../fixtures/home";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -76,27 +74,6 @@ describe("day details in Dutch", () => {
     expect(screen.getByText("Jouw ochtend")).toBeInTheDocument();
     expect(screen.getByText("Hoe is je energie vandaag?")).toBeInTheDocument();
     expect(screen.getByText("Niets vastgelegd in de afgelopen 7 dagen")).toBeInTheDocument();
-  });
-});
-
-describe("the call's wording in Dutch", () => {
-  it("lines and short labels", () => {
-    setActiveLang("nl");
-    expect(CALL_LINE.GO).toBe("Een goede dag om hard te trainen.");
-    expect(callLine(callInsufficient)).toBe("Nog niet genoeg gegevens voor een advies.");
-    expect(callShort(callEasy)).toBe("Rustige dag");
-    expect(callShort(callInsufficient)).toBe("Nog geen advies");
-  });
-
-  it("reasons are natural Dutch with Intl numbers", () => {
-    setActiveLang("nl");
-    const base = { effect: "LIMITS", cap: null } as const;
-    const ctx = { level: "EASY" as const, today: "2026-11-20" };
-    expect(reasonText({ ...base, code: "LOAD_HIGH", ratio: 1.45 }, ctx)).toBe("Je trainingsbelasting was de laatste tijd hoog (1,45 keer je normale, veilig tot 1,3)");
-    expect(reasonText({ ...base, code: "ENERGY_LOW", energy: 2 }, ctx)).toBe("Je gaf aan dat je energie laag is (2 van 5)");
-    expect(reasonText({ ...base, code: "ALL_IN_LINE" }, ctx)).toBe("Je herstelsignalen zijn zoals normaal");
-    expect(reasonText({ ...base, code: "SIGN_WORSE", metric: "HRV", value: 48, usual: 53, delta: -5 }, ctx)).toBe("HRV was 5 ms lager dan normaal (48 tegenover 53)");
-    expect(reasonText({ ...base, code: "COMPLAINT", kind: "STIFF", severity: "MILD", since: "2026-11-20", part: "KNEE_LEFT" }, ctx)).toMatch(/^Je .+ is een beetje stijf \(sinds vandaag\)$/);
   });
 });
 

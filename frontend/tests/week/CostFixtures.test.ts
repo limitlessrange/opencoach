@@ -39,7 +39,10 @@ const CONNECTION: Record<string, Kind> = {
 };
 
 function decodeCost(c: unknown, label: string): CoachCost {
-  shape(c, COST, label);
+  const { nextPrice, ...rest } = c as Record<string, unknown>;
+  expect(Object.keys(c as object), `${label}: nextPrice is always there`).toContain("nextPrice");
+  shape(rest, COST, label);
+  if (nextPrice !== null) shape(nextPrice, { from: "string", eurPerMonth: "number" }, `${label}.nextPrice`);
   const cost = c as CoachCost;
   expect(["MEASURED", "ESTIMATE"]).toContain(cost.basis);
   expect(["PRICED", "LOCAL", "UNKNOWN_PRICE"]).toContain(cost.state);
@@ -68,10 +71,10 @@ function decodeConnection(c: unknown, label: string): CoachConnection {
 
 describe("ADR 0043 fixtures decode strictly", () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".json")).sort();
-  it("has the eight files of section 5", () => {
+  it("has the nine files of section 5", () => {
     expect(files).toEqual([
       "connection-estimate.json", "connection-local.json", "connection-measured-first-day.json", "connection-measured.json",
-      "connection-unknown-price.json", "connection-unlinked.json", "estimate-request.json", "estimate-response.json",
+      "connection-price-rise.json", "connection-unknown-price.json", "connection-unlinked.json", "estimate-request.json", "estimate-response.json",
     ]);
   });
   for (const f of files.filter((n) => n.startsWith("connection-"))) it(`${f} is a CoachConnection`, () => void decodeConnection(read(f), f));

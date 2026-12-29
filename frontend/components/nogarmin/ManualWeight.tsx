@@ -187,7 +187,7 @@ export function OwnWeights({ points, onData }: { points: WeightPoint[]; onData: 
                 <span aria-hidden="true"> · </span>
                 <b className="num">{kgText}</b>
               </span>
-              <button type="button" className="wk-textbtn ng-del" aria-label={`${n("nog.weight.delete")}: ${dayLabel(p.date)}`} onClick={() => { setDone(false); setConfirming(p.date); }}>
+              <button type="button" className="wk-textbtn wk-del ng-del" aria-label={`${n("nog.weight.delete")}: ${dayLabel(p.date)}`} onClick={() => { setDone(false); setConfirming(p.date); }}>
                 {n("nog.weight.delete")}
               </button>
             </li>

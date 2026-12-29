@@ -106,7 +106,44 @@ class FunctionsClientFixturesTest : OnboardingWebTestBase() {
         val json = hiddenSettings()
 
         assertFixture("notifications-hidden.json", json)
-        assertThat(json).contains("\"hidden\":[\"weighIn\",\"week\",\"energyLow\"]")
+        assertThat(json).contains("\"hidden\":[\"weighIn\",\"week\",\"energyLow\",\"dayCheck\"]", "\"dayCheckAt\":\"20:00\"", "\"reachesDevice\":false")
+    }
+
+    private fun dayCheckSettings(withDevice: Boolean): String {
+        val folder = java.nio.file.Path.of("../../docs/adr/0035-fixtures")
+        storeKey()
+        db.allFunctionsOn(owner)
+        db.update("UPDATE user_functions SET energy_on = true WHERE user_id = ?", owner)
+        db.update("INSERT INTO energy_settings (user_id, consent_version, consent_at, threshold, updated_at) VALUES (?, 'energie-2', now(), 25, now())", owner)
+        try {
+            if (withDevice) {
+                db.update(
+                    "INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, label, created_at) VALUES (?, 'https://fcm.googleapis.com/fcm/send/fixture-245', 'k', 'a', 'Mac', now())",
+                    owner,
+                )
+            }
+            val json = body(put("/api/notifications/day-check", """{"on":true}""").andExpect { status { isOk() } })
+            assertFixture(if (withDevice) "notifications-day-check-on.json" else "notifications-day-check-on-no-device.json", json, folder)
+            return json
+        } finally {
+            db.update("DELETE FROM push_subscription WHERE user_id = ?", owner)
+            db.update("DELETE FROM energy_settings WHERE user_id = ?", owner)
+            db.update("DELETE FROM notification_settings WHERE user_id = ?", owner)
+        }
+    }
+
+    @Test
+    fun `the day-check yes with a device that is on shows dayCheck true, dayCheckAt and reachesDevice true and matches the contract fixture`() {
+        val json = dayCheckSettings(withDevice = true)
+
+        assertThat(json).contains("\"dayCheck\":true", "\"dayCheckAt\":\"20:00\"", "\"reachesDevice\":true", "\"hidden\":[]")
+    }
+
+    @Test
+    fun `the day-check yes without a device shows reachesDevice false and matches the contract fixture`() {
+        val json = dayCheckSettings(withDevice = false)
+
+        assertThat(json).contains("\"dayCheck\":true", "\"reachesDevice\":false", "\"hidden\":[]")
     }
 
     @Test
@@ -117,6 +154,6 @@ class FunctionsClientFixturesTest : OnboardingWebTestBase() {
         val json = hiddenSettings()
 
         assertFixture("notifications-hidden-none.json", json)
-        assertThat(json).contains("\"hidden\":[\"workout\",\"garmin\",\"energyLow\"]")
+        assertThat(json).contains("\"hidden\":[\"workout\",\"garmin\",\"energyLow\",\"dayCheck\"]")
     }
 }

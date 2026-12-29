@@ -52,7 +52,7 @@ class JdbcEnergyQueries(private val jdbc: NamedParameterJdbcTemplate) : EnergyQu
 
     override fun moments(userId: UserId, date: LocalDate): List<EnergyMoment> = jdbc.query(
         """
-        SELECT id, local_date, at, category, own_category, minutes FROM energy_moment
+        SELECT id, local_date, at, category, own_category, minutes, question FROM energy_moment
         WHERE user_id = :userId AND local_date = :date ORDER BY at, id
         """.trimIndent(),
         mapOf("userId" to userId.value, "date" to date),
@@ -64,6 +64,7 @@ class JdbcEnergyQueries(private val jdbc: NamedParameterJdbcTemplate) : EnergyQu
             at = checkNotNull(rs.instantOrNull("at")),
             localDate = checkNotNull(rs.localDateOrNull("local_date")),
             minutes = rs.intOrNull("minutes"),
+            question = rs.getObject("question", UUID::class.java),
         )
     }
 
@@ -126,7 +127,7 @@ class JdbcEnergyQueries(private val jdbc: NamedParameterJdbcTemplate) : EnergyQu
 
     override fun momentsBetween(userId: UserId, from: LocalDate, to: LocalDate): List<EnergyMoment> = jdbc.query(
         """
-        SELECT id, local_date, at, category, own_category, minutes FROM energy_moment
+        SELECT id, local_date, at, category, own_category, minutes, question FROM energy_moment
         WHERE user_id = :userId AND local_date BETWEEN :from AND :to ORDER BY at, id
         """.trimIndent(),
         mapOf("userId" to userId.value, "from" to from, "to" to to),
@@ -138,6 +139,7 @@ class JdbcEnergyQueries(private val jdbc: NamedParameterJdbcTemplate) : EnergyQu
             at = checkNotNull(rs.instantOrNull("at")),
             localDate = checkNotNull(rs.localDateOrNull("local_date")),
             minutes = rs.intOrNull("minutes"),
+            question = rs.getObject("question", UUID::class.java),
         )
     }
 

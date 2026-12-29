@@ -1,0 +1,6 @@
+{ "items": [
+    { "name": "Calvé pindakaas", "amount": 15.0, "unit": "g", "kcal": 90.0, "proteinG": 4.0, "carbsG": 2.0, "fatG": 7.0, "product": null,
+      "portion": null, "count": null, "alcoholG": null, "micros": null, "nova": null, "options": [], "lookupFailed": true },
+    { "name": "Brood", "amount": 70.0, "unit": "g", "kcal": 170.0, "proteinG": 7.0, "carbsG": 30.0, "fatG": 2.0, "product": null,
+      "portion": null, "count": null, "alcoholG": null, "micros": null, "nova": null, "options": [] } ],
+  "dropped": 0, "assumption": null, "droppedNames": [] }

@@ -1,52 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Trends } from "@/components/dashboard/Trends";
-import type { CallReason, FactorKey, FactorRange, Trend } from "@/lib/api";
+import type { Trend } from "@/lib/api";
 import { setActiveLang } from "@/lib/i18n";
-import { rangeLine, type RangeEntry } from "@/lib/range";
 import { sleepFeedbackText } from "@/lib/sleepFeedback";
-import { reasonText } from "@/lib/call";
-
-const r = (key: FactorKey, status: FactorRange["status"], over: Partial<FactorRange> = {}): RangeEntry => ({
-  key,
-  status,
-  low: status === "WARMING_UP" ? null : 1,
-  high: status === "WARMING_UP" ? null : 2,
-  source: status === "WARMING_UP" ? null : "SD28",
-  nightsNeeded: status === "WARMING_UP" ? 5 : null,
-  ...over,
-});
-const all = (s: FactorRange["status"]) => (["SLEEP", "HRV", "RESTING_HR", "BODY_BATTERY", "LOAD"] as FactorKey[]).map((k) => r(k, s));
-
-describe("range line under the call (idea 1, idea 10)", () => {
-  it("names out-of-range contributors first, then the ones in range", () => {
-    const line = rangeLine([r("SLEEP", "IN_RANGE"), r("HRV", "BELOW"), r("RESTING_HR", "IN_RANGE")], []);
-    expect(line).toBe("HRV lower than usual, sleep within your usual, resting heart rate within your usual");
-  });
-  it("leaves out a metric the call's own reasons already name", () => {
-    const named: CallReason[] = [{ code: "SIGN_WORSE", effect: "LIMITS", cap: null, metric: "HRV" }];
-    expect(rangeLine([r("SLEEP", "IN_RANGE"), r("HRV", "BELOW"), r("RESTING_HR", "ABOVE")], named)).toBe("Resting heart rate higher than usual, sleep within your usual");
-  });
-  it("says everything is within the usual, and how many nights are missing while warming up", () => {
-    expect(rangeLine(all("IN_RANGE"), [])).toBe("Everything within your usual");
-    expect(rangeLine(all("WARMING_UP"), [])).toBe("Your usual needs 5 more days");
-    expect(rangeLine(undefined, [])).toBeNull();
-  });
-  it("uses the safe-range words for load and speaks Dutch", () => {
-    setActiveLang("nl");
-    expect(rangeLine([r("LOAD", "ABOVE", { source: "SAFE_RANGE" }), r("SLEEP", "IN_RANGE")], [])).toBe("Belasting boven het veilige bereik, slaap binnen je normaal");
-    expect(rangeLine(all("WARMING_UP"), [])).toBe("Je normaal heeft nog 5 dagen nodig");
-  });
-});
-
-describe("rest paid off (idea 8)", () => {
-  const reason: CallReason = { code: "REST_PAID_OFF", effect: "SUPPORTS", cap: null, yesterdayBand: "TAKE_IT_EASY", score: 74, band: "MODERATE" };
-  it("is one plain line, never a streak, in both languages", () => {
-    expect(reasonText(reason, { level: "NORMAL" })).toBe("Rest paid off: you are back on form (readiness 74)");
-    setActiveLang("nl");
-    expect(reasonText(reason, { level: "NORMAL" })).toBe("Rust nemen heeft gewerkt: je bent weer op niveau (gereedheid 74)");
-  });
-});
 
 describe("sleep feedback in words (idea 13)", () => {
   it("maps score and insight codes to sentences, and ignores codes without copy", () => {

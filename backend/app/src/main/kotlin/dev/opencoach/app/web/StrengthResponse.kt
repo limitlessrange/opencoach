@@ -49,7 +49,11 @@ data class StrengthExerciseSummaryResponse(
 
 data class RecentSetResponse(val date: LocalDate, val activityId: Long, val kg: Double?, val reps: Int, val e1rmKg: Double?)
 
-data class StrengthResponse(val advice: List<AdviceResponse>, val exercises: List<StrengthExerciseSummaryResponse>)
+/** ADR 0015 (2026-12-26): [decision] is `DONE` or `DISMISSED`; [advice] has the shape of an open suggestion. */
+data class DecidedAdviceResponse(val decision: String, val advice: AdviceResponse)
+
+/** [decided] is never null, `[]` when there is none. */
+data class StrengthResponse(val advice: List<AdviceResponse>, val exercises: List<StrengthExerciseSummaryResponse>, val decided: List<DecidedAdviceResponse>)
 
 data class ExerciseSettingsResponse(val repLow: Int, val repHigh: Int, val sets: Int, val stepKg: Double, val source: String)
 
@@ -96,7 +100,9 @@ private fun ExerciseSettings.toResponse() = ExerciseSettingsResponse(repLow, rep
 private fun ExerciseSession.toResponse() =
     ExerciseSessionResponse(date, activityId, workoutName, topKg, plannedKg, volumeKg, sets, reps, repsPerSet, targetReached, e1rmKg)
 
-fun StrengthOverview.toResponse() = StrengthResponse(advice.map { it.toResponse() }, exercises.map { it.toResponse() })
+fun StrengthOverview.toResponse() = StrengthResponse(
+    advice.map { it.toResponse() }, exercises.map { it.toResponse() }, decided.map { DecidedAdviceResponse(it.decision.name, it.advice.toResponse()) },
+)
 
 fun ExerciseDetail.toResponse() =
     StrengthExerciseResponse(exerciseKey, category, exerciseName, from, to, settings.toResponse(), sessions.map { it.toResponse() }, advice.map { it.toResponse() }, pinned)

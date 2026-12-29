@@ -9,6 +9,7 @@ import dev.opencoach.mobile.api.EnergyLimit
 import dev.opencoach.mobile.api.EnergySettingsView
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.api.StartScreen
+import dev.opencoach.mobile.settings.ShellMemory
 import dev.opencoach.mobile.settings.ThemeCache
 import dev.opencoach.mobile.text.EnergyText
 import kotlinx.coroutines.CancellationException
@@ -29,9 +30,18 @@ import kotlinx.coroutines.launch
  * and on every foreground. A non-200 from the server (an older one: 404) is "normal text, start on Vandaag"; a lost connection keeps the last
  * answer, so large text does not flicker off on a bad network.
  */
-class DisplayStore(private val scope: CoroutineScope, private val api: OpenCoachApi, private val cache: ThemeCache? = null) {
+class DisplayStore(
+    private val scope: CoroutineScope, private val api: OpenCoachApi, private val cache: ThemeCache? = null, private val memory: ShellMemory? = null,
+) {
+    /** The app starts on Energie by the last answers (ADR 0033 E65): the first frame has Energie first in the bar and selected. */
+    private val startedOnEnergy = memory?.startsOnEnergy ?: false
+
     /** Before the first answer the theme is the cached one (ADR 0034 section 17), so a cold start does not flash the default. */
-    private val initial = DisplayView(colourMode = cache?.mode() ?: ColourMode.SYSTEM, accent = cache?.accent() ?: AccentChoice.VOLT)
+    private val initial = DisplayView(
+        colourMode = cache?.mode() ?: ColourMode.SYSTEM, accent = cache?.accent() ?: AccentChoice.VOLT,
+        startScreen = if (startedOnEnergy) StartScreen.ENERGY else StartScreen.TODAY,
+        storedStartScreen = if (startedOnEnergy) StartScreen.ENERGY else StartScreen.TODAY,
+    )
     private val _view = MutableStateFlow(initial)
     /** What the app draws: the last answer, the defaults before the first one. */
     val view: StateFlow<DisplayView> = _view.asStateFlow()
@@ -40,14 +50,14 @@ class DisplayStore(private val scope: CoroutineScope, private val api: OpenCoach
     /** The last write did not save (`display.failed`); the control is back on the stored value. Cleared by the next write. */
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
-    private val _launchTab = MutableStateFlow<String?>(null)
+    private val _launchTab = MutableStateFlow(if (startedOnEnergy) "energy" else null)
     /**
-     * `"energy"` once, when the FIRST answer of this login says the effective start screen is Energie (section 1.3: "the tab selected at launch
-     * and after login"); the shell takes it with [takeLaunchTab] and selects the tab unless the person already chose one. Never again for the
-     * life of these stores, so changing the setting later does not move the person.
+     * `"energy"` once: at once when the last answers of an earlier start said so (E65), else when the FIRST answer of this login says the effective
+     * start screen is Energie (section 1.3: "the tab selected at launch and after login"); the shell takes it with [takeLaunchTab] and selects the
+     * tab unless the person already chose one. Never again for the life of these stores, so changing the setting later does not move the person.
      */
     val launchTab: StateFlow<String?> = _launchTab.asStateFlow()
-    private var launchDecided = false
+    private var launchDecided = startedOnEnergy
 
     private var seq = 0L
     private var lastApplied = 0L
@@ -78,6 +88,7 @@ class DisplayStore(private val scope: CoroutineScope, private val api: OpenCoach
         saved = v
         _view.value = v
         cache?.remember(v.effectiveMode, v.effectiveAccent)
+        memory?.rememberStart(v.startsOnEnergy)
     }
 
     private fun decideLaunch(v: DisplayView) {
@@ -145,7 +156,7 @@ data class WipeState(val step: Step = Step.IDLE, val failed: Boolean = false, /*
 }
 
 /** Which control of Instellingen › Energie did not save (`energy.check.failed` under it). */
-enum class EnergySection { LIMIT, MEDICATION }
+enum class EnergySection { LIMIT, MEDICATION, QUESTIONS, EXERCISES }
 
 /**
  * Consent, medication, the limit and the wipe. The switch itself belongs to [FunctionsStore]: [requestOn] decides between the sheet and the
@@ -302,7 +313,8 @@ class EnergyStore(
             confirmedLimit = answer.threshold
             // A newer tap made while this save ran stays on screen; its own save follows.
             if (current()?.threshold == shown) {
-                settings.set(answer)
+                // only its own field from the answer: an older answer must not flip the questions switch or the medication
+                current()?.let { now -> settings.set(now.copy(threshold = answer.threshold)) }
                 limitUnsaved = false
             }
         } catch (e: CancellationException) {
@@ -325,8 +337,8 @@ class EnergyStore(
         scope.launch {
             try {
                 val a = api.putEnergySettings(medication = answer)
-                // Keep a limit tap that is still waiting for its save.
-                settings.set(current()?.let { now -> a.copy(threshold = now.threshold) } ?: a)
+                // Only its own field from the answer: an older answer must not flip the limit or the questions switch of a newer tap
+                settings.set(current()?.let { now -> now.copy(heartRateMedication = a.heartRateMedication) } ?: a)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ApiException) {
@@ -335,6 +347,89 @@ class EnergyStore(
             }
         }
     }
+
+    // ---- "Vragen bij opvallende momenten" (ADR 0034 section 20.14 "The switch") ----
+
+    /**
+     * One switch of the page that saves by itself (`PUT /api/energy/settings` with that one field): "Vragen bij opvallende momenten" and "Iets kleins bij een laag cijfer" are the
+     * same code. The shown value is the field of [EnergySettingsView], which a tap changes at once; [stored] is what the server last confirmed; [wanted] the newest tap that is
+     * not sent yet (the last tap wins). It sends its own field and nothing else, and never takes an answer over a tap that is still unsaved.
+     */
+    private inner class SwitchSave(
+        val section: EnergySection,
+        val field: (EnergySettingsView) -> Boolean?,
+        val with: (EnergySettingsView, Boolean?) -> EnergySettingsView,
+        val send: suspend (Boolean) -> EnergySettingsView,
+    ) {
+        private var stored: Boolean? = null
+        private var wanted: Boolean? = null
+        private var sending = false
+
+        /** A tap that is not stored yet: sent after the one on its way, or still on its way. */
+        val unsaved: Boolean get() = sending || wanted != null
+
+        /**
+         * A tap: it shows at once and saves by itself. A tap while one is on its way is sent after it and the last tap wins; a save that fails (when no newer tap waits) puts
+         * the switch back to what is stored and says [section]. No switch, and nothing happens, when the settings hold no such field (an older server).
+         */
+        fun set(on: Boolean) {
+            val s = current() ?: return
+            if (field(s) == null) return
+            if (!sending) stored = field(s)
+            _failed.value = null
+            settings.set(with(s, on))
+            wanted = on
+            if (sending) return
+            sending = true
+            scope.launch {
+                try {
+                    while (true) {
+                        val next = wanted ?: break
+                        wanted = null
+                        try {
+                            val saved = send(next)
+                            stored = field(saved) ?: next
+                            // a limit or medication tap that is still waiting for its save stays on screen
+                            if (wanted == null) current()?.let { now -> settings.set(with(now, stored)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: ApiException) {
+                            if (wanted == null) {
+                                current()?.let { now -> settings.set(with(now, stored)) }
+                                _failed.value = section
+                            }
+                        }
+                    }
+                } finally {
+                    sending = false
+                }
+            }
+        }
+
+        /**
+         * The server said the value (the 200 of another write). It is what is stored from now on, so a tap that fails falls back to it; the shown value changes only when no tap
+         * of the person's own is unsaved (that tap stays on screen).
+         */
+        fun said(on: Boolean) {
+            val now = current() ?: return
+            if (field(now) == null) return
+            stored = on
+            if (unsaved) return
+            settings.set(with(now, on))
+        }
+    }
+
+    private val questionsSwitch = SwitchSave(EnergySection.QUESTIONS, { it.questions }, { s, v -> s.copy(questions = v) }) { api.putEnergySettings(questions = it) }
+    private val exercisesSwitch = SwitchSave(EnergySection.EXERCISES, { it.exercises }, { s, v -> s.copy(exercises = v) }) { api.putEnergySettings(exercises = it) }
+
+    /** "Vragen bij opvallende momenten": see [SwitchSave.set]; `PUT /api/energy/settings {"questions": ...}`. */
+    fun setQuestions(on: Boolean) = questionsSwitch.set(on)
+
+    /** "Iets kleins bij een laag cijfer" (ADR 0035 section 12.7): the same behaviour, `PUT /api/energy/settings {"exercises": ...}`. */
+    fun setExercises(on: Boolean) = exercisesSwitch.set(on)
+
+    /** The 200 of "Nooit meer tonen" (false) or its undo (true) in the day: this one field is taken over, unless the switch was moved and not yet stored (section 12.12 "Settings"). */
+    fun exercisesSaid(on: Boolean) = exercisesSwitch.said(on)
 
     // ---- "Wis mijn energiegegevens": two steps ----
 

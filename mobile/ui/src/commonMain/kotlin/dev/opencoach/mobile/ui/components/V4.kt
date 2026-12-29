@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -185,15 +187,8 @@ fun UpdatedButton(label: String, fetching: Boolean, onFetch: () -> Unit, modifie
     val c = Gc.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    Row(
-        // The ring stands before the clip: the text starts at the edge, so the ring runs outside it.
-        modifier.heightIn(min = 44.dp).gcFocusRing(enabled = !fetching).clip(Gc.shapes.control).background(if (pressed) c.surface else c.bg)
-            .clickable(source, indication = null, enabled = !fetching, role = Role.Button, onClick = onFetch)
-            // A failed fetch is said aloud once, when it appears (a polite live region); the label carries both the failure and the age.
-            .spokenOnce(lead.orEmpty() + label) { if (failed) liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The date (if any) and the readout wrap as one line of text; ↻ stays at its end (D16).
+    val words: @Composable RowScope.() -> Unit = {
+        // The date (if any) and the readout wrap as one line of text; ↻ stays at its end (D16), at its first line at an accessibility size (14f).
         // #317: "Bijgewerkt 21:38" goes to the next line as one, but only where the pair fits a line (a no-break space in a pair that
         // is wider than the line would break inside a word).
         var line by remember { mutableIntStateOf(0) }
@@ -227,11 +222,27 @@ fun UpdatedButton(label: String, fetching: Boolean, onFetch: () -> Unit, modifie
             onTextLayout = probe,
         )
         // A-S7: at least 16, so the sign grows with the text (a fixed 16 cut it in half at large text and lost it at the largest).
-        Box(Modifier.padding(start = 6.dp).defaultMinSize(16.dp, 16.dp), contentAlignment = Alignment.Center) {
+        // As high as one line of the readout at an accessibility size, so the sign (and the spinner) stand in the first line.
+        val signHeight = if (Gc.a11y.accessibilitySize) with(LocalDensity.current) { style.lineHeight.toDp() } else 16.dp
+        Box(Modifier.padding(start = 6.dp).defaultMinSize(16.dp, signHeight).testTag(UPDATED_SIGN_TAG), contentAlignment = Alignment.Center) {
             if (fetching) Spinner() else Text("↻", style = Gc.type.subheadRegular, color = c.ink3)
         }
     }
+    Row(
+        // The ring stands before the clip: the text starts at the edge, so the ring runs outside it.
+        modifier.heightIn(min = 44.dp).gcFocusRing(enabled = !fetching).clip(Gc.shapes.control).background(if (pressed) c.surface else c.bg)
+            .clickable(source, indication = null, enabled = !fetching, role = Role.Button, onClick = onFetch)
+            // A failed fetch is said aloud once, when it appears (a polite live region); the label carries both the failure and the age.
+            .spokenOnce(lead.orEmpty() + label) { if (failed) liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // At an accessibility size the words and the sign are a row of their own, top-aligned, in the middle of the button. Not at the usual
+        // size: a second centring rounds again and moves the line by a pixel.
+        if (Gc.a11y.accessibilitySize) Row(verticalAlignment = Alignment.Top, content = words) else words()
+    }
 }
+
+internal const val UPDATED_SIGN_TAG = "updated.sign"
 
 /** A press target without a ripple: pressed state comes from [source] and is drawn as a token fill by the caller; the focus ring is the shared one. */
 @Composable
@@ -290,7 +301,7 @@ fun CairnIndicator(fraction: Float, fetching: Boolean, label: String, modifier: 
         fraction >= 0.33f -> 1
         else -> 0
     }
-    Row(modifier.clip(Gc.shapes.capsule).background(c.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(dev.opencoach.mobile.ui.theme.lineCapsule(Gc.type.footnote, 6.dp, 32.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(22.dp, 20.dp).clearAndSetSemantics { }) {
             val w = size.width
             val h = size.height

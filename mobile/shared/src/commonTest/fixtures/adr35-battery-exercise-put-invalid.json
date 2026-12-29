@@ -1,0 +1,7 @@
+{
+  "detail" : "The exercise has a value that is out of range",
+  "status" : 400,
+  "title" : "Bad Request",
+  "code" : "EXERCISE_INVALID",
+  "field" : "number"
+}

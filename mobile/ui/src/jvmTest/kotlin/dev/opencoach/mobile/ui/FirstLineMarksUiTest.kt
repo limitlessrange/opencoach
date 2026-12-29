@@ -176,7 +176,7 @@ class FirstLineMarksUiTest {
         val workout = WorkoutSummary(id = 1, typeKey = "indoor_cycling", startTime = "2026-12-01T08:00:00Z", startTimeLocal = "2026-12-01T09:00:00", durationSeconds = 3600.0, trainingLoad = 90.0)
         run(320, ax5, { WorkoutRow(workout, on = false, chevron = true) {} }) {
             val name = texts(onRoot(useUnmergedTree = true).fetchSemanticsNode()).first()
-            assertAtFirstLine(tagged(METRIC_MARK_TAG).single(), name, "mark")
+            assertAtFirstLine(tagged(dev.opencoach.mobile.ui.screens.workouts.SPORT_BAR_TAG).single(), name, "bar")
             assertAtFirstLine(tagged(WORKOUT_ROW_CHEVRON_TAG).single(), name, "arrow")
         }
     }

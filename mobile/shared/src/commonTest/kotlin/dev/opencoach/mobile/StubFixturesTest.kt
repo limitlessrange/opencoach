@@ -21,6 +21,9 @@ import dev.opencoach.mobile.api.SyncStatus
 import dev.opencoach.mobile.api.TrendMetric
 import dev.opencoach.mobile.api.WorkoutDetail
 import dev.opencoach.mobile.api.WorkoutList
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -44,7 +47,13 @@ class StubFixturesTest {
         assertEquals(2, home.checkin?.energy)
         assertEquals(JournalItem.SAUNA, home.journal.today.entries.single().item)
         assertTrue(home.journal.moments.isNotEmpty())
-        assertNotNull(home.lastWorkout)
+    }
+
+    @Test
+    fun `a home of an older server that still sends the last workout is read`() {
+        val root = Json.parseToJsonElement(Fixtures.home).jsonObject
+        val old = JsonObject(root + ("lastWorkout" to Json.parseToJsonElement("""{"workout":{"id":1},"response":{},"route":null}""")))
+        assertEquals("2026-11-22", ApiJson.decodeFromString<Home>(old.toString()).date)
     }
 
     @Test

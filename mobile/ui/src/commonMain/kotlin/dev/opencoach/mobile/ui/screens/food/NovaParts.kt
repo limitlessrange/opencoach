@@ -260,7 +260,10 @@ private fun NovaOptions(scope: String, selected: Int?, enabled: Boolean, onPick:
     val style = Gc.type.subheadRegular
     // The mark is centred on the first line of the label (a label that wraps keeps it there): half of the drawn first line's height less the mark's own half.
     var lineHeight by remember { mutableStateOf(0f) }
-    val markTop = with(density) { ((lineHeight.toDp() - 20.dp) / 2).coerceAtLeast(0.dp) }
+    // The round grows with the text (14e): 20 with a dot of 10 at the usual size.
+    val dot = dev.opencoach.mobile.ui.components.gcIconSize(10.dp)
+    val markSize = dot * 2
+    val markTop = with(density) { ((lineHeight.toDp() - markSize) / 2).coerceAtLeast(0.dp) }
     Column(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = label }) {
         options.forEach { o ->
             val on = o.group == selected
@@ -273,8 +276,8 @@ private fun NovaOptions(scope: String, selected: Int?, enabled: Boolean, onPick:
                 verticalAlignment = if (ax) Alignment.Top else Alignment.CenterVertically,
             ) {
                 val ring = if (on) c.accentText else c.ink3
-                Box(Modifier.padding(top = if (ax) markTop + 4.dp else 0.dp).size(20.dp).testTag(novaEditMarkTag(scope, o.group)).border(1.5.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
-                    if (on) Box(Modifier.size(10.dp).background(c.accentText, CircleShape))
+                Box(Modifier.padding(top = if (ax) markTop + 4.dp else 0.dp).size(markSize).testTag(novaEditMarkTag(scope, o.group)).border(1.5.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
+                    if (on) Box(Modifier.size(dot).background(c.accentText, CircleShape))
                 }
                 // The row's own sentence is spoken (`o.spoken`); the drawn label is below a node that clears, so it is not read a second time.
                 Box(Modifier.weight(1f).padding(start = 12.dp, top = if (ax) 4.dp else 0.dp, bottom = if (ax) 4.dp else 0.dp).clearAndSetSemantics { }) {

@@ -20,7 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
+import dev.opencoach.mobile.ui.components.ClickFocus
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -249,7 +249,7 @@ private fun Question(store: TodayStore, part: String, question: String, asked: S
     val selected = asked.answer?.let { order.indexOf(it) }?.takeIf { it >= 0 }
     val line = CheckinCard.pageSpotLine(view, part, provisional, hasAnswer = selected != null)
     val failed = CheckinCard.failedSpot(view, part)
-    val track = remember { FocusRequester() }
+    val track = remember { ClickFocus() }
     val onRetryFocus = rememberRetryFocus(view, part, track)
     Panel(modifier.testTag(SpotTags.QUESTION)) {
         // The question has the full width and its caption stands under it, a line of its own, at every text size (BL-260; as the card).

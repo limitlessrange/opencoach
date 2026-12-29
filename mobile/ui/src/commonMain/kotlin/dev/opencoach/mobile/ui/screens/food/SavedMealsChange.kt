@@ -41,6 +41,8 @@ import dev.opencoach.mobile.text.Portions
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalNativeNav
 import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcTextField
 import dev.opencoach.mobile.ui.components.Hairline
@@ -102,14 +104,14 @@ fun SavedMealChangePage(add: FoodAddStore, page: MealPage.Change, inline: Boolea
         }
     }
     val focus = st.focus
-    val verbFocus = remember { FocusRequester() }
+    val verbFocus = remember { ClickFocus() }
     val itemsFocus = remember { FocusRequester() }
     // Docked: the heading takes focus when the page opens (a native page has the bar; review S6).
     val headingFocus = remember { FocusRequester() }
     LaunchedEffect(form) { if (inline) runCatching { headingFocus.requestFocus() } }
     LaunchedEffect(focus?.seq) {
         when (focus?.target) {
-            ChangeFocusTarget.DELETE_VERB -> runCatching { verbFocus.requestFocus() }
+            ChangeFocusTarget.DELETE_VERB -> runCatching { verbFocus.request() }
             ChangeFocusTarget.ITEMS_HEADING -> runCatching { itemsFocus.requestFocus() }
             else -> Unit
         }
@@ -167,12 +169,12 @@ fun SavedMealChangePage(add: FoodAddStore, page: MealPage.Change, inline: Boolea
                 }
             }
             if (r.canRemove) {
-                val removeFocus = remember(r.id) { FocusRequester() }
+                val removeFocus = remember(r.id) { ClickFocus() }
                 // A QUICK item has no field: its verb is its first control and takes the focus after a neighbour was removed.
-                LaunchedEffect(rowFocus) { if (rowFocus > 0 && r.kind == ItemKind.QUICK) runCatching { removeFocus.requestFocus() } }
+                LaunchedEffect(rowFocus) { if (rowFocus > 0 && r.kind == ItemKind.QUICK) runCatching { removeFocus.request() } }
                 Verb(
                     FoodText.w(lang, "food.fixedItems.remove", "name" to r.name),
-                    Modifier.padding(start = 16.dp).testTag(MealChangeTags.remove(r.id)).focusRequester(removeFocus), enabled = !st.busy,
+                    Modifier.padding(start = 16.dp).testTag(MealChangeTags.remove(r.id)).clickFocus(removeFocus), enabled = !st.busy, color = Gc.colors.ink,
                 ) { form.remove(r.id) }
             }
         }
@@ -196,7 +198,7 @@ fun SavedMealChangePage(add: FoodAddStore, page: MealPage.Change, inline: Boolea
             // The verb stays while the delete runs (focus is kept) and the spinner stands beside it. The question is asked first and the form
             // learns of the delete only in the answer: a cancelled question leaves nothing in "confirming" (the native confirm has no cancel callback).
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Verb(lang.food["food.edit.delete"], Modifier.testTag(MealChangeTags.DELETE).focusRequester(verbFocus), enabled = !st.busy) {
+                Verb(lang.food["food.edit.delete"], Modifier.testTag(MealChangeTags.DELETE).clickFocus(verbFocus), enabled = !st.busy, color = Gc.colors.ink) {
                     val name = meals.known?.firstOrNull { it.id == form.mealId }?.name ?: st.openedName
                     confirmer.ask(FoodText.w(lang, "food.edit.deleteConfirm", "name" to name), lang.food["food.edit.delete"], lang.food["food.own.deleteNote"]) {
                         form.requestDelete()

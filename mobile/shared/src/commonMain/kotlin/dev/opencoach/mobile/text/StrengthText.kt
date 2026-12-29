@@ -1,6 +1,8 @@
 package dev.opencoach.mobile.text
 
 import dev.opencoach.mobile.api.AdviceKind
+import dev.opencoach.mobile.api.AdviceState
+import dev.opencoach.mobile.api.DecidedAdvice
 import dev.opencoach.mobile.api.AdviceReason
 import dev.opencoach.mobile.api.StrengthAdvice
 import dev.opencoach.mobile.api.StrengthExercise
@@ -105,6 +107,16 @@ object StrengthText {
         return AdviceModel(a.id, head, change, why, "$head: $change. $why")
     }
 
+    /** The status line of a decided suggestion names the button the app showed (ADR 0015, amendment 2026-12-26); "" when unknown. */
+    fun decidedStatus(d: DecidedAdvice, lang: Lang): String {
+        val t = lang.strength
+        return when (d.decision) {
+            AdviceState.DONE -> if (d.advice.kind == AdviceKind.UPDATE_WORKOUT) t.decidedUpdated else t.decidedDone
+            AdviceState.DISMISSED -> t.decidedDismissed
+            AdviceState.UNKNOWN -> ""
+        }
+    }
+
     fun exerciseRow(e: StrengthExercise, lang: Lang): ExerciseRowModel {
         val t = lang.strength
         val label = label(e, lang)
@@ -188,21 +200,41 @@ object StrengthText {
         return ((d.epochDay - f.epochDay).toDouble() / span).coerceIn(0.0, 1.0)
     }
 
+    /** The first session's date when it falls after the start of the chosen range (#202.1), else null. */
+    private fun lateStart(d: StrengthExerciseDetail): String? = d.sessions.minOfOrNull { it.date }?.takeIf { it > d.from }
+
     /** The top-weight chart (planned kg as a dashed reference); null below 3 sessions with a weight (D26 rule 11). */
     fun topChart(d: StrengthExerciseDetail): StrengthChart? {
-        val pts = d.sessions.mapNotNull { s -> s.topKg?.let { kg -> position(s.date, d.from, d.to)?.let { StrengthPoint(it, kg) } } }
+        // Ruling §12: the axis starts where the label under it says "Sinds".
+        val from = lateStart(d) ?: d.from
+        val pts = d.sessions.mapNotNull { s -> s.topKg?.let { kg -> position(s.date, from, d.to)?.let { StrengthPoint(it, kg) } } }
         if (pts.size < MIN_SESSIONS) return null
-        val planned = d.sessions.mapNotNull { s -> s.plannedKg?.let { kg -> position(s.date, d.from, d.to)?.let { StrengthPoint(it, kg) } } }
+        val planned = d.sessions.mapNotNull { s -> s.plannedKg?.let { kg -> position(s.date, from, d.to)?.let { StrengthPoint(it, kg) } } }
         return StrengthChart(pts, planned, pts.last().value, pts.first().value)
     }
 
     fun volumeChart(d: StrengthExerciseDetail): StrengthChart? {
-        val pts = d.sessions.mapNotNull { s -> position(s.date, d.from, d.to)?.let { StrengthPoint(it, s.volumeKg) } }
+        val from = lateStart(d) ?: d.from
+        val pts = d.sessions.mapNotNull { s -> position(s.date, from, d.to)?.let { StrengthPoint(it, s.volumeKg) } }
         if (pts.size < MIN_SESSIONS) return null
         return StrengthChart(pts, emptyList(), pts.last().value, pts.first().value)
     }
 
     fun volume(kg: Double, lang: Lang): String = formatNumber(kg, lang)
+
+    /**
+     * The period under a chart: "Sinds 3 nov" when the first session falls after the start of the chosen range (#202.1), else the range
+     * "from – to".
+     */
+    fun periodLabel(d: StrengthExerciseDetail, lang: Lang): String {
+        val first = lateStart(d)
+        return if (first != null) lang.strength.sinceDate(formatDayShort(first, lang))
+        else "${formatDayShort(d.from, lang)} – ${formatDayShort(d.to, lang)}"
+    }
+
+    /** The value at the top-weight line's first point, without "kg" (the end label carries the unit, #202.2); null = no start label. */
+    fun startLabel(c: StrengthChart, lang: Lang): String? =
+        if (c.points.size < 2 || c.first == c.last) null else kg(c.first, lang)
 
     fun topTakeaway(c: StrengthChart, lang: Lang): String {
         val t = lang.strength

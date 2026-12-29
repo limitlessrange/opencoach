@@ -58,10 +58,12 @@ val MANUAL_TABLES: List<String> = listOf("manual_weigh_in", "manual_workout", "b
 
 /**
  * The tables of V50 and V51 (ADR 0034 section 9; EB6): the Energie consent, medication answer and threshold, the per-user display settings, the own
- * categories, the moments and the fatigue checks. `user_display` is in the list but is NOT Energie health data: the wipe keeps it.
+ * categories, the moments and the fatigue checks; the batteries of V53, the questions of V73 (section 20) and the one row of something small of V75 (ADR 0035 section 12). `user_display` is in the list but is NOT
+ * Energie health data: the wipe keeps it.
  */
 val ENERGY_TABLES: List<String> = listOf(
-    "energy_settings", "user_display", "energy_category", "energy_moment", "fatigue_check", "energy_battery_day", "energy_battery_answer",
+    "energy_settings", "user_display", "energy_category", "energy_moment", "fatigue_check", "energy_battery_day", "energy_battery_answer", "energy_question",
+    "energy_exercise",
 )
 
 /** The table of V62 (ADR 0049 section 2.3): how long the person lets history and chats stay. No row = keep everything. */
@@ -70,16 +72,19 @@ val RETENTION_TABLES: List<String> = listOf("data_retention")
 /** The table of V65 (ADR 0046 section 2.3): whether the server keeps the person's routes. No row = off. */
 val ROUTE_TABLES: List<String> = listOf("route_settings")
 
+/** The table of V71 (ADR 0051 section 7): the Sunday message of "Hulp bij plannen", one row per week. */
+val MESSAGE_TABLES: List<String> = listOf("week_message")
+
 /**
  * Every table that has user_id and row-level security: the 28 of [DATA_TABLES], the [WEIGHT_TABLES], the
  * [INTEGRATION_TABLES], the [PLAN_TABLES], the [COACH_TABLES], the [FOOD_TABLES], the [DEVICE_TABLES], the [BUILDER_TABLES], the [OVERRIDE_TABLES],
  * the [PORTION_TABLES], the [NOTIFICATION_TABLES], the [STRENGTH_PIN_TABLES], the [FEEDBACK_TABLES], the [ONBOARDING_TABLES], the [MANUAL_TABLES]
- * and the [ENERGY_TABLES].
+ * and the [ENERGY_TABLES], [RETENTION_TABLES], [ROUTE_TABLES] and [MESSAGE_TABLES].
  * The one list the schema, migration and hygiene tests use (ADR 0021 R10).
  */
 val ALL_DATA_TABLES: List<String> = DATA_TABLES + WEIGHT_TABLES + INTEGRATION_TABLES + PLAN_TABLES + COACH_TABLES + FOOD_TABLES + DEVICE_TABLES + BUILDER_TABLES +
     OVERRIDE_TABLES + PORTION_TABLES + NOTIFICATION_TABLES + STRENGTH_PIN_TABLES + FEEDBACK_TABLES + ONBOARDING_TABLES +
-    MANUAL_TABLES + ENERGY_TABLES + RETENTION_TABLES + ROUTE_TABLES
+    MANUAL_TABLES + ENERGY_TABLES + RETENTION_TABLES + ROUTE_TABLES + MESSAGE_TABLES
 
 /**
  * The tables without user_id and without RLS (ADR 0019 section 2); `server_setting` is global and admin-only (ADR 0021 R15.2);

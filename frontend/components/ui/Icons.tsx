@@ -73,8 +73,8 @@ export const EnergyIcon = ({ current = false }: { current?: boolean }) => (
 );
 
 /** D33: the Week tab, a calendar outline. */
-export const WeekIcon = () => (
-  <Icon>
+export const WeekIcon = ({ className }: { className?: string } = {}) => (
+  <Icon className={className}>
     <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
     <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
   </Icon>

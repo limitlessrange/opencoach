@@ -35,7 +35,6 @@ import dev.opencoach.core.dashboard.FactorRange
 import dev.opencoach.core.dashboard.KeyedRange
 import dev.opencoach.core.dashboard.RangeSource
 import dev.opencoach.core.dashboard.RangeStatus
-import dev.opencoach.core.dashboard.DailyValue
 import dev.opencoach.core.dashboard.HrvBand
 import dev.opencoach.core.dashboard.HrvSection
 import dev.opencoach.core.dashboard.IntensityBreakdown
@@ -51,7 +50,6 @@ import dev.opencoach.core.dashboard.StressDurations
 import dev.opencoach.core.dashboard.StressSection
 import dev.opencoach.core.home.Home
 import dev.opencoach.core.home.HomeService
-import dev.opencoach.core.home.LastWorkout
 import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.Journal
@@ -60,21 +58,6 @@ import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.body.port.BodyLogRepository
-import dev.opencoach.core.route.Route
-import dev.opencoach.core.route.RouteMapPoint
-import dev.opencoach.core.workout.BeforeView
-import dev.opencoach.core.workout.Comparison
-import dev.opencoach.core.workout.HeartRatePoint
-import dev.opencoach.core.workout.HeartRateView
-import dev.opencoach.core.workout.MorningStatus
-import dev.opencoach.core.workout.MorningView
-import dev.opencoach.core.workout.OverlapView
-import dev.opencoach.core.workout.Recovery
-import dev.opencoach.core.workout.ResponseView
-import dev.opencoach.core.workout.ResponseWindow
-import dev.opencoach.core.workout.WorkoutDetail
-import dev.opencoach.core.workout.WorkoutSummary
-import dev.opencoach.core.workout.ZoneFloors
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
@@ -136,11 +119,10 @@ class HomeJsonShapeTest {
         checkin: CheckIn? = CheckIn(today, 4, at),
         body: Body = emptyBody,
         call: Call = Call(CallStatus.OK, CallLevel.NORMAL, listOf(CallReason.AllInLine), noData),
-        lastWorkout: LastWorkout? = null,
         patterns: PainPatterns = noPatterns,
         journal: Journal = emptyJournal,
         ranges: List<KeyedRange> = warmingRanges,
-    ) = Home(today, lastSyncedAt, checkin, body, call, lastWorkout, patterns, journal, ranges)
+    ) = Home(today, lastSyncedAt, checkin, body, call, patterns, journal, ranges)
 
     private fun serve(home: Home): String {
         given(service.home(TEST_USER)).willReturn(home)
@@ -151,7 +133,7 @@ class HomeJsonShapeTest {
     private fun assertMatchesFixture(name: String, body: String) {
         val expected = (javaClass.getResourceAsStream("/contract/home/$name.json") ?: error("Missing fixture $name"))
             .use { String(it.readAllBytes(), Charsets.UTF_8) }
-        org.springframework.test.json.JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(expected, body)
+        org.springframework.test.json.JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(expected, body)
     }
 
     private fun JsonNode.list(): List<JsonNode> = (0 until size()).map { get(it) }
@@ -161,7 +143,7 @@ class HomeJsonShapeTest {
     // ---- the payloads ---------------------------------------------------------------------------------------------
 
     @Test
-    fun `an empty home has null checkin, lastSyncedAt and lastWorkout, empty lists and an INSUFFICIENT_DATA call`() {
+    fun `an empty home has null checkin and lastSyncedAt, empty lists and an INSUFFICIENT_DATA call, and no lastWorkout`() {
         val text = serve(
             home(
                 lastSyncedAt = null,
@@ -171,11 +153,10 @@ class HomeJsonShapeTest {
         )
         val node = json.readTree(text)
 
-        assertThat(node.keys()).containsExactlyInAnyOrder("date", "lastSyncedAt", "checkin", "body", "call", "lastWorkout", "painPatterns", "journal", "ranges")
+        assertThat(node.keys()).containsExactlyInAnyOrder("date", "lastSyncedAt", "checkin", "body", "call", "painPatterns", "journal", "ranges")
         assertThat(node.get("journal").keys()).containsExactlyInAnyOrder("today", "yesterday", "moments")
         assertThat(node.get("lastSyncedAt").isNull).isTrue()
         assertThat(node.get("checkin").isNull).isTrue()
-        assertThat(node.get("lastWorkout").isNull).isTrue()
         assertThat(node.get("body").keys()).containsExactlyInAnyOrder("open", "today", "followUps", "tagOptions")
         node.get("body").propertyNames().forEach { assertThat(node.get("body").get(it).let { l -> l.isArray && l.isEmpty }).isTrue() }
         assertThat(node.get("painPatterns").keys()).containsExactlyInAnyOrder("minObservations", "parts")
@@ -375,100 +356,6 @@ class HomeJsonShapeTest {
         assertThat(list[3].get("low").isNull).isTrue()
         assertThat(list[3].get("nightsNeeded").intValue()).isEqualTo(6)
         assertThat(list[0].get("nightsNeeded").isNull).isTrue()
-    }
-
-    private fun metric(value: Int?, mean: Double?) = Metric(
-        value, Baseline(mean, 7, true), Baseline(mean, 28, true, 4.2), value?.let { it - (mean ?: 0.0) },
-        (14..20).map { DailyValue(LocalDate.of(2026, 11, it), if (it == 20) value else 60 + it) },
-    )
-
-    private fun summary(id: Long, name: String?, typeKey: String?, local: LocalDateTime?, hasRoute: Boolean, full: Boolean) = WorkoutSummary(
-        id, name, typeKey, Instant.parse("2026-11-19T17:05:00Z"), local, if (full) 3600 else null, if (full) 10230 else null,
-        if (full) 142 else null, if (full) 178 else null, if (full) 3.4 else null, if (full) 0.2 else null,
-        if (full) "TEMPO" else null, if (full) 168.0 else null, full, hasRoute,
-    )
-
-    private fun detail(summary: WorkoutSummary, response: ResponseView, route: Route?, full: Boolean) = WorkoutDetail(
-        workout = summary,
-        endTime = Instant.parse("2026-11-19T18:05:00Z"),
-        calories = if (full) 640 else null,
-        bodyBatteryDifference = if (full) -18 else null,
-        heartRate = HeartRateView(listOf(HeartRatePoint(0, 96)), 1, ZoneFloors("RUNNING", listOf(100, 120, 140, 160, 175)), listOf(100, 200, 300, 400, 500)),
-        recovery = Recovery(31, 28, 41),
-        response = response,
-        comparison = Comparison(summary.typeKey, emptyList(), null),
-        route = route,
-    )
-
-    @Test
-    fun `lastWorkout carries the workout, response with W7 before and a route whose points may lack bpm, zone and speed`() {
-        val route = Route(
-            3, 120.5, 80.0,
-            listOf(
-                RouteMapPoint(0.0, 0.0, 0, 96, 1, 2.9),
-                RouteMapPoint(60.2, 40.0, 30, null, null, null),
-                RouteMapPoint(120.5, 80.0, 61, 150, 0, null),
-            ),
-        )
-        val response = ResponseView(
-            ResponseWindow(Instant.parse("2026-11-19T17:05:00Z"), Instant.parse("2026-11-21T17:05:00Z")),
-            BeforeView(LocalDate.of(2026, 11, 19), Readiness(ReadinessStatus.OK, 72, ReadinessBand.READY, 1.0, emptyList())),
-            listOf(
-                MorningView(
-                    1, LocalDate.of(2026, 11, 20), MorningStatus.OK, Readiness(ReadinessStatus.OK, 64, ReadinessBand.MODERATE, 0.9, emptyList()),
-                    metric(78, 80.0), null, metric(55, 58.0), HrvBand(45, 50, 66), null, metric(70, 75.0),
-                    listOf(OverlapView(1234567891, null, null, Instant.parse("2026-11-19T17:30:00Z"), null)),
-                ),
-                MorningView(2, LocalDate.of(2026, 11, 21), MorningStatus.NOT_YET, null, null, null, null, null, null, null, emptyList()),
-            ),
-        )
-        val workout = summary(1234567890, "Evening run", "running", LocalDateTime.parse("2026-11-19T18:05:00"), true, true)
-        val text = serve(home(lastWorkout = LastWorkout(detail(workout, response, route, true))))
-        val node = json.readTree(text)
-        val last = node.get("lastWorkout")
-
-        assertThat(last.keys()).containsExactlyInAnyOrder("workout", "response", "route")
-        assertThat(last.get("workout").keys()).containsExactlyInAnyOrder(
-            "id", "name", "typeKey", "startTime", "startTimeLocal", "durationSeconds", "distanceMeters", "averageHeartRate",
-            "maxHeartRate", "aerobicTrainingEffect", "anaerobicTrainingEffect", "trainingEffectLabel", "trainingLoad",
-            "hasHeartRate", "hasRoute", "endTime", "calories", "bodyBatteryDifference",
-        )
-        assertThat(last.get("response").keys()).containsExactlyInAnyOrder("window", "before", "mornings")
-        assertThat(last.get("response").get("before").keys()).containsExactlyInAnyOrder("date", "readiness")
-        val route0 = last.get("route")
-        assertThat(route0.keys()).containsExactlyInAnyOrder("pointCount", "widthMeters", "heightMeters", "points")
-        assertThat(route0.get("points")[0].keys()).containsExactlyInAnyOrder("x", "y", "t", "bpm", "zone", "speedMps")
-        listOf("bpm", "zone", "speedMps").forEach { assertThat(route0.get("points")[1].get(it).isNull).isTrue() }
-        assertThat(route0.get("points")[2].get("zone").intValue()).isZero()
-        assertThat(route0.get("points")[2].get("speedMps").isNull).isTrue()
-        assertThat(node.get("lastSyncedAt").stringValue()).isEqualTo("2026-11-20T06:30:12Z")
-        assertThat(node.get("checkin").keys()).containsExactlyInAnyOrder("date", "energy", "updatedAt")
-        assertMatchesFixture("last-workout-route", text)
-    }
-
-    @Test
-    fun `lastWorkout without a route has route null, both mornings NOT_YET and every optional workout field null`() {
-        val response = ResponseView(
-            ResponseWindow(Instant.parse("2026-11-19T17:05:00Z"), Instant.parse("2026-11-21T17:05:00Z")),
-            BeforeView(LocalDate.of(2026, 11, 19), null),
-            listOf(
-                MorningView(1, LocalDate.of(2026, 11, 20), MorningStatus.NOT_YET, null, null, null, null, null, null, null, emptyList()),
-                MorningView(2, LocalDate.of(2026, 11, 21), MorningStatus.NOT_YET, null, null, null, null, null, null, null, emptyList()),
-            ),
-        )
-        val workout = summary(1234567892, null, null, null, false, false)
-        val text = serve(home(lastWorkout = LastWorkout(detail(workout, response, null, false))))
-        val last = json.readTree(text).get("lastWorkout")
-
-        assertThat(last.keys()).containsExactlyInAnyOrder("workout", "response", "route")
-        assertThat(last.get("route").isNull).isTrue()
-        assertThat(last.get("workout").get("hasRoute").booleanValue()).isFalse()
-        assertThat(last.get("response").get("before").get("readiness").isNull).isTrue()
-        assertThat(last.get("response").get("mornings").list().map { it.get("status").stringValue() }).containsExactly("NOT_YET", "NOT_YET")
-        listOf("name", "typeKey", "startTimeLocal", "durationSeconds", "distanceMeters", "averageHeartRate", "maxHeartRate",
-            "aerobicTrainingEffect", "anaerobicTrainingEffect", "trainingEffectLabel", "trainingLoad", "calories", "bodyBatteryDifference")
-            .forEach { assertThat(last.get("workout").get(it).isNull).describedAs(it).isTrue() }
-        assertMatchesFixture("last-workout-no-route", text)
     }
 
     // ---- body and patterns produced by the real BodyService over real log rows ---------------------------------------

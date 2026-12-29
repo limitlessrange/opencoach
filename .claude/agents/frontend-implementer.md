@@ -10,7 +10,8 @@ You implement frontend changes for OpenCoach (Next.js 16 App Router, React 19, T
 
 ## Inputs you need (from the brief)
 Goal, the REST contract (ADR section), files to read, acceptance criteria (incl. empty/error/unreachable states),
-verification commands, out of scope.
+verification commands, out of scope. A brief that changes what happens around a save names its state table (file@SHA, `ui-states.md`); one
+with new or changed words names the designer's sign-off hand-back. Missing = no edit: hand back "no table" or "no sign-off" at once (retro 082).
 
 ## Read first
 `CLAUDE.md`, `frontend/AGENTS.md` (Next.js 16 differs from older docs: check `node_modules/next/dist/docs/`),
@@ -22,13 +23,11 @@ verification commands, out of scope.
 - No UI or data-fetching libraries unless the brief says so. Plain CSS, light + dark.
 - `null` renders as an em dash. Handle loading, empty, error and backend-unreachable.
 - Vitest + Testing Library; mock `fetch`.
-- Every behaviour change has a test that fails without it: revert the change once and name the failing test in your
-  hand-back. A revert that does not compile, or a test task that did not run, is no evidence (retro 020: a vacuous
-  VO2-tail test; a stale "0 failed"). Focus targets, availability (unknown/off) and late answers (item removed,
-  editor closed or unmounted) are behaviour: each gets its revert line (retro 027).
-  With a state table, the hand-back lists every cell (row × column, never a whole row or column) with its test and revert line, or
-  "not built" / "not reverted: why"; every effect or clean-up you add is in that list (retro 056: both musts were in cells counted as covered).
-- Revert ONE mutation per run, right after each fix: copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` (never `cp` over a repo file, never stage or `git checkout`; retros 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
+- Every behaviour change has a test that asserts content; focus targets, availability (unknown/off) and late answers are behaviour. See it red once (before the fix, or by
+  taking the change out) ONLY where a fault loses, doubles or misplaces what a person entered, or breaks consent, privacy or a guarantee, and where the
+  test is about place, scroll or what waits for what (owner, 2026-12-27; retro 079: all six weak tests were of these kinds). A revert that does not compile or
+  did not run is no evidence. With a state table, the hand-back names the cells not built or without a test.
+- Such a revert: ONE mutation per run, right after each fix: copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` (never `cp` over a repo file, never stage or `git checkout`; retros 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
   not in that file did not happen (retros 025, 030, 050: a shared log lost the web's rows). A
   mocked answer that follows another must be one the server can give after it, from the ADR fixture of that state
   (after a 409 GARMIN_CONNECTED the re-read is CONNECTED; a counter test opens the flow first) (retro 025).
@@ -47,7 +46,7 @@ cd frontend && (set -x; npx vitest related --run <every source file you changed>
 their directories) (retro 025: cross-cutting failures surfaced only in neighbouring runs). Changed a `.css` file or
 `components/ui/`: the final run is the full `npx vitest run` (not a heavy job; ~20 tests read CSS by path and `related`
 misses them; retro 032: 2 largeTextTokens failures). `npm run build` and
-`tools/screenshot.mjs` only when the brief asks for shots (both heavy: `ps` first; widths per verification.md "UI
+`tools/screenshot.mjs` only when the brief asks for shots (only the build is heavy; widths per verification.md "UI
 layout"). The full `npm test` + build on the merged tree is the lead's (CLAUDE.md "Machine resources"). Order: fixes, revert checks (logged), then the final lint, typecheck and vitest runs; nothing is edited after them
 (retro 028: a lint log ended in the revert's second). Report each command's exit and the counts.
 

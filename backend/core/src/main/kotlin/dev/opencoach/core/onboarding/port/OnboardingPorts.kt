@@ -21,6 +21,21 @@ interface FunctionsRepository {
 
     /** Sets one switch and marks it chosen; false when the user has no row (fix first). */
     fun set(userId: UserId, function: FunctionName, on: Boolean, at: Instant): Boolean
+
+    /**
+     * ADR 0051 H4: stores the answer to "Hulp bij plannen" and `planning_chosen_at = at` (also when the value stays the same); false when the user has no row.
+     * On also clears `planning_paused_at` (H20).
+     */
+    fun setPlanning(userId: UserId, on: Boolean, at: Instant): Boolean
+
+    /** ADR 0051 H20: sets `planning_paused_at = at` while the answer is still the yes of [answeredAt] and there is no pause; true when this call set it. */
+    fun pausePlanning(userId: UserId, answeredAt: Instant, at: Instant): Boolean
+
+    /**
+     * ADR 0051 H8: stores [friday] in `planning_asked_on` only where it is null and the person never answered; true when this call stored it.
+     * Whether [friday] is not in the future is the caller's rule (`PlanningAsk.reportable`).
+     */
+    fun reportAsked(userId: UserId, friday: LocalDate): Boolean
 }
 
 /** V46 `user_onboarding` (ADR 0033 sections 2, 8). SQL only in the adapter; every call names the user. */

@@ -62,7 +62,7 @@ data class ExpenditureEstimate(
  *
  * ADR 0033 section 5.4 (ADR 0022 F30): the order of `E` is `E_a` (ADAPTIVE), else `E_g` (GARMIN), else `E_b` from body data (BODY), else
  * none (NONE); `E_b` is never used while `E_g` exists. `E_a`'s clamp uses `E_g` when it exists, else `E_b`; its smoothing seed is the previous
- * stored `E_a`, else `E_b` when `E_g` is null (no jump on the hand-over day). A kept `E_a` that expired falls back to `E_g`, else `E_b`.
+ * stored `E_a`, else `E_g`, else `E_b` (no jump on the hand-over day). A kept `E_a` that expired falls back to `E_g`, else `E_b`.
  */
 object ExpenditureEstimator {
     const val GARMIN_DAYS = 7
@@ -139,9 +139,10 @@ object ExpenditureEstimator {
         val garmin = garminDays.takeIf { it.size >= MIN_GARMIN_DAYS }?.map { checkNotNull(it.garminTotalKcal) }?.average()
         // The floor wants the resting expenditure whenever Garmin reported any in the week, also without the 4 days E_g needs.
         val bmr = (1..GARMIN_DAYS).mapNotNull { days[today.minusDays(it.toLong())]?.garminBmrKcal }.filter { it > 0.0 }.takeIf { it.isNotEmpty() }?.average()
-        // ADR 0033 section 5.4.4: the clamp's reference is E_g, else E_b; the seed falls back to E_b only while E_g is null.
+        // ADR 0033 section 5.4.4 and ADR 0022 F30.3: the clamp's reference is E_g, else E_b; the smoothing seed is the previous stored E_a,
+        // else that same reference, so the first E_a is smoothed too.
         val reference = garmin ?: bodyKcal
-        val seed = previousAdaptiveKcal ?: bodyKcal.takeIf { garmin == null }
+        val seed = previousAdaptiveKcal ?: reference
 
         val complete = completeDays(today, days)
         val slope = weightSlope(today, weighIns)

@@ -6,8 +6,21 @@ import dev.opencoach.core.journal.port.HeartRateSample
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository
 import dev.opencoach.core.journal.port.StoredBbEvent
+import dev.opencoach.core.journal.port.ClosedQuestionQueries
+import dev.opencoach.core.journal.port.ClosedSpan
 import java.time.Instant
 import java.time.LocalDate
+
+/** In-memory [ClosedQuestionQueries], keyed by user; nothing is closed unless the test says so. [calls] counts the reads. */
+class FakeClosedQuestions : ClosedQuestionQueries {
+    val spans = mutableMapOf<UserId, MutableList<Pair<LocalDate, ClosedSpan>>>()
+    var calls = 0
+
+    override fun closedSpans(userId: UserId, from: LocalDate, to: LocalDate): List<ClosedSpan> {
+        calls++
+        return spans[userId].orEmpty().filter { it.first in from..to }.map { it.second }.sortedBy { it.start }
+    }
+}
 
 /**
  * In-memory [JournalRepository] with the adapter semantics of the port's KDoc (ADR 0010 section 2), keyed by user.

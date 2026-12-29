@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -21,15 +22,20 @@ class CoachCostServiceTest {
     private val google = "https://generativelanguage.googleapis.com/v1beta/openai/"
     private val main = "gemini-3.5-flash-lite"
 
-    private class Rows(val rows: List<ModelUsageRow>) : ModelUsageReads {
-        override fun since(userId: UserId, from: Instant): List<ModelUsageRow> = rows.filter { it.recordedAt >= from }.sortedBy { it.recordedAt }
+    private class Call(val at: Instant, val purpose: ModelPurpose, val model: String, val input: Long?, val output: Long?, val cached: Long?)
+
+    /** One sum per call; CoachUsageMigrationTest has the query that adds them up. */
+    private class Calls(val calls: List<Call>) : ModelUsageReads {
+        override fun perDay(userId: UserId, from: LocalDate, zone: ZoneId): List<ModelUsageSum> = calls
+            .map { ModelUsageSum(LocalDate.ofInstant(it.at, zone), it.purpose, it.model, 1, it.input, it.output, if (it.input == null) 0 else it.cached?.coerceIn(0, it.input) ?: 0) }
+            .filter { it.day >= from }
     }
 
-    private fun service(rows: List<ModelUsageRow> = emptyList(), zone: ZoneId = amsterdam, at: Instant = now) =
-        CoachCostService(Rows(rows), zone, Clock.fixed(at, ZoneOffset.UTC))
+    private fun service(rows: List<Call> = emptyList(), zone: ZoneId = amsterdam, at: Instant = now) =
+        CoachCostService(Calls(rows), zone, Clock.fixed(at, ZoneOffset.UTC))
 
     private fun row(at: String, model: String = main, input: Long? = 1_000_000, output: Long? = 100_000, purpose: ModelPurpose = ModelPurpose.CHAT, cached: Long? = null) =
-        ModelUsageRow(Instant.parse(at), purpose, model, input, output, cached)
+        Call(Instant.parse(at), purpose, model, input, output, cached)
 
     private fun user(input: String, output: String) = OwnPrice(Price(BigDecimal(input), BigDecimal(output)), PriceSource.USER)
 
@@ -88,6 +94,53 @@ class CoachCostServiceTest {
 
         assertThat(after.inputUsdPerMillion).isEqualByComparingTo("1.50")
         assertThat(eur(after)).isGreaterThan(BigDecimal("5"))
+    }
+
+    // ------------------------------------------------------------------------------------------------ #225: a price change known beforehand
+
+    @Test
+    fun `a model whose table price changes says from when and what the typical month costs then`() {
+        val cost = service().estimate(google, "gemini-3.8-flash", null)
+
+        assertThat(cost.eurPerMonth).isEqualByComparingTo("2.67")
+        assertThat(cost.nextPrice?.from).isEqualTo(LocalDate.parse("2027-01-01"))
+        assertThat(cost.nextPrice?.eurPerMonth).isEqualByComparingTo("5.34")
+        assertThat(cost.nextPrice?.eurPerMonth).isEqualByComparingTo(eur(service(at = Instant.parse("2027-01-02T10:00:00Z")).estimate(google, "gemini-3.8-flash", null)))
+    }
+
+    @Test
+    fun `the measured amount at the later price is the same rows and days, the backup's later price too`() {
+        val one = service(listOf(row("2026-12-13T08:00:00Z", model = "gemini-3.8-flash"))).forConnection(user, google, "gemini-3.8-flash", null)
+        // (1 000 000 x 0.75 + 100 000 x 3.75) / 1e6 = 1.125 USD now, 2.25 USD from 2027; x 0.9242 x 30
+        assertThat(one.basis).isEqualTo(CostBasis.MEASURED)
+        assertThat(one.eurPerMonth).isEqualByComparingTo("31.19")
+        assertThat(one.nextPrice?.eurPerMonth).isEqualByComparingTo("62.38")
+
+        val both = service(listOf(row("2026-12-13T07:00:00Z", model = "gemini-3.8-flash"), row("2026-12-13T08:00:00Z", model = "gemini-3.6-flash")))
+            .forConnection(user, google, "gemini-3.8-flash", null, "gemini-3.6-flash")
+        assertThat(both.eurPerMonth).isEqualByComparingTo("62.38")
+        assertThat(both.nextPrice?.eurPerMonth).isEqualByComparingTo("124.77")
+    }
+
+    @Test
+    fun `no later price with the user's or the server's own price, on or after the day itself, or for a model without a later row`() {
+        val own = user("0.75", "3.75")
+        assertThat(service().forConnection(user, google, "gemini-3.8-flash", own).nextPrice).isNull()
+        assertThat(service().forConnection(user, google, "gemini-3.8-flash", OwnPrice(own.price, PriceSource.ENV)).nextPrice).isNull()
+        assertThat(service(at = Instant.parse("2026-12-31T23:30:00Z")).estimate(google, "gemini-3.8-flash", null).nextPrice)
+            .describedAs("already 1 January in Amsterdam").isNull()
+        assertThat(service(at = Instant.parse("2027-02-01T10:00:00Z")).estimate(google, "gemini-3.8-flash", null).nextPrice).isNull()
+        assertThat(service().estimate(google, main, null).nextPrice).isNull()
+        assertThat(service().estimate("http://localhost:11434/v1/", "llama3.1:8b", null).nextPrice).isNull()
+        assertThat(service().estimate(google, "sonar", null).nextPrice).isNull()
+    }
+
+    @Test
+    fun `a later amount that rounds to the same is not sent`() {
+        val cost = service(listOf(row("2026-12-13T08:00:00Z", model = "gemini-3.8-flash", input = 10, output = 1))).forConnection(user, google, "gemini-3.8-flash", null)
+
+        assertThat(cost.eurPerMonth).isEqualByComparingTo("0")
+        assertThat(cost.nextPrice).isNull()
     }
 
     @Test

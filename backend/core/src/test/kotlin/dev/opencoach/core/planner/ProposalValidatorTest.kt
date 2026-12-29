@@ -549,6 +549,77 @@ class ProposalValidatorTest {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ weeks that already break a rule
+
+    private fun startMinute(w: PlanWorkout) = w.start.hour * 60 + w.start.minute
+
+    private fun clash(a: PlanWorkout, b: PlanWorkout) =
+        a.date == b.date && startMinute(a) < startMinute(b) + b.minutes && startMinute(b) < startMinute(a) + a.minutes
+
+    /**
+     * What an accepted change of [w] in [week] must be on overlap, the past and minutes, written here and not by the code under test
+     * ([Guardrails] is not called). Empty: sound. Non-fixed sessions only, so 10 to 120 minutes.
+     */
+    private fun faults(week: List<PlanWorkout>, w: PlanWorkout, after: PlanWorkout, change: ProposalChange, today: java.time.LocalDate, now: LocalTime, relaxed: Boolean): List<String> {
+        if (change.rest) return if (after == w.copy(intensity = Intensity.REST)) emptyList() else listOf("a rest changed more than the intensity")
+        val out = mutableListOf<String>()
+        if (w.date < today || (w.date == today && w.start <= now)) out += "a session that has started was changed"
+        if (after.date < today || (after.date == today && after.start < now)) out += "the changed session is in the past"
+        if (after.intensity != Intensity.REST && week.any { it.id != w.id && it.intensity != Intensity.REST && clash(it, after) }) out += "the changed session overlaps another"
+        val inRange = after.minutes in 10..120
+        // The rules' own fallback may leave minutes that were already out of range, as they were.
+        if (!inRange && !(relaxed && after.minutes == w.minutes)) out += "minutes ${after.minutes} were accepted"
+        return out
+    }
+
+    /** A random week that already breaks a rule: two sessions at once, one that is over, and one with impossible minutes. */
+    private fun brokenRandomWeek(random: Random): List<PlanWorkout> {
+        val base = randomWeek(random)
+        val clashing = workout(day(2), PlannedKind.WALK, start = "17:00", minutes = 60)
+        val over = workout(day(0), PlannedKind.RUN, Intensity.EASY, start = "08:00")
+        val odd = workout(day(3), PlannedKind.CYCLING, start = "07:00", minutes = if (random.nextBoolean()) 400 else 5)
+        return (base + clashing + clashing.copy(kind = PlannedKind.YOGA, start = LocalTime.of(17, 30)) + over + odd)
+            .mapIndexed { i, w -> w.copy(id = i + 1L) }
+    }
+
+    @Test
+    fun `property, over weeks that already break a rule an accepted change overlaps nothing, stays out of the past and keeps its minutes in range`() {
+        val today = day(1)
+        val now = LocalTime.of(12, 0)
+        val g = GuardrailInput(
+            weekStart = WEEK, today = today, nowLocal = now, callLevel = null, weekWatch = false, spots = emptyList(), loadRatio = null,
+            profile = CoachProfile(), busy = emptyMap(), recipes = emptyMap(),
+        )
+        var accepted = 0
+        var refused = 0
+        val found = mutableListOf<String>()
+        for (seed in 0 until 600) {
+            val random = Random(seed)
+            val week = brokenRandomWeek(random)
+            for (w in week) {
+                repeat(6) {
+                    val change = if (random.nextInt(8) == 0) ProposalChange(rest = true) else ProposalChange(
+                        start = if (random.nextBoolean()) LocalTime.of(random.nextInt(5, 23), random.nextInt(0, 4) * 15) else null,
+                        minutes = if (random.nextInt(3) == 0) random.nextInt(5, 150) else null,
+                        intensity = if (random.nextInt(3) == 0) Intensity.EASY else null,
+                    )
+                    for (relaxed in listOf(false, true)) {
+                        if (!ProposalValidator.isValid(week, w.id, change, "ok", AdjustInput(g, null), relaxed = relaxed)) {
+                            refused++
+                            continue
+                        }
+                        accepted++
+                        val faults = faults(week, w, AdjustTriggers.apply(w, change), change, today, now, relaxed)
+                        if (faults.isNotEmpty()) found += "seed $seed, relaxed $relaxed, $w with $change: $faults"
+                    }
+                }
+            }
+        }
+        assertThat(found.take(5)).isEmpty()
+        assertThat(accepted).describedAs("not vacuous").isGreaterThan(1000)
+        assertThat(refused).isGreaterThan(1000)
+    }
+
     @Test
     fun `property, over random weeks and changes every stored proposal and every successful accept leaves a sound week`() {
         var stored = 0

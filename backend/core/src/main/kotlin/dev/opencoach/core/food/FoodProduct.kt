@@ -29,7 +29,11 @@ data class FoodProduct(
     val raw: RawJson,
     /** ADR 0042: Open Food Facts' own `nova_group` (1..4, cleaned by the adapter); null = OFF has none. */
     val novaGroup: Int? = null,
-    /** ADR 0029 P5: the brands after [brand], as a fresh answer gives them ("Lidl" of a Maribel jar), only to recognise a named brand; never stored. */
+    /**
+     * ADR 0029 P5: the brands after [brand], as a fresh answer gives them ("Lidl" of a Maribel jar), only to recognise a named brand; never stored.
+     * Of a cached product they are missing. That matters only for a scanned barcode whose brand is a second one: it then goes to the search, which
+     * is always fresh, so the product is offered there instead of taken at once. Not worth a column.
+     */
     val otherBrands: List<String> = emptyList(),
 ) {
     init {

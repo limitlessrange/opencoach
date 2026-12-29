@@ -169,7 +169,8 @@ describe("Vandaag: proposals and the draft door", () => {
   });
 
   it("after a check-in save the week is re-read at +3 s and +15 s, then it stops", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // a fixed hour: the test runs on for 2 minutes, and a new day rightly reads the week once more (the night run crossed midnight)
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-07T12:00:00") });
     const fetch = serve(today({ "PUT /api/checkin/today": json({ date: f.DATE, energy: 3, updatedAt: f.morning.now }) }));
     render(<TodayView />);
     await ready();

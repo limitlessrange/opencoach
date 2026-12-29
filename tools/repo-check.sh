@@ -21,7 +21,13 @@ SHELLCHECK_OPTS=--severity=warning step actionlint
 step tools/migration-check.sh "$base"
 step tools/fixture-parity.sh
 step python3 -I tools/palette/check.py
+step node --test tools/compare-pictures.test.mjs
 step tools/image-tags-test.sh
 step tools/repo-check-test.sh
 step tools/verify-test.sh
+if command -v gitleaks >/dev/null; then step tools/public-check-test.sh; else echo "repo-check: gitleaks is not installed (brew install gitleaks)" >&2; exit 1; fi
+if [ "$(uname)" = Darwin ]; then   # codesign, PlistBuddy and BSD date
+  step mobile/iosApp/scripts/check-push-signing-test.sh
+  step tools/release-test.sh
+fi
 echo "repo-check: all green"

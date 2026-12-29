@@ -25,8 +25,11 @@ class EnergyOwnStore(
     private val api: OpenCoachApi,
     private val onList: (EnergyCategories) -> Unit = {},
     private val onConsentRequired: () -> Unit = {},
+    /** The list's clock ([Loader]); tests pass their own. */
+    nowMs: () -> Long = Freshness::nowMs,
+    dayOf: (Long) -> Long = Freshness::dayOf,
 ) {
-    val list: Loader<EnergyCategories> = Loader(scope) { api.energyCategories() }
+    val list: Loader<EnergyCategories> = Loader(scope, nowMs, dayOf) { api.energyCategories() }
 
     init {
         list.onLanded = { onList(it) }

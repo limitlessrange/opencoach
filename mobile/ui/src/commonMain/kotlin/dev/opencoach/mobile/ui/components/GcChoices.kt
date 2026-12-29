@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
@@ -82,7 +81,6 @@ import dev.opencoach.mobile.ui.screens.today.tickGap
 import dev.opencoach.mobile.ui.screens.today.tickSize
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.platform.Haptics
-import dev.opencoach.mobile.ui.theme.GcCapsule
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.TextStyleKey
 import dev.opencoach.mobile.ui.theme.inShape
@@ -177,20 +175,20 @@ fun GcSegmented(
     /** The [question] looks like a Weergave section heading (ink, the strong small weight), not the 560 ink2 subhead of a form question. */
     headingLook: Boolean = false,
     /** The chosen segment's own focus target (not the group's: a request on a group goes to its first child). Null = none. */
-    selectedFocus: FocusRequester? = null,
+    selectedFocus: ClickFocus? = null,
     /**
      * v5 section 13.5 (the all-spots row): the control has no track fill and a 1 pt `edge` ring (2 pt at high contrast), the knob, its ring
      * and the tick as everywhere. [Answer] style only; the default look is unchanged.
      */
     outlined: Boolean = false,
     /** The FIRST option's own focus target (the link's focus goes to the first answer when nothing is chosen). Null = none. */
-    firstFocus: FocusRequester? = null,
+    firstFocus: ClickFocus? = null,
     /** What describes the whole group to a screen reader (the all-spots row's line), on the group's own node; null = nothing. */
     groupDescription: String? = null,
     /**
      * What does not fit beside each other goes one a row, on the leading edge, at every text size, never two and one (owner, 2026-12-24 and
      * 2026-12-25; D92, #320): with [columns] too (while every word has room in its column they stay two a row) and for [SegmentStyle.Switch]
-     * too. Only "Hoe zwaar was het?", "Soort" and the Verloop switch pass it; false = centred as before.
+     * too. Only "Hoe zwaar was het?", "Soort", the Verloop switch and the week switch (#330 14b) pass it; false = centred as before.
      */
     startWhenStacked: Boolean = false,
 ) {
@@ -280,8 +278,8 @@ fun GcSegmented(
                         // The chosen segment has an accent edge of its own (1.5 pt): the focus ring is in the label's colour, clear of that edge, so
                         // "in focus" and "chosen" are never the same picture.
                         val part = Modifier.weight(rowWeights[k]).defaultMinSize(minHeight = height)
-                            .then(if (on && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
-                            .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+                            .then(if (on && selectedFocus != null) Modifier.clickFocus(selectedFocus) else Modifier)
+                            .then(if (i == 0 && firstFocus != null) Modifier.clickFocus(firstFocus) else Modifier)
                             .gcFocusRing(enabled, KnobShape, ring = if (on) c.ink else c.ink2, material = true)
                         WithoutMaterialTarget { SegmentedButton(
                             selected = on,
@@ -361,13 +359,14 @@ fun GcFilterChips(options: List<String>, selected: Set<Int>, onToggle: (Int) -> 
     ) {
         options.forEachIndexed { i, label ->
             val on = i in selected
-            val part = Modifier.heightIn(min = 44.dp).gcFocusRing(shape = GcCapsule, ring = if (on) c.surface else null, material = true)
+            val shape = dev.opencoach.mobile.ui.theme.lineCapsule(MaterialTheme.typography.labelLarge, 0.dp, 44.dp)
+            val part = Modifier.heightIn(min = 44.dp).gcFocusRing(shape = shape, ring = if (on) c.surface else null, material = true)
             WithoutMaterialTarget { FilterChip(
                 selected = on,
                 onClick = { Haptics.selection(); onToggle(i) },
                 label = { Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight(if (on) 640 else 440))) },
                 modifier = part,
-                shape = GcCapsule,
+                shape = shape,
                 leadingIcon = if (on) { { Icon(GcIcons.Check, contentDescription = null, modifier = Modifier.size(gcIconSize(18.dp))) } } else null,
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Color.Transparent, labelColor = c.ink,
@@ -472,7 +471,11 @@ fun GcToggleRow(
 @Composable
 private fun ToggleLines(on: String?, off: String?, reason: String?, checked: Boolean, style: androidx.compose.ui.text.TextStyle) {
     val c = Gc.colors
-    if (on != null && off != null) {
+    // At an accessibility size the switch stands under the lines: room kept for the longer line would be an empty line above it, so only the line
+    // that holds is laid out where no reason line follows (14f, #330). So the row's height may change on a tap there.
+    if (on != null && off != null && reason == null && Gc.a11y.accessibilitySize) {
+        BreakText(if (checked) on else off, style = style, color = if (checked) c.ink2 else c.ink)
+    } else if (on != null && off != null) {
         val spec: androidx.compose.animation.core.AnimationSpec<Float> = if (Gc.motion.reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(150)
         val onAlpha by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, spec, label = "toggle-on-line")
         val offAlpha by androidx.compose.animation.core.animateFloatAsState(if (checked) 0f else 1f, spec, label = "toggle-off-line")
@@ -534,10 +537,11 @@ fun GcStepper(
         )
         StepButton(GcIcons.Plus, words.w("stepper.increase", "label" to label), onIncrement)
     }
-    // At an accessibility size the label has the whole line and the controls stand under it (beside three buttons "Van" had one letter left at 320 pt).
+    // At an accessibility size the label has the whole line and the controls stand under it, on the leading edge (#330 14d; beside three buttons "Van"
+    // had one letter left at 320 pt).
     if (Gc.a11y.accessibilitySize) Column(box) {
         labelText(Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) { controls() }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { controls() }
     } else Row(box, verticalAlignment = Alignment.CenterVertically) {
         labelText(Modifier.weight(1f))
         controls()
@@ -546,13 +550,15 @@ fun GcStepper(
 
 /**
  * The line of a labelled stepper: label, then the controls (− value +) beside it; at an accessibility size the label has the whole line and the
- * controls stand under it, right-aligned ([GcStepper]'s layout, for the Coach, Strength and Servings steppers: #89 review).
+ * controls stand under it, on the leading edge (#330 14d; [GcStepper]'s layout, for the Coach, Strength and Servings steppers: #89 review).
+ * [signInset]: how far the drawn sign of a bare (unbordered) button stands inside its box; the controls move that much out at an
+ * accessibility size, so the − starts where the label does.
  */
 @Composable
-internal fun StepperLine(modifier: Modifier, label: @Composable (Modifier) -> Unit, controls: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+internal fun StepperLine(modifier: Modifier, label: @Composable (Modifier) -> Unit, signInset: androidx.compose.ui.unit.Dp = 0.dp, controls: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     if (Gc.a11y.accessibilitySize) Column(modifier) {
         label(Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) { controls() }
+        Row(Modifier.fillMaxWidth().offset(x = -signInset), verticalAlignment = Alignment.CenterVertically) { controls() }
     } else Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         label(Modifier.weight(1f))
         controls()

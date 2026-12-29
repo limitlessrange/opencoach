@@ -14,8 +14,7 @@ describe("ADR 0009 home fixtures", () => {
     expect(callInsufficient).toMatchObject({ level: null, reasons: [] });
     expect(callEasy.reasons.length).toBeLessThanOrEqual(3);
   });
-  it("the all-null home has nothing logged and no last workout", () => {
-    expect(homeEmpty.lastWorkout).toBeNull();
+  it("the all-null home has nothing logged", () => {
     expect(homeEmpty.body.open).toEqual([]);
   });
 });
@@ -26,6 +25,10 @@ describe("home and body requests", () => {
     vi.stubGlobal("fetch", f);
     expect((await getHome()).date).toBe("2026-11-20");
     expect(f).toHaveBeenCalledWith("/api/home", { cache: "no-store" });
+  });
+  it("getHome reads an older server's answer that still has lastWorkout (#308)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ ...home, lastWorkout: { workout: { activityId: 1 }, response: null, route: null } })));
+    expect((await getHome()).date).toBe("2026-11-20");
   });
   it("putBodyRating sends the ADR body as JSON to the encoded part path", async () => {
     const f = vi.fn().mockResolvedValue(json(home.body));

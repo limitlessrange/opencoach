@@ -31,7 +31,8 @@ class EnergyDayEndToEndTest : OnboardingWebTestBase() {
     private val garden = "8f0c5a2e-3d41-4b7a-9c10-5d2e7a6b1f04"
 
     private val tables = listOf(
-        "energy_battery_answer", "energy_battery_day", "energy_moment", "energy_category", "fatigue_check", "energy_settings", "body_battery", "daily_progress", "daily_summary", "sleep", "hrv",
+        "energy_exercise", "energy_battery_answer", "energy_battery_day", "energy_question", "energy_moment", "energy_category", "fatigue_check", "energy_settings", "body_battery", "daily_progress",
+        "daily_summary", "sleep", "hrv", "notification_settings",
     )
 
     private fun clean() = db.execute("TRUNCATE ${tables.joinToString()} RESTART IDENTITY CASCADE")
@@ -40,6 +41,8 @@ class EnergyDayEndToEndTest : OnboardingWebTestBase() {
     fun cleanBefore() {
         clean()
         (clock as MutableClock).now = Instant.parse("2026-12-07T13:55:00Z")
+        // The reminder question is answered (no): these fixtures are the day as ADR 0034 fixed it, without the key of ADR 0035 section 11.7 (that is in EnergyBatteriesEndToEndTest).
+        put("/api/notifications/day-check", """{"on":false}""").andExpect { status { isOk() } }
     }
 
     @AfterEach
@@ -140,6 +143,25 @@ class EnergyDayEndToEndTest : OnboardingWebTestBase() {
         }
     }
 
+    /**
+     * ADR 0034 section 22: the 28 days before today, each with a Body Battery point every quarter hour from 07:00 (so the 06:30 wake point stays the wake), flat at
+     * a level of its own (36 to 48, so 41 is within the usual band at 13:45) and 16 lower from [crossing] on: a reading of 41 against the limit of 25 reaches it
+     * exactly at [crossing] on every one of these days. The days in [skip] keep the line they have.
+     */
+    private fun aheadLines(crossing: String, skip: Set<Int> = emptySet()) {
+        val at = crossing.substringBefore(':').toInt() * 60 + crossing.substringAfter(':').toInt()
+        for (back in 1..28) {
+            if (back in skip) continue
+            val date = d.minusDays(back.toLong())
+            val top = 36 + back % 13
+            bodyBatteryDay(date)
+            db.batchUpdate(
+                "INSERT INTO body_battery_sample (user_id, calendar_date, ts, level) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                (420..1425 step 15).map { m -> arrayOf<Any>(owner, date, utc(date, "%02d:%02d".format(m / 60, m % 60)), if (m < at) top else top - 16) },
+            )
+        }
+    }
+
     /** The earlier check (ADR 0035: no endpoint writes it any more; its rows stay and are shown), seeded as the earlier app left it. */
     private fun oldCheck(date: LocalDate, level: Int, overLimit: Boolean?) {
         db.update(
@@ -177,7 +199,7 @@ class EnergyDayEndToEndTest : OnboardingWebTestBase() {
             Files.createDirectories(FIXTURES_0034)
             Files.writeString(FIXTURES_0034.resolve(name), pretty(actual) + "\n")
         }
-        org.springframework.test.json.JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES_0034.resolve(name)), actual)
+        org.springframework.test.json.JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES_0034.resolve(name)), actual)
     }
 
     private fun pretty(json: String): String {
@@ -263,6 +285,8 @@ class EnergyDayEndToEndTest : OnboardingWebTestBase() {
 
         assertDayFixture("energy-day-ok-fine.json", json)
         assertThat(json).contains("\"source\":\"GARMIN\"", "\"now\":{\"level\":29,\"at\":\"2026-12-07T13:50:00Z\",\"ageMinutes\":5,\"stale\":false}")
+        assertThat(json).describedAs("#370: the raised resting heart rate is higher on the page and in the outlook, and the morning is still a lower one")
+            .contains("\"restingHrCmp\":\"ABOVE\"", "{\"key\":\"RESTING_HR\",\"cmp\":\"ABOVE\"}", "\"outlook\":{\"state\":\"READY\",\"level\":\"LOWER\"")
         assertThat(json).describedAs("the older own point is not part of a fine curve").doesNotContain("\"level\":31}")
         assertThat(json).describedAs("a Garmin line has no firstOwnAt").contains("\"firstOwnAt\":null")
     }
@@ -372,6 +396,72 @@ class EnergyDayEndToEndTest : OnboardingWebTestBase() {
         assertThat(json).describedAs("today's moments are not yesterday's").doesNotContain("Wandelen")
         assertThat(json).describedAs("a date with an old check and no answers shows no battery card (ADR 0035 section 3.4)").contains("\"batteries\":null")
         assertThat(body(get("/api/energy/categories").andExpect { status { isOk() } })).describedAs("the archived category is off the grid").doesNotContain("Tuinieren")
+    }
+
+    // ------------------------------------------------------------------------------------------------ looking ahead (ADR 0034 section 22)
+
+    @Test
+    fun `the day view says when the person drops below the limit, with a READY outlook and likeToday, and matches the contract fixture`() {
+        consent()
+        storeKey()
+        likeHistory()
+        aheadLines("17:00", skip = likeBacks.toSet())
+        ownSample(d, "13:45", 41)
+
+        val json = answersOf()
+
+        assertDayFixture("energy-day-ahead.json", json)
+        assertThat(json).contains(
+            "\"state\":\"OK\"", "\"threshold\":25", "\"now\":{\"level\":41,\"at\":\"2026-12-07T13:45:00Z\",\"ageMinutes\":10,\"stale\":false}", "\"comparison\":\"WITHIN\"",
+            "\"outlook\":{\"state\":\"READY\"", "\"likeToday\":{\"days\":", "\"lookAhead\":{\"at\":\"17:00\"},",
+        )
+        assertThat(json).describedAs("likeToday is there, not null").doesNotContain("\"likeToday\":null")
+        assertThat(json.indexOf("\"outlook\":")).describedAs("lookAhead is the sibling right after outlook").isLessThan(json.indexOf("\"lookAhead\":"))
+        assertThat(json.indexOf("\"lookAhead\":")).isLessThan(json.indexOf("\"batteries\":"))
+    }
+
+    @Test
+    fun `the day view says within the hour as at null, with a READY outlook without likeToday, and matches the contract fixture`() {
+        consent()
+        storeKey()
+        wellnessHistory()
+        aheadLines("14:15")
+        ownSample(d, "13:45", 41)
+
+        val json = answersOf()
+
+        assertDayFixture("energy-day-ahead-soon.json", json)
+        assertThat(json).contains("\"outlook\":{\"state\":\"READY\"", "\"likeToday\":null", "\"lookAhead\":{\"at\":null},")
+    }
+
+    @Test
+    fun `the day view says the time while the outlook is still WAITING, and matches the contract fixture`() {
+        consent()
+        storeKey()
+        wellnessHistory(todayWake = null)
+        aheadLines("17:00")
+        ownSample(d, "13:45", 41)
+
+        val json = answersOf()
+
+        assertDayFixture("energy-day-ahead-waiting.json", json)
+        assertThat(json).contains("\"outlook\":{\"state\":\"WAITING\"", "\"lookAhead\":{\"at\":\"17:00\"},")
+    }
+
+    @Test
+    fun `a past date and a stale reading have lookAhead null`() {
+        consent()
+        storeKey()
+        wellnessHistory()
+        aheadLines("17:00")
+        ownSample(d, "13:45", 41)
+        ownSample(d.minusDays(1), "21:40", 22)
+
+        assertThat(answersOf()).contains("\"lookAhead\":{\"at\":\"17:00\"}")
+        assertThat(answersOf(yesterday)).describedAs("a past date").contains("\"lookAhead\":null")
+
+        (clock as MutableClock).now = Instant.parse("2026-12-07T14:46:00Z")
+        assertThat(answersOf()).describedAs("the reading of 13:45 is 61 minutes old").contains("\"stale\":true", "\"lookAhead\":null")
     }
 
     // ------------------------------------------------------------------------------------------------ the date window

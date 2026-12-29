@@ -1,5 +1,6 @@
 package dev.opencoach.app.web
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import dev.opencoach.core.food.DayTarget
 import dev.opencoach.core.food.EstimatedItem
 import dev.opencoach.core.food.FoodDay
@@ -7,6 +8,7 @@ import dev.opencoach.core.food.FoodEntry
 import dev.opencoach.core.food.FoodEstimate
 import dev.opencoach.core.food.FoodProduct
 import dev.opencoach.core.food.IntakeSource
+import dev.opencoach.core.food.LogStatus
 import dev.opencoach.core.food.MacroFilled
 import dev.opencoach.core.food.OwnProduct
 import dev.opencoach.core.food.Per100
@@ -172,6 +174,8 @@ data class FoodDayResponse(
     val micros: MicroDayResponse? = null,
     /** ADR 0042: the day's ultra-processed share; null when the intake source is GARMIN or NONE. */
     val nova: NovaDayResponse? = null,
+    /** ADR 0022 F40: `CONFIRMED | MARKED | ENOUGH | LOW`, as in the target history; null without an intake and for today and later. */
+    val logStatus: String? = null,
 )
 
 data class FoodProductResponse(
@@ -188,6 +192,8 @@ data class FoodProductResponse(
     /** ADR 0022 F28.3: `OFF` or `OWN` (the person's own product, whose [ownProductId] is its id; [code] is then its barcode, else `own:<id>`). */
     val source: String = "OFF",
     val ownProductId: Long? = null,
+    /** ADR 0042 (2026-12-26): the NOVA group of an Open Food Facts product, source `OFF`; null when OFF has none and for an own product. */
+    val nova: NovaResponse? = null,
 )
 
 data class FoodProductsResponse(val products: List<FoodProductResponse>)
@@ -258,7 +264,7 @@ internal fun FoodEntry.toResponse() = FoodEntryResponse(
 internal fun PlannedMealOfDay.toResponse() = PlannedMealResponse(plannedMealId, fixedMealId, slot.name, recipeName, kcalPerServing, proteinPerServingG, logged, skipped)
 
 internal fun FoodProduct.toResponse(portion: ProductPortion? = null) =
-    FoodProductResponse(code, name, brand, per100.toResponse(), servingG, servingLabel, unit.wire, portion?.size?.toResponse(), portion?.count)
+    FoodProductResponse(code, name, brand, per100.toResponse(), servingG, servingLabel, unit.wire, portion?.size?.toResponse(), portion?.count, nova = novaGroup?.let { NovaResponse(it, "OFF") })
 
 /** ADR 0022 F28.3: an own product as the API shows it: `code` is its barcode, else `own:<id>` (a client key, never sent anywhere); no serving. */
 internal fun OwnProduct.toResponse(portion: ProductPortion? = null) =
@@ -326,7 +332,7 @@ internal fun Target.toResponse(weight: WeightSlope): FoodTargetResponse? {
  * `remaining` = target minus what was eaten (negative when over). Protein (ADR 0022 F8): null when the day has intake but no
  * entry states protein; with partial protein it is the target minus the known protein; nothing eaten is 0 g eaten.
  */
-internal fun FoodDay.toResponse(dayTarget: DayTarget?, weekBalance: WeekBalance? = null): FoodDayResponse {
+internal fun FoodDay.toResponse(dayTarget: DayTarget?, weekBalance: WeekBalance? = null, logStatus: LogStatus? = null): FoodDayResponse {
     val target = dayTarget?.target
     val targetKcal = target?.kcal
     return toResponse(
@@ -334,6 +340,7 @@ internal fun FoodDay.toResponse(dayTarget: DayTarget?, weekBalance: WeekBalance?
         remaining = targetKcal?.let { FoodRemainingResponse(it - intake.kcal, remainingProtein(target.proteinG), remainingCarbs(target.carbs?.g)) },
         weekBalance = weekBalance?.let { WeekBalanceResponse(it.kcal, it.countedDays, it.through) },
         targetNeeds = dayTarget?.needs?.name,
+        logStatus = logStatus?.name,
     )
 }
 
@@ -350,7 +357,9 @@ private fun FoodDay.remainingCarbs(targetCarbsG: Int?): Double? {
     return target - eaten
 }
 
-private fun FoodDay.toResponse(target: FoodTargetResponse?, remaining: FoodRemainingResponse?, weekBalance: WeekBalanceResponse?, targetNeeds: String?) = FoodDayResponse(
+private fun FoodDay.toResponse(
+    target: FoodTargetResponse?, remaining: FoodRemainingResponse?, weekBalance: WeekBalanceResponse?, targetNeeds: String?, logStatus: String?,
+) = FoodDayResponse(
     date = date,
     target = target,
     totals = FoodTotalsResponse(intake.kcal, intake.proteinG, intake.carbsG, intake.fatG, intake.alcoholG),
@@ -364,6 +373,7 @@ private fun FoodDay.toResponse(target: FoodTargetResponse?, remaining: FoodRemai
     targetNeeds = targetNeeds,
     micros = intake.micros?.toResponse(),
     nova = intake.nova?.toResponse(),
+    logStatus = logStatus,
 )
 
 /** `POST /api/food/estimate` (ADR 0022 section 7): items that passed S1 and the number that did not. Nothing of it is stored. */
@@ -390,6 +400,8 @@ data class FoodEstimateItemResponse(
      * the item itself is one of them. `[]` when no product was found, and always `[]` inside an option.
      */
     val options: List<FoodEstimateItemResponse> = emptyList(),
+    /** ADR 0029 P7: present (true) only when a product was named and Open Food Facts gave no answer; the item is then the model's own estimate. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val lookupFailed: Boolean? = null,
 )
 
 data class EstimateProductResponse(val code: String, val name: String, val brand: String?)
@@ -418,4 +430,5 @@ fun FoodEstimate.toResponse() = FoodEstimateResponse(
 private fun EstimatedItem.toResponse(): FoodEstimateItemResponse = FoodEstimateItemResponse(
     name, amount, unit.wire, kcal, proteinG, carbsG, fatG, product?.let { EstimateProductResponse(it.code, it.name, it.brand) },
     portion?.toResponse(), count?.takeIf { portion != null }, alcoholG, micros.toResponse(), nova.toResponse(), options.map { it.toResponse() },
+    lookupFailed = true.takeIf { lookupFailed },
 )

@@ -6,7 +6,8 @@
     "bodyCheck" : true,
     "garmin" : true,
     "week" : false,
-    "energyLow" : true
+    "energyLow" : true,
+    "dayCheck" : false
   },
   "weighCadence" : "OFF",
   "quietFrom" : "21:30",
@@ -17,5 +18,7 @@
   "language" : "nl",
   "suggestedWeighCadence" : "BIWEEKLY",
   "weighDays" : [ ],
-  "hidden" : [ "workout", "garmin", "energyLow" ]
+  "hidden" : [ "workout", "garmin", "energyLow", "dayCheck" ],
+  "dayCheckAt" : "20:00",
+  "reachesDevice" : false
 }

@@ -55,6 +55,14 @@ describe("BodyMap (controlled)", () => {
     expect(screen.getByText(/sore, moderate · since Thu 19 Nov/)).toBeInTheDocument();
   });
 
+  it("the key of the marks shows only while something is marked (#205)", () => {
+    const none = render(<BodyMap entries={[]} onRate={noop} onClear={noop} />);
+    expect(none.container.querySelector(".bm-key")).toBeNull();
+    none.unmount();
+    const one = render(<BodyMap entries={[]} open={[openLowerBack]} onRate={noop} onClear={noop} />);
+    expect(one.container.querySelector(".bm-key")).not.toBeNull();
+  });
+
   // #210: the page Vandaag opens for a new spot
   it("shows front and back together, with no switch that hides one", () => {
     const { container } = render(<BodyMap entries={[]} onRate={noop} onClear={noop} />);

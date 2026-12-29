@@ -55,18 +55,32 @@ class EnergyOutlookTest {
     }
 
     @Test
-    fun `a signal compares as lower at z of minus one half and higher at plus one half, resting HR the other way round`() {
+    fun `a signal compares as lower from half a margin under the usual and as higher from half a margin above it, resting HR too`() {
         val outlook = EnergyOutlook.of(
             listOf(
-                sig(OutlookSignal.SLEEP, 49), // z = -0.5 -> BELOW
-                sig(OutlookSignal.HRV, 51), // z = 1/3 -> WITHIN
-                sig(OutlookSignal.RESTING_HR, 49), // lower resting HR is better: z = +0.5 -> ABOVE
-                sig(OutlookSignal.BODY_BATTERY_AT_WAKE, 53), // z = 0.6 -> ABOVE
+                sig(OutlookSignal.SLEEP, 49), // -1 / 2 = -0.5 -> BELOW
+                sig(OutlookSignal.HRV, 51), // 1 / 3 -> WITHIN
+                sig(OutlookSignal.RESTING_HR, 49), // -1 / 2 = -0.5 -> BELOW: the word is about the value, not about what is better
+                sig(OutlookSignal.BODY_BATTERY_AT_WAKE, 53), // 3 / 5 = 0.6 -> ABOVE
             ),
             heartRateMedication = false,
         )
 
-        assertThat(outlook.signals.map { it.cmp }).containsExactly(EnergyComparison.BELOW, EnergyComparison.WITHIN, EnergyComparison.ABOVE, EnergyComparison.ABOVE)
+        assertThat(outlook.signals.map { it.cmp }).containsExactly(EnergyComparison.BELOW, EnergyComparison.WITHIN, EnergyComparison.BELOW, EnergyComparison.ABOVE)
+    }
+
+    @Test
+    fun `a raised resting HR reads as higher and still pulls the morning down, a lowered one the other way round (#370)`() {
+        fun morning(rhr: Int) = EnergyOutlook.of(all(sleep = 50, hrv = 50, rhr = rhr, wake = 50), heartRateMedication = false)
+        fun word(outlook: Outlook) = outlook.signals.single { it.key == OutlookSignal.RESTING_HR }.cmp
+
+        val raised = morning(54) // 4 / 2 = 2 margins above; the mean of the four is -0.5
+        assertThat(word(raised)).isEqualTo(EnergyComparison.ABOVE)
+        assertThat(raised.level).isEqualTo(OutlookLevel.LOWER)
+
+        val lowered = morning(46)
+        assertThat(word(lowered)).isEqualTo(EnergyComparison.BELOW)
+        assertThat(lowered.level).isEqualTo(OutlookLevel.HIGHER)
     }
 
     @Test
@@ -137,6 +151,31 @@ class EnergyOutlookTest {
         assertThat(seen).describedAs("non-vacuity: every outcome occurs").containsExactlyInAnyOrder(
             OutlookLevel.LOWER, OutlookLevel.USUAL, OutlookLevel.HIGHER, OutlookState.LEARNING, OutlookState.WAITING,
         )
+    }
+
+    @Test
+    fun `EB8 the word of every signal says on which side of the person's usual the value lies`() {
+        val random = Random(37)
+        val seen = mutableSetOf<Pair<OutlookSignal, EnergyComparison>>()
+        repeat(2000) {
+            val inputs = world(random)
+            val got = EnergyOutlook.of(inputs, heartRateMedication = false)
+            if (got.state != OutlookState.READY) return@repeat
+            for (input in inputs) {
+                val cmp = got.signals.single { it.key == input.signal }.cmp
+                val value = input.value
+                val mean = input.mean
+                if (value == null || mean == null) {
+                    assertThat(cmp).describedAs("$input").isNull()
+                    continue
+                }
+                val half = (if (input.sd != null && input.sd > 0) input.sd else input.fallbackMargin) / 2
+                val expected = if (value <= mean - half) EnergyComparison.BELOW else if (value >= mean + half) EnergyComparison.ABOVE else EnergyComparison.WITHIN
+                assertThat(cmp).describedAs("$input").isEqualTo(expected)
+                seen += input.signal to expected
+            }
+        }
+        assertThat(seen).describedAs("non-vacuity: every word occurs for every signal").hasSize(OutlookSignal.entries.size * EnergyComparison.entries.size)
     }
 
     @Test

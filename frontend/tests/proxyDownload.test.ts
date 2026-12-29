@@ -29,6 +29,19 @@ describe("a refused download in a browser", () => {
     });
   }
 
+  it("passes each Set-Cookie of a refusal on with the redirect, without logging, and leaves Allow out", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    const headers = new Headers({ "content-type": "application/problem+json", allow: "POST" });
+    const cookies = ["gc_session=; Max-Age=0; Path=/; HttpOnly", "other=1; Path=/; Expires=Wed, 21 Oct 2026 07:28:00 GMT"];
+    for (const c of cookies) headers.append("set-cookie", c);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: "UNAUTHENTICATED" }), { status: 401, headers })));
+    const res = await GET(req("/api/account/export/tkt-1", HTML));
+    expect(res.status).toBe(303);
+    expect(res.headers.getSetCookie()).toEqual(cookies);
+    expect(res.headers.get("allow")).toBeNull();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
   it("no backend -> 303 too", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
     const res = await GET(req("/api/account/export/tkt-1", HTML));

@@ -28,7 +28,20 @@ interface StrengthDict {
 
     // ---- Advice row ----
     val done: String
+    /** The button of a workout change (#202.3): you change a workout in Garmin Connect, you do not "do" it. */
+    val updated: String
+    /** Its spoken form, "Aangepast: {workout}". */
+    fun updatedFor(workout: String?): String
     val dismiss: String
+
+    // ---- Decided suggestions (ADR 0015, amendment 2026-12-26) ----
+    fun decidedToggle(n: Int): String
+    fun decidedToggleSpoken(n: Int): String
+    val decidedDone: String
+    val decidedUpdated: String
+    val decidedDismissed: String
+    val putBack: String
+    fun putBackFor(exercise: String): String
     val notSaved: String
     val retry: String
     /** "Werk ‘Kracht Blok 1 - Dag B’ bij". */
@@ -71,6 +84,8 @@ interface StrengthDict {
     val topTitle: String
     val volumeTitle: String
     val plannedKey: String
+    /** A chart's period when the first session falls after the range's start (#202.1). */
+    fun sinceDate(date: String): String
     /** The key when the planned line lies under the lifted one in every session. */
     val plannedSameKey: String
     fun topTakeaway(from: String, to: String): String
@@ -132,7 +147,17 @@ object StrengthNl : StrengthDict {
     override val emptySentence = "Zodra een krachttraining met sets binnen is, zie je hier je gewichten en wanneer het zwaarder kan."
 
     override val done = "Gedaan"
+    override val updated = "Aangepast"
+    override fun updatedFor(workout: String?) = if (workout == null) updated else "$updated: $workout"
+    override fun sinceDate(date: String) = "Sinds $date"
     override val dismiss = "Negeren"
+    override fun decidedToggle(n: Int) = "Gedaan of genegeerd ($n)"
+    override fun decidedToggleSpoken(n: Int) = "Gedaan of genegeerd, $n"
+    override val decidedDone = "Je tikte op Gedaan"
+    override val decidedUpdated = "Je tikte op Aangepast"
+    override val decidedDismissed = "Je tikte op Negeren"
+    override val putBack = "Terugzetten"
+    override fun putBackFor(exercise: String) = "Terugzetten: $exercise"
     override val notSaved = "Niet opgeslagen"
     override val retry = "Opnieuw"
     override fun updateWorkout(workout: String?) = if (workout == null) "Werk je workout bij" else "Werk ‘$workout’ bij"
@@ -227,7 +252,17 @@ object StrengthEn : StrengthDict {
     override val emptySentence = "Once a strength session with sets has arrived, you see your weights here and when to go heavier."
 
     override val done = "Done"
+    override val updated = "Updated"
+    override fun updatedFor(workout: String?) = if (workout == null) updated else "$updated: $workout"
+    override fun sinceDate(date: String) = "Since $date"
     override val dismiss = "Dismiss"
+    override fun decidedToggle(n: Int) = "Done or dismissed ($n)"
+    override fun decidedToggleSpoken(n: Int) = "Done or dismissed, $n"
+    override val decidedDone = "You tapped Done"
+    override val decidedUpdated = "You tapped Updated"
+    override val decidedDismissed = "You tapped Dismiss"
+    override val putBack = "Put back"
+    override fun putBackFor(exercise: String) = "Put back: $exercise"
     override val notSaved = "Not saved"
     override val retry = "Try again"
     override fun updateWorkout(workout: String?) = if (workout == null) "Update your workout" else "Update ‘$workout’"

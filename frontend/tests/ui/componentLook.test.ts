@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PRIMARY } from "./primary";
 
 // ADR 0028 items 12, 15 and 18: the web's components look like the app's. Buttons are capsules in the app's three roles
 // (GcButton: Primary / Secondary / Plain) drawn in ONE place (app/ui.css); every segmented control follows v4 D23 as
@@ -32,7 +33,6 @@ const selectors = (list: string) => list.split(",").map((s) => s.trim());
 /** The declarations of the ui.css rule whose selector list is exactly `list`. */
 const uiRule = (list: string) => rules(ui).find(([sel]) => sel.replace(/\s+/g, " ") === list)?.[1] ?? "";
 
-const PRIMARY = [".ui-btn", ".wk-primary", ".v3-btn", ".bm-actions .bm-primary"];
 const SECONDARY = [".ui-btn2", ".wk-outline", ".st-outline", ".kr-done", ".kr-save", ".kr-reset", ".wh-done", ".bm-actions button"];
 const PLAIN = [".wk-textbtn", ".v4-textbtn", ".v3-linkbtn", ".kr-dismiss", ".dp-today", ".bm-whole"];
 const ROLE_CLASSES = [...PRIMARY, ...SECONDARY, ...PLAIN].map((s) => s.split(" ").pop() as string).filter((c) => c.startsWith("."));

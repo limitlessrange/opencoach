@@ -112,12 +112,21 @@ class StrengthPinUiTest {
                 CompositionLocalProvider(LocalLang provides Lang.NL) { Box(Modifier.fillMaxSize().background(Gc.colors.bg)) { StrengthScreen(store, {}, {}, body = body) } }
             }
         }
-        waitUntil(timeoutMillis = 10_000) { tags(PINNED_TAG).isNotEmpty() && text("Voor je lichaam") && text("Oefeningen") }
+        // #201.3: the head of "Voor je lichaam" carries its note beside it.
+        fun head() = onAllNodesWithText("plekken die je meldde", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        waitUntil(timeoutMillis = 10_000) { tags(PINNED_TAG).isNotEmpty() && head() && text("Oefeningen") }
         waitForIdle()
-        fun y(label: String) = onAllNodesWithText(label, useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
+        fun y(label: String) = onAllNodesWithText(label, substring = true, useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
         val order = listOf("Vastgezet", "Voor je lichaam", "Oefeningen").map(::y)
         assertTrue(order == order.sorted() && order.toSet().size == 3, "Vastgezet, Voor je lichaam, Oefeningen from top to bottom: $order")
         assertTrue(y("Voorstellen") < order.first(), "Voorstellen comes first")
+    }
+
+    /** #202.3: a changed workout is "Aangepast", an added weight stays "Gedaan". */
+    @Test
+    fun `the button of a workout change says Aangepast`() = run(emptyMap(), content = kracht) { _ ->
+        waitUntil(timeoutMillis = 10_000) { text("Aangepast") }
+        assertTrue(text("Gedaan"), "the advice to add weight keeps Gedaan")
     }
 
     @Test

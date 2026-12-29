@@ -246,6 +246,16 @@ class FoodSkipUiTest {
         assertTrue(onAllNodes(androidx.compose.ui.test.hasText("Opnieuw")).fetchSemanticsNodes().isEmpty(), "no failed line")
     }
 
+    /** #129: a slot heading is no Tab stop: it can take the focus only while a planned focus asks for it. */
+    @Test
+    fun `a slot heading takes no focus of its own`() = runDesktopComposeUiTest(393, 1600) {
+        day(routes(), mutableListOf())
+        waitForTag(plannedSkipTag(open))
+        val headings = onAllNodes(hasContentDescription("Lunch")).fetchSemanticsNodes()
+        assertTrue(headings.isNotEmpty(), "the Lunch heading is there")
+        assertTrue(headings.none { androidx.compose.ui.semantics.SemanticsActions.RequestFocus in it.config }, "not focusable without being asked")
+    }
+
     @Test
     fun `a slot that has only a skipped meal offers the copy row under it`() = runDesktopComposeUiTest(393, 1600) {
         day(routes(), mutableListOf())

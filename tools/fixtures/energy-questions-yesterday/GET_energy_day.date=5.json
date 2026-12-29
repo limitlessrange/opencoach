@@ -1,0 +1,1 @@
+{"$extends":"energy-day/GET_energy_day.date=5.json","$merge":{"questions":[{"id":"0b7e4c1a-6f52-4d38-8a90-1c3e5d7f9b01","kind":"NAP","start":"2026-12-06T12:00:00Z","end":"2026-12-06T12:40:00Z","before":null,"after":null}]}}

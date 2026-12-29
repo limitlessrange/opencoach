@@ -10,6 +10,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+unset OPENCOACH_ON_BATTERY   # this test also runs inside a full check that has it
 failed=0
 
 # --- stand-ins; a case sets DURING (runs inside the backend check), WAITING (runs while verify.sh waits), and what the rest prints
@@ -138,6 +139,16 @@ fresh; mkdir .git/verify.lock; echo 999999 > .git/verify.lock/pid; expect "a kil
 fresh; expect "--machine on a free machine runs nothing" 0 "the machine is free" no no --machine
 fresh; FREE_GIB=14 expect "--machine with too little disk space" 75 "only 14 GiB free" no no --machine
 fresh; held; LOCK_STAYS=1 expect "--machine during another run" 75 "another verify.sh is running" no no --machine
+fresh; expect "--machine --wait on a free machine answers at once" 0 "the machine is free" no no --machine --wait
+fresh; LOAD=999 MACHINE_WAIT_S=1 expect "--machine --wait stops by itself on a machine that stays busy" 75 "still busy" no no --machine --wait
+[ "$(grep -c 'load 999' "$TMP/out")" = 1 ] || { echo "WRONG --machine --wait says the same reason more than once"; failed=1; }
+fresh; held; expect "--machine --wait goes on once the other run is done" 0 "the machine is free" no no --machine --wait
+fresh; (cd "$TMP/other" && echo x > CLAUDE.md && commit . rules && git push -q origin main); git fetch -q origin
+expect "--machine says that main has newer rules" 0 "main has newer rules" no no --machine
+git merge -q --no-edit origin/main
+if grep -q "newer rules" <<<"$(PATH="$BIN:$PATH" tools/verify.sh --machine)"; then echo "WRONG merged rules are still called newer"; failed=1; fi
+fresh; (cd "$TMP/other" && echo x > docs/note.md && commit . other && git push -q origin main); git fetch -q origin
+if grep -q "newer rules" <<<"$(PATH="$BIN:$PATH" tools/verify.sh --machine)"; then echo "WRONG another change of main is called newer rules"; failed=1; fi
 # --- the check and the job in one command ---
 fresh; expect "--run starts the job on a free machine" 0 "Task :app:test" no yes --run backend/gradlew test
 DURING='exit 7' expect "--run gives the job's own exit code" 7 "" no yes --run backend/gradlew test
@@ -157,11 +168,22 @@ PS='   00:10 timeout 590 bash -c until ! pgrep xcodebuild ; do sleep 30; done' e
 PS='   06:43 /opt/java/bin/java -Xmx64m -jar /x/gradle/wrapper/gradle-wrapper.jar build' expect "a Gradle build is a heavy job" 75 "another heavy job" no no --machine
 PS=$'   12:41 -zsh -c wait for xcodebuild \n   06:43 java -jar /x/gradle-wrapper.jar build' expect "a build next to a shell that waits for it counts" 75 "06:43 java" no no --machine
 PS='   01:10 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -scheme App build' expect "an Xcode build is a heavy job" 75 "another heavy job" no no --machine
+PS='   00:12 node tools/screenshot.mjs http://localhost:3111/energie' expect "taking pictures is no heavy job" 0 "the machine is free" no no --machine
 PS='   00:20 next-build (v16.4.6)' expect "a web build is a heavy job" 75 "another heavy job" no no --machine
+PS='   05:46 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test-without-building -only-testing AgentDeviceRunnerUITests/RunnerTests/x' MACHINE_WAIT_S=1 expect "a simulator session is named, and waiting for it stops at once" 75 "a simulator session, no build" no no --machine --wait
+if grep -q "still busy" "$TMP/out"; then echo "WRONG --machine --wait goes on waiting for a simulator session"; failed=1; fi
+fresh; FREE_GIB=14 MACHINE_WAIT_S=1 expect "too little disk space: waiting for it stops at once" 75 "do not wait for it" no no --machine --wait
+if grep -q "still busy" "$TMP/out"; then echo "WRONG --machine --wait goes on waiting for disk space"; failed=1; fi
+fresh; FREE_GIB=14 expect "nor does the full check wait for disk space" 75 "do not wait for it" no no --wait
 
 if [ "$(uname)" = Darwin ]; then
   fresh; POWER='Battery Power' expect "on battery" 75 "on battery" no no
   POWER='Battery Power' expect "--machine on battery refuses" 75 "a closed lid stops every run" no no --machine
+  POWER='Battery Power' OPENCOACH_ON_BATTERY=1 expect "a yes that is not spelled out counts as none" 75 "a closed lid stops every run" no no --machine
+  POWER='Battery Power' OPENCOACH_ON_BATTERY=owner-said-yes expect "on battery with the owner's yes" 0 "with the owner's yes" no no --machine
+  LOAD=999 POWER='Battery Power' OPENCOACH_ON_BATTERY=owner-said-yes expect "that yes does not lift the load" 75 "load 999" no no --machine
+  FREE_GIB=9 POWER='Battery Power' OPENCOACH_ON_BATTERY=owner-said-yes expect "nor the disk space" 75 "only 9 GiB free" no no --machine
+  POWER='Battery Power' OPENCOACH_ON_BATTERY=owner-said-yes expect "a full run on battery with that yes" 0 "all green" yes yes
 fi
 
 [ $failed = 0 ] && echo "verify-test: every case as expected"

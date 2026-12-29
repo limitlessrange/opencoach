@@ -6,6 +6,7 @@ import dev.opencoach.mobile.ui.screens.settings.EnergyTags
 import dev.opencoach.mobile.ui.screens.settings.NotifyTags
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
@@ -43,13 +44,13 @@ class NotifySnapshotTest {
     // ADR 0033 E52 (fix round A12): the rows a function hides, the paragraph under Soorten and the Details line composed from what is left.
     @Test fun `the page with Weekplan off and no weigh row`() = page("page-hidden", "notifications", listOf(Variant("iphone-long-light", 393, 3000), Variant("iphone-long-ax5", 393, 9500, ax5 = true)), mapOf("/api/notifications/settings" to read("adr33-notifications-hidden"), "/api/functions" to read("adr33-functions-off")))
     @Test fun `the page without a Garmin key`() = page("page-hidden-none", "notifications", listOf(Variant("iphone-long-light", 393, 3000)), mapOf("/api/notifications/settings" to read("adr33-notifications-hidden-none")))
-    @Test fun `the page with both detail kinds hidden`() = page("page-hidden-both", "notifications", listOf(Variant("iphone-long-light", 393, 3000)), mapOf("/api/notifications/settings" to read("adr33-notifications-hidden").replace("\"hidden\" : [ \"weighIn\", \"week\", \"energyLow\" ]", "\"hidden\" : [ \"workout\", \"week\", \"garmin\", \"energyLow\" ]")))
+    @Test fun `the page with both detail kinds hidden`() = page("page-hidden-both", "notifications", listOf(Variant("iphone-long-light", 393, 3000)), mapOf("/api/notifications/settings" to read("adr33-notifications-hidden").replace("\"hidden\" : [ \"weighIn\", \"week\", \"energyLow\", \"dayCheck\" ]", "\"hidden\" : [ \"workout\", \"week\", \"garmin\", \"energyLow\", \"dayCheck\" ]").also { assertNotEquals(read("adr33-notifications-hidden"), it, "the replace found the fixture's list") }))
     @Test fun `the page with everything off`() = page("page-off", "notifications", listOf(Variant("iphone-long-light", 393, 3000)), mapOf("/api/notifications/settings" to settings.replace("\"enabled\": true", "\"enabled\": false")))
     @Test fun `the page in a pause`() = page("page-paused", "notifications", listOf(Variant("iphone-long-light", 393, 3000)), mapOf("/api/notifications/settings" to settings.replace("\"pausedUntil\": null", "\"pausedUntil\": \"2099-12-09T06:00:00Z\"")))
     @Test fun `the page without devices`() = page("page-nodevices", "notifications", listOf(Variant("iphone-long-light", 393, 3000)), mapOf("/api/notifications/devices" to "[]"))
     @Test fun `the page after a failed save`() = page("page-notsaved", "notifications!notsaved", listOf(Variant("iphone-long-light", 393, 3000)))
     @Test fun `the page when the read failed`() = page("page-error", "notifications", short, mapOf("/api/notifications/settings" to "500 {\"code\":\"BOOM\"}"))
-    @Test fun `a device that is on`() = page("device-on", "notifications-device:11", short)
+    @Test fun `a device that is on`() = page("device-on", "notifications-device:11", short + Variant("ipad-light", 1180, 820) + Variant("ipad-portrait-light", 834, 1180))
     @Test fun `a device that is off and failing`() = page("device-off", "notifications-device:12", short)
     @Test fun `the weigh picker`() = page("weigh", "notifications-weigh", short)
 

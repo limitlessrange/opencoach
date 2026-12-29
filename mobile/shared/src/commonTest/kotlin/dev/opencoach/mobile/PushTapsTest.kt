@@ -29,9 +29,20 @@ class PushTapsTest {
 
     @Test
     fun the_list_is_exactly_the_plain_urls_and_a_workout_with_a_number() {
-        assertEquals(listOf("/gewicht", "/body", "/settings", "/energie", "/workouts", "/verloop"), PushTaps.URLS)
+        assertEquals(listOf("/gewicht", "/body", "/settings", "/energie", "/energie?check=1", "/workouts", "/verloop"), PushTaps.URLS)
         PushTaps.URLS.forEach { assertTrue(PushTaps.isListed(it), it) }
         assertTrue(PushTaps.isListed("/workouts/7?feel=1"))
+    }
+
+    @Test
+    fun the_evening_reminder_url_opens_the_check_and_behaves_as_Energie_when_the_function_is_off_or_unknown() {
+        assertEquals("energy:check", target("/energie?check=1"))
+        assertEquals(PushTaps.TODAY, target("/energie?check=1", allOn.copy(energy = false)))
+        assertEquals(PushTaps.WAIT, target("/energie?check=1", known = false))
+        for (lookalike in listOf("/energie?check=2", "/energie?check=1&x=1", "/energie?check=", "/energie?check", "/energie/?check=1", "/energie#check=1")) {
+            assertEquals(PushTaps.TODAY, target(lookalike), lookalike)
+            assertFalse(PushTaps.isListed(lookalike), lookalike)
+        }
     }
 
     @Test

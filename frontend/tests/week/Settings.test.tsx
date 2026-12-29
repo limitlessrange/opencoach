@@ -371,11 +371,30 @@ describe("Settings > Koppelingen", () => {
       expect(Array.from(container.querySelectorAll(".ls-feed .ls-sq")).map((s) => s.textContent)).toEqual(["□", "■", "■"]);
     });
 
+    it("no status line can start with a dot: a no-break space stands before every one, errors and Mealie too (#144)", async () => {
+      links(
+        integrations({
+          calendar: {
+            feeds: [
+              { ...DEV, id: 9, label: "iPad", stale: true, installId: "0b1c2d3e-0000-4000-8000-000000000002", lastFetchedAt: "2026-11-25T08:10:00" },
+              { ...ICS, id: 3, label: "Werk", status: "FAILED", errorCode: "HTTP_404", lastFetchedAt: null },
+            ],
+          },
+          mealie: { configured: true, baseUrl: "http://m", status: "OK", errorCode: null, recipeCount: 3, lastFetchedAt: "2026-11-29T09:30:00" },
+        }),
+      );
+      const { container } = render(<LinksSettings />);
+      await screen.findByText("Agenda's op je iPad");
+      const lines = Array.from(container.querySelectorAll(".ls-status")).map((l) => l.textContent ?? "").filter((t) => t.includes("·"));
+      expect(lines).toHaveLength(3);
+      for (const line of lines) expect(line.split("·").slice(0, -1).map((part) => part.charCodeAt(part.length - 1))).toEqual([0xa0]);
+    });
+
     it('a device source FAILED with PUSH_REJECTED reads "bijwerken mislukt · we gebruiken de laatst opgehaalde tijden"', async () => {
       links(integrations({ calendar: { feeds: [{ ...DEV, status: "FAILED", errorCode: "PUSH_REJECTED", id: 8, label: "iPhone", stale: false, installId: "0b1c2d3e-0000-4000-8000-000000000001", lastFetchedAt: "2026-11-29T10:30:00" }] } }));
       const { container } = render(<LinksSettings />);
       await screen.findByText("Agenda's op je iPhone");
-      expect(container.textContent).toContain("bijwerken mislukt · we gebruiken de laatst opgehaalde tijden");
+      expect(plain(container.textContent)).toContain("bijwerken mislukt · we gebruiken de laatst opgehaalde tijden");
       expect(container.textContent).not.toMatch(/niet bereikbaar|PUSH_REJECTED/);
     });
 

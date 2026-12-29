@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const KEY = "gc.food.draft";
 const DATE = "2026-12-03";
+const NEXT = "2026-12-04";
 const NOW = new Date("2026-12-03T10:00:00");
 type Mod = typeof import("@/components/food/addDraft");
 
@@ -75,12 +76,66 @@ describe("the kept describe text (F26)", () => {
     expect(window.localStorage.getItem(KEY)).toBeNull();
   });
 
-  it("opening on another date removes it", async () => {
+  it("another date never shows it; it waits for its own date, in memory and on the device (F26.9)", async () => {
+    const a = await reload();
+    a.updateDraft(DATE, { text: "soep", photo: { mimeType: "image/jpeg", data: "QUJD" }, method: "DESCRIBE" });
+    expect(a.hasKeptInput(a.draftFor(NEXT))).toBe(false);
+    expect(stored().date).toBe(DATE);
+    expect(a.draftFor(DATE)).toMatchObject({ text: "soep", photo: { data: "QUJD" }, method: "DESCRIBE" });
+
+    const b = await reload();
+    expect(b.draftFor(NEXT).text).toBe("");
+    expect(stored().text).toBe("soep");
+    expect(b.draftFor(DATE).text).toBe("soep"); // a fresh page that opened another day first
+  });
+
+  it("a text of only spaces is no input and pushes no waiting day away (F26.9)", async () => {
+    const a = await reload();
+    a.updateDraft(DATE, { text: "soep" });
+    a.updateDraft(NEXT, { text: "  " });
+    expect(a.hasKeptInput(a.draftFor(NEXT))).toBe(false);
+    expect(a.draftFor(DATE).text).toBe("soep");
+    expect(stored()).toMatchObject({ date: DATE, text: "soep" });
+  });
+
+  it("the one record holds the day on show, else the day that waits (F26.9)", async () => {
+    const a = await reload();
+    a.updateDraft(DATE, { text: "soep" });
+    a.updateDraft(NEXT, { text: "brood" });
+    expect(stored()).toMatchObject({ date: NEXT, text: "brood" });
+    a.clearInput(NEXT);
+    expect(stored()).toMatchObject({ date: DATE, text: "soep" });
+    expect(a.draftFor(DATE).text).toBe("soep");
+    a.clearInput(DATE);
+    expect(stored()).toBeNull();
+    expect(a.draftFor(NEXT).text).toBe("");
+  });
+
+  it("an add on a fresh page leaves the record of another date alone", async () => {
     const a = await reload();
     a.updateDraft(DATE, { text: "soep" });
     const b = await reload();
-    expect(b.draftFor("2026-12-04").text).toBe("");
-    expect(window.localStorage.getItem(KEY)).toBeNull();
+    b.clearInput(NEXT);
+    expect(stored()).toMatchObject({ date: DATE, text: "soep" });
+  });
+
+  it("what waits longer than 3 hours is gone", async () => {
+    const a = await reload();
+    a.updateDraft(DATE, { text: "soep" });
+    a.draftFor(NEXT);
+    vi.setSystemTime(new Date(NOW.getTime() + 3 * 60 * 60 * 1000 + 1000));
+    expect(a.draftFor(DATE).text).toBe("");
+    expect(stored()).toBeNull();
+  });
+
+  it("logout ends what waits too", async () => {
+    const a = await reload();
+    a.updateDraft(DATE, { text: "soep" });
+    a.draftFor(NEXT);
+    a.clearDraft();
+    a.setDraftOwner("bram");
+    expect(a.draftFor(DATE).text).toBe("");
+    expect(stored()).toBeNull();
   });
 
   it("a successful add removes it", async () => {

@@ -333,7 +333,7 @@ internal fun SleepRowsCard(status: Status, modifier: Modifier = Modifier) {
                     SleepRow.STRESS -> s.stress?.let { stress ->
                         stress.avgSoFar?.let { avg ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) { }) {
-                                val value: @Composable () -> Unit = { Numeral(formatNumber(avg, lang), stress.level?.let { t.stressLevel[it] }, Gc.type.bodyStrong) }
+                                val value: @Composable () -> Unit = { Numeral(formatNumber(avg, lang), stress.level?.let { t.stressLevel[it] }, Gc.type.bodyStrong, unitIsWord = true) }
                                 if (Gc.a11y.accessibilitySize) {
                                     Text(t.stressName, style = Gc.type.subhead, color = Gc.colors.ink)
                                     value()

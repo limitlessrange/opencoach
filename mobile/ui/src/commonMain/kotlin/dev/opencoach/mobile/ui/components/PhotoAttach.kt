@@ -78,7 +78,7 @@ fun PhotoAttach(
     }
     if (photo != null) {
         // At an accessibility size the remove verb goes under the thumbnail: beside it its words would break.
-        val remove: @Composable () -> Unit = { GcButton(lang.photo["photo.remove"], { onRemove() }, enabled = enabled) }
+        val remove: @Composable () -> Unit = { GcButton(lang.photo["photo.remove"], { onRemove() }, enabled = enabled, destructive = true) }
         if (Gc.a11y.accessibilitySize) Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { PhotoThumb(photo); remove() }
         else Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PhotoThumb(photo); remove() }
         return

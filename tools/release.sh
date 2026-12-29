@@ -33,6 +33,13 @@ slug() { sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##' <<<"$1"
 
 PRIVATE=$(slug "$(here remote get-url origin)")
 PUBLIC=$(slug "$(there remote get-url origin)")
+# Only tools/release-test.sh sets this. It opens the origin check for two repos on this disk and nothing else, and the names
+# it gives gh and docker cannot exist (GitHub allows no hyphen at the end of a name): a real remote is never reached.
+if [ "${RELEASE_TEST:-}" = 1 ]; then
+  case "$PRIVATE$PUBLIC" in file:///*file:///*) ;; *) stop "RELEASE_TEST is for repos on this disk (file://) only" ;; esac
+  echo "release: TEST MODE (RELEASE_TEST=1), made-up repos: this is NOT a release" >&2
+  PRIVATE=test-/private PUBLIC=test-/public OFFICIAL=test-/public
+fi
 [ "$PUBLIC" = "$OFFICIAL" ] || stop "$CLONE is a clone of $PUBLIC: releases come from $OFFICIAL"
 [ "$PUBLIC" != "$PRIVATE" ] || stop "run this from the private repo"
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
@@ -145,6 +152,7 @@ undo() {
   there reset -q --hard origin/main; there clean -qfd
   there tag -d "$TAG" >/dev/null 2>&1 || true; here tag -d "$TAG" >/dev/null 2>&1 || true
   echo "release: stopped while preparing; $CLONE is back at its origin/main, no tag made" >&2
+  exit 1   # not git's own 128
 }
 there switch -q main   # before the trap: undo resets the branch it is on
 trap undo EXIT

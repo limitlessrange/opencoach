@@ -8,6 +8,7 @@ import dev.opencoach.core.food.FakeProductSource
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.insights.FakeInsightsQueries
+import dev.opencoach.core.journal.FakeClosedQuestions
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalDayRef
@@ -23,6 +24,7 @@ import dev.opencoach.core.planner.content
 import dev.opencoach.core.planner.day
 import dev.opencoach.core.planner.instantAt
 import dev.opencoach.core.planner.workout
+import dev.opencoach.core.notify.emptyNotificationService
 import dev.opencoach.core.shared.NestedTransaction
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -34,13 +36,13 @@ import java.time.ZoneOffset
 class CoachHubTapTest {
     private val world = PlannerWorld().also { it.clock.now = instantAt(day(0), "23:50") }
     private val journalRepo = FakeJournalRepository()
-    private val journal = JournalService(journalRepo, FakeJournalQueries(), FakeInsightsQueries(), world.clock, ZoneOffset.UTC)
+    private val journal = JournalService(journalRepo, FakeJournalQueries(), FakeInsightsQueries(), FakeClosedQuestions(), world.clock, ZoneOffset.UTC)
     private val foodRepo = FakeFoodRepository()
     private val food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZoneOffset.UTC, world.profiles)
     private val actions = FakeCoachActions()
     private val service = CoachActionService(
         actions, food, world.profiles.changes, world.clock, ZoneOffset.UTC, NestedTransaction { it() },
-        journal = journal, planner = world.planner, plans = world.plans,
+        journal = journal, planner = world.planner, plans = world.plans, notifications = emptyNotificationService(world.profiles, world.clock),
     )
 
     private fun card(payload: ActionPayload) = actions.insert(TEST_USER, 1, payload, world.clock.now)

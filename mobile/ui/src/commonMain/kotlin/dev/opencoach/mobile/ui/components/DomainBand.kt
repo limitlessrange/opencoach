@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +50,8 @@ fun DomainBand(domain: TileDomain, eyebrow: String?, lede: String, modifier: Mod
             }
         }
         Text(lede, style = Gc.type.title3, color = c.ink, modifier = Modifier.semantics { heading() }.testTag(DOMAIN_BAND_LEDE_TAG))
-        content()
+        // #220: a verb on a domain's tint is `ink`.
+        CompositionLocalProvider(LocalVerbColor provides c.ink) { content() }
     }
 }
 

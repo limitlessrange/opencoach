@@ -94,6 +94,17 @@ class AccountExporterTest {
     }
 
     @Test
+    fun `the answer to help with planning comes out with its time and its question date (ADR 0051)`() {
+        seedBoth()
+
+        val row = export(anna).rows("user_functions").single()
+
+        assertThat(row.get("planning_on").asBoolean()).isTrue()
+        assertThat(row.get("planning_chosen_at").asString()).startsWith("2026-03-14T10:00:00")
+        assertThat(row.get("planning_asked_on").asString()).isEqualTo("2026-03-13")
+    }
+
+    @Test
     fun `a cleared raw is null in its data file, a deleted FIT file is no entry and no file row, and the export still succeeds (ADR 0046)`() {
         seedBoth()
         jdbc.update("UPDATE sleep SET raw = NULL WHERE user_id = ?", anna)

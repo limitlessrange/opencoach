@@ -81,7 +81,8 @@ class CoachNoteEndToEndTest {
 
     @BeforeEach
     fun clean() {
-        listOf("coach_daily_note", "coach_action", "coach_message", "coach_profile").forEach { postgres.owner.update("DELETE FROM $it") }
+        listOf("coach_daily_note", "coach_action", "coach_message", "coach_profile", "week_message", "week_plan").forEach { postgres.owner.update("DELETE FROM $it") }
+        help(on = false)
         models.model = FakeLanguageModel(ModelStatus.NOT_CONFIGURED) { _, _ -> error("no model") }
     }
 
@@ -176,6 +177,97 @@ class CoachNoteEndToEndTest {
 
         assertThat(r.contentAsString).isEqualTo("""{"status":"NONE"}""")
         assertThat(postgres.owner.queryForObject("SELECT count(*) FROM coach_daily_note", Int::class.java)).isZero()
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0051 H21: one message, not three
+
+    /** The person's answer to "Hulp bij plannen", given an hour before the fixed clock. */
+    private fun help(on: Boolean) {
+        postgres.owner.update(
+            "INSERT INTO user_functions (user_id, week_on, food_on, weight_on, defaults_from, fixed_at, updated_at, planning_on, planning_chosen_at) " +
+                "SELECT min(id), true, true, true, 'EXISTING', now(), now(), ?, CASE WHEN ? THEN ?::timestamptz END FROM app_user " +
+                "ON CONFLICT (user_id) DO UPDATE SET week_on = true, planning_on = EXCLUDED.planning_on, planning_chosen_at = EXCLUDED.planning_chosen_at, planning_paused_at = NULL",
+            on, on, NOW.minusSeconds(3600).toString(),
+        )
+    }
+
+    /** What the Sunday job leaves: an open proposal for next week with its message. */
+    private fun sundayMessage() {
+        val plan = checkNotNull(
+            postgres.owner.queryForObject(
+                "INSERT INTO week_plan (user_id, week_start, status, source, mealie_sync, created_at, updated_at) " +
+                    "SELECT min(id), '2026-11-30', 'DRAFT', 'MODEL', 'NONE', ?::timestamptz, ?::timestamptz FROM app_user RETURNING id",
+                Long::class.java, NOW.toString(), NOW.toString(),
+            ),
+        )
+        postgres.owner.update(
+            "INSERT INTO week_message (user_id, week_start, kind, plan_id, made_at) SELECT min(id), '2026-11-30', 'PROPOSAL', ?, ?::timestamptz FROM app_user", plan, NOW.toString(),
+        )
+    }
+
+    private fun notes(): Int? = postgres.owner.queryForObject("SELECT count(*) FROM coach_daily_note", Int::class.java)
+
+    @Test
+    fun `on a Sunday with a message the note is NONE, no model is asked and nothing is stored, and a written note is kept back too`() {
+        profile(enabled = true)
+        val m = model { _, _ -> answer("Een rustige zondag.") }
+        help(on = true)
+        sundayMessage()
+
+        assertThat(note().contentAsString).isEqualTo("""{"status":"NONE"}""")
+        idle()
+        assertThat(m.requests).isEmpty()
+        assertThat(notes()).isZero()
+
+        storedNote("READY", "Vanavond basketbal.", "2026-11-29T09:00:00Z")
+        assertThat(note().contentAsString).describedAs("written before the message came").isEqualTo("""{"status":"NONE"}""")
+
+        help(on = false)
+        assertThat(JsonPath.read<String>(note().contentAsString, "$.status")).describedAs("help off: no message, so the note").isEqualTo("READY")
+    }
+
+    @Test
+    fun `a note asked for in the minute of the job is written when its turn comes first, and nothing is written when the job's turn comes first`() {
+        profile(enabled = true)
+        help(on = true)
+        val m = model { _, _ -> answer("Een rustige zondag.") }
+
+        // The note's turn first: it is written, and hidden as soon as the message is served.
+        val hold = CountDownLatch(1)
+        coach.submit { hold.await(30, TimeUnit.SECONDS) }
+        assertThat(JsonPath.read<String>(note().contentAsString, "$.status")).isEqualTo("WRITING")
+        val job = coach.submit { sundayMessage() }
+        hold.countDown()
+        job.get(60, TimeUnit.SECONDS)
+        assertThat(m.requests).hasSize(1)
+        assertThat(notes()).isEqualTo(1)
+        assertThat(note().contentAsString).isEqualTo("""{"status":"NONE"}""")
+
+        // The job's turn first: the note that was queued after it finds the message and stores nothing.
+        listOf("coach_daily_note", "week_message", "week_plan").forEach { postgres.owner.update("DELETE FROM $it") }
+        val again = CountDownLatch(1)
+        coach.submit { again.await(30, TimeUnit.SECONDS) }
+        coach.submit { sundayMessage() }
+        assertThat(JsonPath.read<String>(note().contentAsString, "$.status")).isEqualTo("WRITING")
+        again.countDown()
+        idle()
+        assertThat(m.requests).describedAs("no second model call").hasSize(1)
+        assertThat(notes()).isZero()
+        assertThat(note().contentAsString).isEqualTo("""{"status":"NONE"}""")
+    }
+
+    @Test
+    fun `with help on and no message, a run that failed for one, the note comes as always`() {
+        profile(enabled = true)
+        help(on = true)
+        sundayMessage()
+        postgres.owner.update("UPDATE week_plan SET status = 'FAILED', source = NULL") // the row of a run that broke does not count
+        model { _, _ -> answer("Een rustige zondag.") }
+
+        note()
+        idle()
+
+        assertThat(JsonPath.read<String>(note().contentAsString, "$.status")).isEqualTo("READY")
     }
 
     private fun storedNote(status: String, text: String?, writtenAt: String) {

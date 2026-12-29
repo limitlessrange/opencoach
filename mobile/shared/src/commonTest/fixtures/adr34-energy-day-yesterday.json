@@ -41,7 +41,8 @@
     "ownCategory" : 2,
     "at" : "2026-12-06T15:00:00Z",
     "minutes" : 45,
-    "effect" : null
+    "effect" : null,
+    "asked" : false
   } ],
   "ownCategories" : [ {
     "id" : 2,
@@ -86,5 +87,7 @@
     "likeToday" : null,
     "learningDays" : null
   },
-  "batteries" : null
+  "lookAhead" : null,
+  "batteries" : null,
+  "questions" : [ ]
 }

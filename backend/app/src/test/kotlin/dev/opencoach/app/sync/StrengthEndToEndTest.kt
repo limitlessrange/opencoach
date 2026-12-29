@@ -37,6 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.put
 import java.time.Clock
@@ -139,8 +140,24 @@ class StrengthEndToEndTest {
         }.andExpect {
             status { isOk() }
             jsonPath("$.advice.length()") { value(0) }
+            jsonPath("$.decided.length()") { value(1) }
+            jsonPath("$.decided[0].decision") { value("DONE") }
+            jsonPath("$.decided[0].advice.id") { value("UPDATE_WORKOUT:$BENCH:$newest") }
         }
         mvc.get("/api/strength").andExpect { jsonPath("$.advice.length()") { value(0) } }
+
+        mvc.put("/api/strength/advice/UPDATE_WORKOUT:$BENCH:$newest/dismiss") {
+            contentType = MediaType.APPLICATION_JSON
+            header("Origin", ALLOWED_ORIGIN)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.decided[0].decision") { value("DISMISSED") }
+        }
+        mvc.delete("/api/strength/advice/UPDATE_WORKOUT:$BENCH:$newest") { header("Origin", ALLOWED_ORIGIN) }.andExpect {
+            status { isOk() }
+            jsonPath("$.decided.length()") { value(0) }
+            jsonPath("$.advice[0].id") { value("UPDATE_WORKOUT:$BENCH:$newest") }
+        }
     }
 
     @Test

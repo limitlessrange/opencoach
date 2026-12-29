@@ -76,6 +76,8 @@ fun GcListSection(
     onAside: (() -> Unit)? = null,
     footer: String? = null,
     tight: Boolean = false,
+    /** On the header's own node (#145: a list that became empty takes the focus at its heading). */
+    headerModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Design pass S1: at an accessibility size a grouped section draws flat (no inset box), so a row's text gets the column's full
@@ -84,7 +86,7 @@ fun GcListSection(
     val shown = if (Gc.a11y.accessibilitySize) ListStyle.Plain else style
     val place = remember { GcPanelBounds() }
     Column(modifier.fillMaxWidth()) {
-        if (header != null) GcSectionHeader(header, aside = aside, onAside = onAside, tight = tight)
+        if (header != null) GcSectionHeader(header, headerModifier, aside = aside, onAside = onAside, tight = tight)
         val rows: @Composable () -> Unit = {
             CompositionLocalProvider(
                 LocalListInset provides if (shown == ListStyle.Grouped) Gc.spacing.s16 else 0.dp,
@@ -188,6 +190,8 @@ fun GcListItem(
     leading: (@Composable () -> Unit)? = null,
     /** The size of the [leading] mark: at an accessibility size it stands level with the headline's FIRST line ([atFirstLine]), not at the top of the row. */
     leadingSize: androidx.compose.ui.unit.Dp = 12.dp,
+    /** A [leading] data mark that spans the headline's first line (the sport bar, 14e): it stands at the top at every size. */
+    leadingAtTop: Boolean = false,
     value: String? = null,
     valueNumeric: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
@@ -218,7 +222,10 @@ fun GcListItem(
             .heightIn(min = if (supporting != null) 56.dp else 44.dp).padding(horizontal = inset, vertical = Gc.spacing.s8),
         verticalAlignment = if (ax) Alignment.Top else Alignment.CenterVertically,
     ) {
-        if (leading != null) Box(Modifier.padding(end = Gc.spacing.s12).atFirstLine(MaterialTheme.typography.bodyLarge, leadingSize), contentAlignment = Alignment.Center) { leading() }
+        if (leading != null) Box(
+            Modifier.padding(end = Gc.spacing.s12).then(if (leadingAtTop) Modifier.align(Alignment.Top) else Modifier.atFirstLine(MaterialTheme.typography.bodyLarge, leadingSize)),
+            contentAlignment = Alignment.Center,
+        ) { leading() }
         val glyph = when {
             disclosure != null -> if (disclosure) GcIcons.ChevronUp else GcIcons.ChevronDown
             chevron -> GcIcons.ChevronRight

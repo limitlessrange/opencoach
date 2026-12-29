@@ -1,0 +1,46 @@
+{
+  "products" : [ {
+    "code" : "5000000000000",
+    "name" : "Yoghurtdrink aardbei",
+    "brand" : "Optimel",
+    "per100" : {
+      "kcal" : 33.0,
+      "proteinG" : 3.2,
+      "carbsG" : 3.9,
+      "fatG" : 0.1,
+      "alcoholG" : null,
+      "micros" : null
+    },
+    "servingG" : 330.0,
+    "servingLabel" : "1 flesje (330 ml)",
+    "unit" : "ml",
+    "portion" : null,
+    "count" : null,
+    "source" : "OFF",
+    "ownProductId" : null,
+    "nova" : {
+      "group" : 4,
+      "source" : "OFF"
+    }
+  }, {
+    "code" : "8710400000000",
+    "name" : "Kwark",
+    "brand" : null,
+    "per100" : {
+      "kcal" : 54.0,
+      "proteinG" : 9.0,
+      "carbsG" : 4.0,
+      "fatG" : 0.2,
+      "alcoholG" : null,
+      "micros" : null
+    },
+    "servingG" : null,
+    "servingLabel" : null,
+    "unit" : "g",
+    "portion" : null,
+    "count" : null,
+    "source" : "OFF",
+    "ownProductId" : null,
+    "nova" : null
+  } ]
+}

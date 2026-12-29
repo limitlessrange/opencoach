@@ -57,6 +57,8 @@
 .en-soon { display: grid; gap: var(--sp-4); max-width: 38rem; }
 .en-door { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--en-tap); padding: var(--sp-2) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--en-text); font-weight: 600; color: var(--ink); }
 .en-door .ui-chev { width: calc(24 * var(--gl)); height: calc(24 * var(--gl)); color: var(--ink2); flex: none; }
+/* #357: at 320 px with "Grote letters" and 200 % text "Instellingen" is wider than the row leaves beside the chevron: the word breaks, the chevron stays inside */
+.en-door > span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 
 /* ------------------------------------------------------------ Instellingen › Energie (Settings grammar at Energie sizes) */
 .es-page { display: grid; gap: var(--sp-7); max-width: 38rem; min-width: 0; }

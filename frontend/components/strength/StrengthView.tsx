@@ -156,7 +156,7 @@ export function StrengthView() {
           <div className="ui-sec-h">
             <h2 id="kr-advice-h">{t.advice.sectionTitle}</h2>
           </div>
-          <AdviceList advice={data.advice} onSaved={(d) => setFresh({ key, data: d })} />
+          <AdviceList advice={data.advice} decided={data.decided} onSaved={(d) => setFresh({ key, data: d })} />
         </section>
         {pinned.length > 0 && (
           <section className="ui-sec" aria-labelledby="kr-pin-h">

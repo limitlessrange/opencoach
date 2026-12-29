@@ -23,8 +23,8 @@ function rows(): Record<string, { nl: string; en: string }> {
 
 describe("ADR 0043 words parity (web)", () => {
   const table = rows();
-  it("parses the 21 rows", () => {
-    expect(Object.keys(table)).toHaveLength(21);
+  it("parses the 24 rows", () => {
+    expect(Object.keys(table)).toHaveLength(24);
   });
   it("keeps the placeholders and the plain space of the amount", () => {
     expect(table["model.cost.amount"]).toEqual({ nl: "≈ € {amount} per maand", en: "≈ €{amount} a month" });

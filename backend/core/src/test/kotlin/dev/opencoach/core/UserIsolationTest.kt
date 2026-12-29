@@ -83,7 +83,6 @@ class UserIsolationTest {
         assertThat(pageB.types.map { it.typeKey }).containsExactly("cycling")
         assertThat(service.detail(a, 1)).isNotNull()
         assertThat(service.detail(a, 100)).isNull() // B's id behaves exactly like an unknown id
-        assertThat(service.endTime(a, 100)).isNull()
         assertThat(service.detail(b, 1)).isNull()
         assertThat(service.onLocalDate(a, LocalDate.of(2026, 11, 19)).map { it.id }).containsExactly(1L)
         assertThat(service.onLocalDate(b, LocalDate.of(2026, 11, 19)).map { it.id }).containsExactly(100L)

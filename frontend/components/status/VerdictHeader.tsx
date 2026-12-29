@@ -234,6 +234,9 @@ export function WhyCard({ s, home, hasPlan = true, heavier = false, firstSync = 
   );
 }
 
+/** The verdict shows "Nu ophalen", the page's one black button then (ADR 0051 look M6: another commit on the page is the lighter one). */
+export const fetchNowStands = (s: Status, firstSync: boolean, stripOn: boolean): boolean => !isCheckin(s) && s.night.status === "PENDING" && !firstSync && !stripOn;
+
 export function VerdictHeader({
   s,
   home,
@@ -302,7 +305,7 @@ export function VerdictHeader({
             </span>
           </p>
         ))}
-      {pending && !firstSync && !stripOn && <FetchNow lastSyncedAt={s.lastSyncedAt} onSynced={onSynced} />}
+      {fetchNowStands(s, firstSync, stripOn) && <FetchNow lastSyncedAt={s.lastSyncedAt} onSynced={onSynced} />}
     </section>
   );
 }

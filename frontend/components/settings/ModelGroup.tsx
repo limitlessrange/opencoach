@@ -211,7 +211,8 @@ export function ModelGroup({
       // a network failure or a code-less 5xx may never have reached the server: no "no models" claim, the generic line instead
       setFreeBy({ why: "failed", sig: askedWhere, hint: coded });
       if (code === INVALID_URL || code === COACH_UNREACHABLE) setErrors(addressError(code));
-      else if (code === "INVALID_FORMAT") setErrors({ key: w("model.keyRequired") });
+      // #196: "fill in the key again" only when none was sent; a typed one that is refused as it stands is not a right key
+      else if (code === "INVALID_FORMAT") setErrors({ key: w(key === "" ? "model.keyRequired" : "error.COACH_KEY_REJECTED") });
       else if (code === COACH_KEY_REJECTED) setErrors({ key: w("error.COACH_KEY_REJECTED") });
       else if (code === SECRETS_KEY_MISSING) setLine(secretsMissingWords(w, secretsReason, admin));
       else if (code === ENV_MANAGED) {
@@ -462,9 +463,11 @@ export function ModelGroup({
                     onClick={() => (expanded ? setListOpen(false) : void loadModels())}
                   >
                     <span>{loadingModels ? w("model.loadingModels") : model || w("model.pick")}</span>
-                    <span className="wk-chevd" aria-hidden="true" data-open={expanded ? "" : undefined}>
-                      <Chevron />
-                    </span>
+                    {!(keyFirst || loadingModels) && (
+                      <span className="wk-chevd" aria-hidden="true" data-open={expanded ? "" : undefined}>
+                        <Chevron />
+                      </span>
+                    )}
                   </button>
                   {expanded && (
                     <ModelList
@@ -530,9 +533,11 @@ export function ModelGroup({
                     onClick={() => (fbExpanded ? setFbListOpen(false) : void loadModels("fallback"))}
                   >
                     <span>{fallback || w("model.fallbackNone")}</span>
-                    <span className="wk-chevd" aria-hidden="true" data-open={fbExpanded ? "" : undefined}>
-                      <Chevron />
-                    </span>
+                    {!(keyFirst || loadingModels) && (
+                      <span className="wk-chevd" aria-hidden="true" data-open={fbExpanded ? "" : undefined}>
+                        <Chevron />
+                      </span>
+                    )}
                   </button>
                   {fbExpanded && (
                     <ModelList
@@ -565,27 +570,32 @@ export function ModelGroup({
               <div className="cm-price-pair">
                 {(
                   [
-                    ["cm-price-in", "model.price.input", inP, setInP, tabled?.inputUsdPerMillion],
-                    ["cm-price-out", "model.price.output", outP, setOutP, tabled?.outputUsdPerMillion],
+                    ["cm-price-in", "model.price.input", "model.price.input.spoken", inP, setInP, tabled?.inputUsdPerMillion],
+                    ["cm-price-out", "model.price.output", "model.price.output.spoken", outP, setOutP, tabled?.outputUsdPerMillion],
                   ] as const
-                ).map(([id, label, value, set, table]) => (
+                ).map(([id, label, spoken, value, set, table]) => (
                   <div className="cs-field" key={id}>
                     <label htmlFor={id}>{t.cost.words[label]}</label>
-                    <input
-                      id={id}
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={value}
-                      placeholder={table === null || table === undefined ? undefined : priceText(table)}
-                      aria-invalid={errors.price ? true : undefined}
-                      aria-describedby={ids("cm-price-hint", errors.price ? "cm-price-err" : null)}
-                      onChange={(e) => {
-                        set(e.target.value);
-                        setErrors((p) => ({ ...p, price: undefined }));
-                      }}
-                    />
+                    {/* #173: the "$" stands in the field, before the number; it is not part of the value and the spoken name says the unit */}
+                    <div className="cm-money">
+                      <span aria-hidden="true">$</span>
+                      <input
+                        id={id}
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-label={t.cost.words[spoken]}
+                        value={value}
+                        placeholder={table === null || table === undefined ? undefined : priceText(table)}
+                        aria-invalid={errors.price ? true : undefined}
+                        aria-describedby={ids("cm-price-hint", errors.price ? "cm-price-err" : null)}
+                        onChange={(e) => {
+                          set(e.target.value);
+                          setErrors((p) => ({ ...p, price: undefined }));
+                        }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -683,7 +693,7 @@ export function ModelUnlink({ connection, onChanged }: { connection: CoachConnec
         </div>
       ) : (
         <>
-          <button type="button" className="wk-textbtn wk-flush ls-verb" onClick={() => setConfirm(true)}>
+          <button type="button" className="wk-textbtn wk-del wk-flush ls-verb" onClick={() => setConfirm(true)}>
             {w("model.remove")}
           </button>
           <p className="cs-hint">{note}</p>

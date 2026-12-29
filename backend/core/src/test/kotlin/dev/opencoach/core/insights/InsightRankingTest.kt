@@ -6,13 +6,13 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class InsightRankingTest {
-    private fun ok(kind: CardKind, type: String, sd: Double, n: Int = 5, strength: Strength = Strength.CLEAR) = InsightCard(
+    private fun ok(kind: CardKind, type: String, sd: Double, n: Int = 5, strength: Strength = Strength.CLEAR, fixedDays: Boolean = false) = InsightCard(
         "$kind:$type", kind, type, CardStatus.OK, strength, n, 0,
-        Headline(EffectMetric.HRV, 1.0, sd, null), null, emptyList(), emptyList(),
+        Headline(EffectMetric.HRV, 1.0, sd, null), null, emptyList(), emptyList(), fixedDays,
     )
 
     private fun nd(kind: CardKind, type: String, n: Int) = InsightCard(
-        "$kind:$type", kind, type, CardStatus.NOT_ENOUGH_DATA, null, n, 0, null, null, emptyList(), emptyList(),
+        "$kind:$type", kind, type, CardStatus.NOT_ENOUGH_DATA, null, n, 0, null, null, emptyList(), emptyList(), fixedDays = false,
     )
 
     private fun ids(cards: List<InsightCard>) = cards.map { it.id }
@@ -71,6 +71,20 @@ class InsightRankingTest {
         val ranked = InsightRanking.rank(listOf(ok(CardKind.TYPE, "a", 0.3, strength = Strength.SMALL), nd(CardKind.TYPE, "b", 2)))
         assertThat(InsightRanking.top(ranked)).isEmpty()
         assertThat(InsightRanking.top(emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `a card with fixed days keeps its place in the ranking but is never in the top three (ADR 0008 amendment 337)`() {
+        val ranked = InsightRanking.rank(
+            listOf(
+                ok(CardKind.TYPE, "fixed", 2.0, fixedDays = true),
+                ok(CardKind.TYPE, "yoga", 1.5),
+                ok(CardKind.RECOVERY, "fixed", 1.2, fixedDays = true),
+                ok(CardKind.TYPE, "run", 1.0),
+            ),
+        )
+        assertThat(ids(ranked)).containsExactly("TYPE:fixed", "TYPE:yoga", "RECOVERY:fixed", "TYPE:run")
+        assertThat(ids(InsightRanking.top(ranked))).containsExactly("TYPE:yoga", "TYPE:run")
     }
 
     @Test

@@ -342,7 +342,7 @@ private fun Weeks(m: VerloopModel) {
     val t = LocalLang.current.v3
     val c = Gc.colors
     if (m.weeks.isEmpty()) return
-    // E42: the aside ("dezelfde drie antwoorden en je weekoordeel") names what a NONE row does not have.
+    // E42: the aside ("antwoorden en oordeel") names what a NONE row does not have.
     GcSectionHeader(t.perWeek, aside = if (m.weeks.first().garmin) t.perWeekSub else null)
     Panel(padding = false) {
         m.weeks.forEachIndexed { i, w ->

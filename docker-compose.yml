@@ -97,6 +97,12 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-stub:5432/garmincoach
       OPENCOACH_GARMIN_BASEURL: http://garmin-stub:8090
       GARMIN_PERSONAL_API_KEY: stub-key   # any non-empty key works against the stub
+      # #259: STUB_AUTH=true starts the stub with a login (user `tester`, the password below: synthetic data only, port on 127.0.0.1).
+      # The owner keeps the data. Starting without it again: the login is off, the user stays.
+      OPENCOACH_AUTH_ENABLED: ${STUB_AUTH:-false}
+      OPENCOACH_AUTH_COOKIESECURE: "false"   # plain http on this machine
+      OPENCOACH_AUTH_USERNAME: tester
+      OPENCOACH_AUTH_PASSWORD: synthetic-stub-login
       OPENCOACH_ROUTES_BOOTSTRAPUSERON: "true"   # ADR 0046 section 2.3: routes are opt in, the synthetic stack starts with them on so the map shows
       OPENCOACH_SYNC_ZONE: ${OPENCOACH_SYNC_ZONE:-UTC}
       # ADR 0021 (week planner and coach), synthetic stand-ins only: the owner's language model is the deterministic `fake`

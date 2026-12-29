@@ -24,6 +24,8 @@ import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.workout.port.ManualWorkoutQueries
 import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.workout.ManualKinds
+import dev.opencoach.core.workout.ManualWorkout
+import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.weight.WeightService
 import java.time.Clock
 import java.time.Instant
@@ -136,10 +138,7 @@ class PlannerContexts(
         return CoachContext(
             zoneId = zone.id, signals = sig, rules = g,
             history = history.filter { it.date >= today.minusDays(RECENT_DAYS) }.sortedBy { it.date },
-            usual = usualKinds(
-                acts.mapNotNull { a -> PlannedKind.ofTypeKey(a.typeKey)?.let { Triple(it, a.durationSeconds, a.startTimeLocal?.toLocalTime()) } } +
-                    own.map { m -> Triple(m.kind, m.minutes * SECONDS, null) },
-            ),
+            usual = usualOf(acts, own),
             weight = WeightFacts(trend.latestKg, trend.avg7Kg, trend.changePerWeekKg, trend.goalKg, trend.composition),
             recipes = g.recipes.values.take(MAX_RECIPES),
             nutrition = if (active.food) nutrition.nutrition(userId) else NutritionFacts.NONE,
@@ -161,6 +160,21 @@ class PlannerContexts(
         val date = activity.startTimeLocal?.toLocalDate() ?: activity.startTime.atZone(zone).toLocalDate()
         return FeelAsk.of(activity, DayWords.relative(date, today)?.takeIf { it == "today" || it == "yesterday" } ?: return null)
     }
+
+    /** The `usual` of [context] on its own (ADR 0051 H17.6): what the person did in the last [HISTORY_WEEKS] weeks, without the rest of the context. */
+    fun usual(userId: UserId): List<UsualKind> {
+        val today = today()
+        val from = today.minusDays(HISTORY_DAYS)
+        return usualOf(
+            workouts.startingBetween(userId, from.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
+            manual?.list(userId, from, today, MANUAL_LIMIT).orEmpty(),
+        )
+    }
+
+    private fun usualOf(acts: List<WorkoutActivity>, own: List<ManualWorkout>): List<UsualKind> = usualKinds(
+        acts.mapNotNull { a -> PlannedKind.ofTypeKey(a.typeKey)?.let { Triple(it, a.durationSeconds, a.startTimeLocal?.toLocalTime()) } } +
+            own.map { m -> Triple(m.kind, m.minutes * SECONDS, null) },
+    )
 
     private fun usualKinds(acts: List<Triple<PlannedKind, Double?, LocalTime?>>): List<UsualKind> =
         acts.groupBy { it.first }

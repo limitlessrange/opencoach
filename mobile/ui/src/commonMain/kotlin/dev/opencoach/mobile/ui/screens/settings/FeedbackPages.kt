@@ -90,7 +90,7 @@ internal fun ColumnScope.FeedbackGroup(store: FeedbackStore, open: (String, Stri
     val shown = remember(info) { store.available() }
     if (!shown) return
     GcListSection(header = lang.feedback["feedback.group"]) {
-        GcListItem(lang.feedback["feedback.title"], onClick = { open("feedback", "") }, modifier = Modifier.testTag(FeedbackTags.ROW))
+        GcListItem(lang.feedback["feedback.title"], onClick = { open("feedback", "") }, modifier = Modifier.savedFocus(FocusKeys.FEEDBACK).testTag(FeedbackTags.ROW))
     }
 }
 
@@ -103,10 +103,16 @@ internal fun FeedbackFormPage(store: FeedbackStore, onBack: () -> Unit) {
     val lang = LocalLang.current
     val w = lang.feedback
     val native = LocalNativeNav.current
+    // #145: leaving after a message went out gives the focus back to the row "Feedback geven".
+    val focusBack = { if (store.sent.value) SavedFocus.wanted.value = FocusKeys.FEEDBACK }
     DisposableEffect(store, native) {
+        SavedFocus.drop()
         store.formShown()
         native?.forms?.register(store.form)
-        onDispose { native?.forms?.unregister(store.form) }
+        onDispose {
+            focusBack()
+            native?.forms?.unregister(store.form)
+        }
     }
     LaunchedEffect(store) { store.info.reloadIfStale(INFO_MAX_AGE_MS) }
     val info by store.info.state.collectAsState()
@@ -116,7 +122,7 @@ internal fun FeedbackFormPage(store: FeedbackStore, onBack: () -> Unit) {
     val dirty by store.form.dirty.collectAsState()
     val confirmer = rememberConfirmer()
     // Leaving in any way clears the draft (ADR 0032 section 11.5): the form lives only while it is open.
-    val leave: () -> Unit = { store.discard(); onBack() }
+    val leave: () -> Unit = { focusBack(); store.discard(); onBack() }
     val cancel: () -> Unit = {
         if (dirty) confirmer.ask(lang.plan["form.discardTitle"], lang.plan["form.discard"]) { leave() } else leave()
     }
@@ -204,7 +210,7 @@ private fun ColumnScope.ScreenshotSlot(store: FeedbackStore) {
             else Row(Modifier.testTag(FeedbackTags.PREPARING), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { slot(); line(Modifier.weight(1f)) }
         }
         picked != null -> {
-            val remove: @Composable () -> Unit = { GcButton(w["feedback.screenshot.remove"], { store.removeScreenshot() }, Modifier.testTag(FeedbackTags.REMOVE), enabled = !sending) }
+            val remove: @Composable () -> Unit = { GcButton(w["feedback.screenshot.remove"], { store.removeScreenshot() }, Modifier.testTag(FeedbackTags.REMOVE), enabled = !sending, destructive = true) }
             if (Gc.a11y.accessibilitySize) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ScreenshotThumb(picked); remove() }
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { ScreenshotThumb(picked); remove() }
         }

@@ -124,7 +124,7 @@ const pct = (v: number | null, max: number): number | null => (v === null ? null
 export type LogKind = "low" | "marked" | "confirmed";
 
 /** "Which days": `logStatus` decides, on every day but the last one of the answer. ENOUGH, null and an absent field have no line. */
-export function logLine(d: TargetHistoryDay, isToday: boolean): LogKind | null {
+export function logLine(d: Pick<TargetHistoryDay, "logStatus">, isToday: boolean): LogKind | null {
   if (isToday) return null;
   switch (d.logStatus) {
     case "LOW":
@@ -142,7 +142,7 @@ export function logLine(d: TargetHistoryDay, isToday: boolean): LogKind | null {
 export const sendsOf = (log: LogKind): "complete" | "incomplete" => (log === "confirmed" ? "incomplete" : "complete");
 
 /** Whether the server's answer already says what a failed save tried to send (a later read then ends the failure). */
-export const saysSent = (d: TargetHistoryDay, sends: "complete" | "incomplete"): boolean => d.logStatus === (sends === "complete" ? "CONFIRMED" : "MARKED");
+export const saysSent = (d: Pick<TargetHistoryDay, "logStatus">, sends: "complete" | "incomplete"): boolean => d.logStatus === (sends === "complete" ? "CONFIRMED" : "MARKED");
 
 export interface DayView {
   date: string;

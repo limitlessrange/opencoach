@@ -70,11 +70,17 @@ describe("empty rows of the patterns page", () => {
   it("with no logging days the logging-days sentence is absent", async () => {
     backend([ok()]);
     const first = await loaded();
-    expect(first.container.textContent).toMatch(/you logged something on \d+ days/);
+    expect(first.container.textContent).toMatch(/You logged something on \d+ days/);
     first.unmount();
-    backend([{ ...ok(), loggingDays: 0 }]);
+    backend([{ ...ok(), loggingDays: 0, lookback: { weeks: 26, loggingDays: 0 } }]);
     const { container } = await loaded();
-    expect(container.textContent).not.toMatch(/you logged something on/);
+    expect(container.textContent).not.toMatch(/You logged something on/);
+  });
+
+  it("nothing logged in the last 8 weeks but something in the 26: the sentence stays", async () => {
+    backend([{ ...ok(), loggingDays: 0, lookback: { weeks: 26, loggingDays: 40 } }]);
+    await loaded();
+    expect(screen.getByText("You logged something on 40 days. This page looks back 26 weeks.")).toBeInTheDocument();
   });
 });
 
@@ -110,10 +116,22 @@ describe("the patterns page", () => {
     expect(cards.getByRole("heading", { name: e["energy.patterns.cards.title"] })).toBeInTheDocument();
     expect(cards.getByText("Visit")).toBeInTheDocument();
     expect(cards.getByText("On days with a visit your energy usually dropped further.")).toBeInTheDocument(); // LOWEST_SAME WORSE
-    expect(cards.getByText("8 days with, 22 days without.")).toBeInTheDocument();
-    expect(rows.length).toBe(1 + 3); // one card and three moment effects, all rows of one list grammar
+    expect(cards.getByText("8 days with, 23 days without.")).toBeInTheDocument();
+    expect(rows.length).toBe(1 + 2); // one card and two moment effects, all rows of one list grammar
     expect(container.textContent).not.toMatch(/CLEAR|effectSd|-3\.3|6\.8/);
-    expect(screen.getByText("In the last 8 weeks you logged something on 30 days.")).toBeInTheDocument();
+    expect(screen.getByText("You logged something on 59 days. This page looks back 26 weeks.")).toBeInTheDocument();
+  });
+
+  it("an old server (no lookback, or a malformed one) says 8 weeks with the old logging days", async () => {
+    const body = ok() as { lookback?: unknown };
+    delete body.lookback;
+    backend([body]);
+    const first = await loaded();
+    expect(screen.getByText("You logged something on 30 days. This page looks back 8 weeks.")).toBeInTheDocument();
+    first.unmount();
+    backend([{ ...ok(), lookback: { weeks: "26", loggingDays: 59 } }]);
+    await loaded();
+    expect(screen.getByText("You logged something on 30 days. This page looks back 8 weeks.")).toBeInTheDocument();
   });
 
   it("own, journal and stress items draw no icon, only the label; a category and a nap keep theirs", async () => {
@@ -141,18 +159,18 @@ describe("the patterns page", () => {
     const section = screen.getByRole("heading", { name: e["energy.patterns.effects.title"] }).closest("section") as HTMLElement;
     const list = within(section);
     expect(list.getByText("After a visit your energy was on average 6 lower than usual for that time (8 times).")).toBeInTheDocument();
-    expect(list.getByText("After a nap your energy was on average as usual for that time (3 times).")).toBeInTheDocument();
-    expect(list.getByText("After Wandelen your energy was on average as usual for that time (4 times).")).toBeInTheDocument();
+    expect(list.getByText("After Lezen your energy was on average 3 higher than usual for that time (6 times).")).toBeInTheDocument();
+    expect(section.querySelectorAll(".ed-find")).toHaveLength(2); // ADR 0034 19.10: Nap (3 times) and Wandelen (4 times) are not listed
   });
 
-  it("an effect that went the other way says less; a zero mean says as usual", async () => {
+  it("an effect that went the other way says less; a zero mean (an older server) says as usual", async () => {
     const body = ok() as { momentEffects: { extraMean: number }[] };
     body.momentEffects[0].extraMean = 5;
     body.momentEffects[1].extraMean = 0;
     backend([body as unknown as Body]);
     await loaded();
     expect(screen.getByText("After a visit your energy was on average 5 higher than usual for that time (8 times).")).toBeInTheDocument();
-    expect(screen.getByText("After a nap your energy was on average as usual for that time (3 times).")).toBeInTheDocument();
+    expect(screen.getByText("After Lezen your energy was on average as usual for that time (6 times).")).toBeInTheDocument();
   });
 
   it("the progress lines show the days so far, and say it once to a screen reader", async () => {
@@ -196,7 +214,8 @@ describe("the patterns page", () => {
     body.momentEffects.find((m) => m.item.kind === "OWN")!.item.name = null;
     backend([body as unknown as Body]);
     const { container } = await loaded();
-    expect(container.textContent).not.toMatch(/Wandelen/);
+    expect(container.textContent).not.toMatch(/Wandelen|After Lezen/);
+    expect(container.querySelectorAll(".ed-find")).toHaveLength(1 + 1); // the card and the visit; the nameless own effect is gone
     expect(container.querySelectorAll(".ed-prog")).toHaveLength(2); // Nap and Nap (Garmin)
     expect(screen.getByText(e["energy.patterns.note"])).toBeVisible();
   });
@@ -209,6 +228,21 @@ describe("the patterns page", () => {
     expect(container.querySelectorAll("#ed-cards-h ~ ul .ed-find")).toHaveLength(1);
   });
 
+  it("no moment effects but cards (#337): the page keeps its cards and draws no 'after your moments' section; with nothing at all it shows only the invitation", async () => {
+    backend([{ ...ok(), momentEffects: [] }]);
+    const first = await loaded();
+    expect(screen.getByText("8 days with, 23 days without.")).toBeInTheDocument();
+    expect(first.container.querySelectorAll(".ed-find")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: e["energy.patterns.effects.title"] })).not.toBeInTheDocument();
+    first.unmount();
+    backend([{ ...ok(), cards: [], momentEffects: [], unclear: [], progress: [] }]);
+    const { container } = await loaded();
+    expect(screen.getByText(b["battery.patterns.empty"])).toBeInTheDocument();
+    expect(container.querySelectorAll(".ed-find")).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: e["energy.patterns.effects.title"] })).not.toBeInTheDocument();
+    expect(container.querySelector("main")).toHaveAttribute("data-state", "OK");
+  });
+
   it("a journal item is named with its journal words", async () => {
     const body = ok() as { cards: { item: unknown }[] };
     body.cards[0].item = { kind: "JOURNAL", code: "ALCOHOL", ownCategory: null };
@@ -216,6 +250,88 @@ describe("the patterns page", () => {
     await loaded();
     expect(screen.getByText("Alcohol")).toBeInTheDocument();
     expect(screen.getByText("On days with alcohol your energy usually dropped further.")).toBeInTheDocument();
+  });
+});
+
+describe("the unclear section and the how line (ADR 0034 19.3-19.6)", () => {
+  const unclear = () => fixture("energy-patterns-unclear") as unknown as Body;
+  const howCount = (c: HTMLElement) => c.textContent!.split(e["energy.patterns.how"]).length - 1;
+  const headings = (c: HTMLElement) => Array.from(c.querySelectorAll("h2")).map((h) => h.textContent);
+
+  it("one line of names in the server's order, after the moments and before the progress, with the how line once under the progress", async () => {
+    backend([unclear()]);
+    const { container } = await loaded();
+    expect(headings(container)).toEqual([e["energy.patterns.cards.title"], e["energy.measured.title"], e["energy.patterns.effects.title"], e["energy.patterns.unclear.title"], e["energy.patterns.progress.title"]]);
+    const section = screen.getByRole("heading", { name: e["energy.patterns.unclear.title"] }).closest("section") as HTMLElement;
+    expect(section.querySelectorAll("p")).toHaveLength(1); // the names only: the how line sits under the progress
+    expect(within(section).getByText("Groceries, Hardlopen, Nap (Garmin)")).toBeInTheDocument();
+    expect(section.querySelector("ul, li, svg")).toBeNull();
+    expect(screen.getByText(e["energy.patterns.since"].replace("{weeks}", "26").replace("{n}", "59"))).toBeInTheDocument();
+    expect(howCount(container)).toBe(1);
+    const progress = screen.getByRole("heading", { name: e["energy.patterns.progress.title"] }).closest("section") as HTMLElement;
+    expect(within(progress).getByText(e["energy.patterns.how"])).toBeInTheDocument();
+  });
+
+  it("with no progress the how line sits under the unclear section; with neither it is absent", async () => {
+    backend([{ ...unclear(), progress: [] }]);
+    const first = await loaded();
+    const section = screen.getByRole("heading", { name: e["energy.patterns.unclear.title"] }).closest("section") as HTMLElement;
+    expect(within(section).getByText(e["energy.patterns.how"])).toBeInTheDocument();
+    expect(howCount(first.container)).toBe(1);
+    first.unmount();
+    backend([{ ...unclear(), progress: [], unclear: [] }]);
+    const none = await loaded();
+    expect(howCount(none.container)).toBe(0);
+    expect(headings(none.container)).not.toContain(e["energy.patterns.unclear.title"]);
+  });
+
+  it("with progress only (an empty unclear list) the how line is once under the progress", async () => {
+    backend([{ ...ok(), unclear: [] }]);
+    const { container } = await loaded();
+    expect(headings(container)).not.toContain(e["energy.patterns.unclear.title"]);
+    expect(howCount(container)).toBe(1);
+  });
+
+  it("an own item without a name is left out, an archived own item is named, a malformed row is dropped", async () => {
+    const body = unclear() as { unclear: unknown[] };
+    const own = (n: number, name: string | null) => ({ item: { kind: "OWN", code: null, ownCategory: n, name } });
+    body.unclear = [own(5, null), own(6, "Oud project"), { item: { kind: "NOPE" } }, { nothing: 1 }, { item: { kind: "CATEGORY", code: "NAP", ownCategory: null, name: null } }];
+    backend([body]);
+    const { container } = await loaded();
+    expect(container.querySelector(".ed-unclear")).toHaveTextContent(/^Oud project, Nap$/);
+  });
+
+  it("no cards beside unclear items never asks to log more; without unclear items the invitation stays", async () => {
+    backend([{ ...unclear(), cards: [] }]);
+    const first = await loaded();
+    expect(screen.getByText(e["energy.patterns.none"])).toBeInTheDocument();
+    expect(screen.queryByText(b["battery.patterns.empty"])).not.toBeInTheDocument();
+    first.unmount();
+    backend([{ ...unclear(), cards: [], unclear: [] }]);
+    await loaded();
+    expect(screen.getByText(b["battery.patterns.empty"])).toBeInTheDocument();
+    expect(screen.queryByText(e["energy.patterns.none"])).not.toBeInTheDocument();
+  });
+
+  it("an unclear list that is only nameless own items or blank codes draws no section", async () => {
+    const body = unclear() as { unclear: unknown[] };
+    const own = (name: string | null) => ({ item: { kind: "OWN", code: null, ownCategory: 5, name } });
+    body.unclear = [own(null), own(" "), { item: { kind: "CATEGORY", code: "", ownCategory: null, name: null } }];
+    backend([body]);
+    const { container } = await loaded();
+    expect(headings(container)).not.toContain(e["energy.patterns.unclear.title"]);
+  });
+
+  it("an old server (no unclear key) draws no section; a malformed unclear counts as none", async () => {
+    const body = unclear() as { unclear?: unknown };
+    delete body.unclear;
+    backend([body]);
+    const first = await loaded();
+    expect(headings(first.container)).not.toContain(e["energy.patterns.unclear.title"]);
+    first.unmount();
+    backend([{ ...unclear(), unclear: "x" }]);
+    const second = await loaded();
+    expect(headings(second.container)).not.toContain(e["energy.patterns.unclear.title"]);
   });
 });
 

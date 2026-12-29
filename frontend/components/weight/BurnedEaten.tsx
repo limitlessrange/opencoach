@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useF } from "@/components/food/useF";
+import { Chevron } from "@/components/ui/Chevron";
 import { useWidth } from "@/components/week/useWidth";
-import type { TargetHistory, TargetHistoryDay } from "@/lib/api";
-import { barMax, dayView, isStacked, LABEL_SEP, lastDate, meanOf, neighbours, resolveMonday, sendsOf, shortDate, weekDays, weekLabelParts, weekOf, type DayView } from "@/lib/burned";
+import type { TargetHistory } from "@/lib/api";
+import { barMax, dayView, isStacked, LABEL_SEP, lastDate, meanOf, mondayOfDate, neighbours, resolveMonday, shortDate, weekDays, weekLabelParts, weekOf, type DayView } from "@/lib/burned";
 import { ifLeft } from "@/lib/leftFocus";
 import { DASH } from "@/lib/format";
-import { kcalN, nb } from "@/lib/food";
+import { nb } from "@/lib/food";
+import { LogBlock } from "./LogBlock";
 import type { DayLog } from "./useDayLog";
 import "./burned.css";
 
@@ -60,61 +63,39 @@ function Cells({ v, stacked, eatenText, burnedText, chevron }: { v: DayView; sta
 }
 
 /**
- * Design 8: the reason an open day gives and its one button. The line is a polite live region; the button is the same element
- * through confirm, busy, "Opnieuw" and missing, so focus never moves (busy = aria-disabled + aria-busy, never `disabled`).
- */
-function LogBlock({ d, v, log, onFocus, onBlur }: { d: TargetHistoryDay; v: DayView; log: DayLog; onFocus: () => void; onBlur: (e: React.FocusEvent<HTMLButtonElement>) => void }) {
-  const { f } = useF();
-  const kind = v.log;
-  if (kind === null) return null;
-  const mine = log.saving !== null && log.saving.date === v.date ? log.saving : null;
-  const saveFailed = mine?.phase === "SAVE_FAILED";
-  const readFailed = mine?.phase === "READ_FAILED";
-  const reason =
-    kind === "low" ? nb(f("burned.log.low", { kcal: d.intakeKcal === null ? DASH : kcalN(d.intakeKcal) })) : f(kind === "marked" ? "burned.log.marked" : "burned.log.confirmed");
-  const words = saveFailed || readFailed ? f("food.saveRetry") : f(kind === "confirmed" ? "burned.log.missing" : "burned.log.confirm");
-  return (
-    <div className="be-log">
-      <div className="be-logstatus" role="status">
-        {readFailed ? (
-          <p className="be-logline">{f("burned.log.readFailed")}</p>
-        ) : (
-          <>
-            <p className="be-logline">{reason}</p>
-            {saveFailed && <p className="be-logline be-logfail">{f("burned.log.saveFailed")}</p>}
-          </>
-        )}
-      </div>
-      <button
-        type="button"
-        className="wk-textbtn fa-verb be-logbtn"
-        data-log={v.date}
-        aria-disabled={log.busy || undefined}
-        aria-busy={log.busy || undefined}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        onClick={() => {
-          if (!log.busy) log.press(v.date, mine !== null ? mine.sends : sendsOf(kind));
-        }}
-      >
-        {words}
-      </button>
-    </div>
-  );
-}
-
-/**
  * "Gegeten en verbrand" (design D98): one ISO week of day rows, eaten above burned, the difference as a word, the week's mean on
  * top, a tap on a day for resting and active. Every decision lives in `lib/burned.ts`; this draws it. State kept here: the picked
  * week (its Monday) and the open days (dates), never an index (design 4).
  */
-export function BurnedEaten({ history, toHeading, log }: { history: TargetHistory; toHeading: () => void; log: DayLog }) {
+export function BurnedEaten({
+  history,
+  toHeading,
+  log,
+  foodOn = false,
+  returnDay = null,
+  onToFood,
+}: {
+  history: TargetHistory;
+  toHeading: () => void;
+  log: DayLog;
+  /** ADR 0022 F40.3: the door to a day's page in Eten, only while Eten is on. */
+  foodOn?: boolean;
+  /** The day the person left for Eten from: Back comes back with its week picked and the day open. */
+  returnDay?: string | null;
+  onToFood?: (date: string) => void;
+}) {
   const { f, w } = useF();
   const [ref, width] = useWidth();
   // The week is set once, when the section mounts with the first answer; after that only ‹ › moves it (design 4). A re-read
   // cannot move it: only a week gone from `weeks` falls back to the default week (resolveMonday).
-  const [picked, setPicked] = useState<string>(() => resolveMonday(null, history));
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = useState<string>(() => resolveMonday(returnDay === null ? null : mondayOfDate(returnDay), history));
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(returnDay === null ? [] : [returnDay]));
+  // the page loads its numbers after the browser restored the scroll: bring the day back into view
+  const returned = useRef(returnDay);
+  useLayoutEffect(() => {
+    if (returned.current !== null) listRef.current?.querySelector(`button[data-date="${returned.current}"]`)?.scrollIntoView?.({ block: "nearest" });
+    returned.current = null;
+  }, []);
   const root = useRef<HTMLElement | null>(null);
   // kept after the node is detached: the unmount cleanup below still asks where the focus is
   const rootRef = useCallback(
@@ -147,7 +128,12 @@ export function BurnedEaten({ history, toHeading, log }: { history: TargetHistor
   const { prev, next } = neighbours(history, monday);
   const last = lastDate(history);
   const max = barMax(history);
-  const views = weekDays(history, monday).map((d) => ({ d, v: dayView(f, d, d.date === last, max) }));
+  const views = weekDays(history, monday).map((d) => {
+    const v = dayView(f, d, d.date === last, max);
+    // F40.3: a day that says "niet volledig" or "niets opgeschreven" opens and ends with the door to its page in Eten; never today
+    const door = foodOn && (v.kind === "incomplete" || v.kind === "noFood");
+    return { d, v: { ...v, canOpen: v.canOpen || door }, door };
+  });
 
   // A day that can not open any more (no burned value and no line of design 8) closes; it stays closed if that comes back.
   const stale = [...open].filter((date) => !views.some(({ v }) => v.date === date && v.canOpen));
@@ -240,7 +226,7 @@ export function BurnedEaten({ history, toHeading, log }: { history: TargetHistor
         </p>
       )}
       <ul className="be-days" ref={listRef}>
-        {views.map(({ d, v }) => {
+        {views.map(({ d, v, door }) => {
           const isOpen = open.has(v.date) && v.canOpen;
           const blockId = `${idBase}-${v.date}`;
           const eatenText = d.intakeKcal === null ? null : nb(f("burned.eaten", { kcal: v.eaten }));
@@ -288,19 +274,28 @@ export function BurnedEaten({ history, toHeading, log }: { history: TargetHistor
                       </p>
                     </>
                   )}
-                  <LogBlock
-                    d={d}
-                    v={v}
-                    log={log}
-                    onFocus={() => {
-                      focusedLog.current = v.date;
-                    }}
-                    onBlur={(e) =>
-                      ifLeft(e.currentTarget, () => {
-                        if (focusedLog.current === v.date) focusedLog.current = null;
-                      })
-                    }
-                  />
+                  {v.log !== null && (
+                    <LogBlock
+                      date={v.date}
+                      kind={v.log}
+                      intakeKcal={d.intakeKcal}
+                      log={log}
+                      onFocus={() => {
+                        focusedLog.current = v.date;
+                      }}
+                      onBlur={(e) =>
+                        ifLeft(e.currentTarget, () => {
+                          if (focusedLog.current === v.date) focusedLog.current = null;
+                        })
+                      }
+                    />
+                  )}
+                  {door && (
+                    <Link className="wk-link be-door" href={`/food?date=${v.date}`} onClick={() => onToFood?.(v.date)}>
+                      {f("burned.day.toFood")}
+                      <Chevron />
+                    </Link>
+                  )}
                 </div>
               )}
             </li>

@@ -1,5 +1,4 @@
-// Day details, the call's wording, check-in words, shared UI primitives. Informal Dutch ("je"), see docs/design/glossary-nl.md.
-import type { FactorKey } from "@/lib/api";
+// Day details, check-in words, shared UI primitives. Informal Dutch ("je"), see docs/design/glossary-nl.md.
 
 // ADR 0048 §3 (R31): a server that does not answer is told in words for anyone, never "backend", never "draait hij"
 const unreachableLong = "Kan de server niet bereiken.";
@@ -166,7 +165,6 @@ export const day = {
     numbers: (recent: string, long: string) => `${recent} tegen ${long}`,
     notEnough: (n: number, min: number) => `nog te weinig gegevens (${n} van ${min} dagen)`,
   },
-  rangeName: { SLEEP: "slaap", HRV: "HRV", RESTING_HR: "rusthartslag", BODY_BATTERY: "Body Battery", LOAD: "belasting" } as Record<FactorKey, string>,
   bands: {
     within: "binnen je normaal",
     lower: "lager dan normaal",
@@ -175,8 +173,6 @@ export const day = {
     loadAbove: "boven het veilige bereik",
     loadBelow: "onder je normale belasting",
     window: " (28 d)",
-    allWithin: "Alles binnen je normaal",
-    warmingLine: (nights: number) => `Je normaal heeft nog ${nights} ${nights === 1 ? "dag" : "dagen"} nodig`,
     warming: (nights: number) => `je normaal heeft nog ${nights} ${nights === 1 ? "dag" : "dagen"} nodig`,
     explain: [
       "De balk toont je normale bereik: je gemiddelde van de laatste 28 dagen, plus en min je gewone schommeling. De regels onder \"Je laatste slaap\" vergelijken met de laatste 7 dagen.",
@@ -266,67 +262,6 @@ export const day = {
     noCheckin: "Geen check-in",
     noCall: "Geen advies",
     gaps: "Lege plekken: geen check-in of geen gereedheidsadvies.",
-  },
-
-  // The call (lib/call.ts)
-  call: {
-    todaysCall: "Advies voor vandaag",
-    line: {
-      GO: "Een goede dag om hard te trainen.",
-      NORMAL: "Train zoals gepland.",
-      EASY: "Beweeg vandaag, maar hou het rustig.",
-      REST: "Neem een rustdag.",
-      insufficient: "Nog niet genoeg gegevens voor een advies.",
-    },
-    short: { GO: "Goed om te gaan", NORMAL: "Gewone dag", EASY: "Rustige dag", REST: "Rustdag", none: "Nog geen advies" },
-    sleepDuration: (size: string | null, short: boolean) =>
-      size === null ? "Je sliep te kort" : `Je sliep ${size} ${short ? "te kort" : "te lang"}`,
-    sleepAgainst: (value: string, usual: string) => ` (${value} tegenover je normale ${usual})`,
-    against: (value: string, usual: string) => ` (${value} tegenover ${usual})`,
-    hrv: (size: string | null, below: boolean) =>
-      size === null ? "HRV was lager dan normaal" : `HRV was ${size} ${below ? "lager" : "hoger"} dan normaal`,
-    restingHr: (size: string | null, below: boolean) =>
-      size === null
-        ? "Rusthartslag was hoger dan normaal"
-        : `Rusthartslag was ${size} ${below ? "lager" : "hoger"} dan normaal`,
-    sleepScore: (size: string | null, below: boolean) =>
-      size === null ? "Slaapscore was lager dan normaal" : `Slaapscore was ${size} ${below ? "lager" : "hoger"} dan normaal`,
-    bodyBatteryAtWake: (size: string | null, below: boolean) =>
-      size === null
-        ? "Body Battery bij ontwaken was lager dan normaal"
-        : `Body Battery bij ontwaken was ${size} ${below ? "lager" : "hoger"} dan normaal`,
-    recoverySign: "Een herstelsignaal wijkt af van normaal",
-    part: "lichaam",
-    complaintState: (kind: "PAIN" | "STIFF" | "SORE", severity: "BAD" | "MILD" | "OTHER", still: boolean): string => {
-      const nog = still ? "nog " : "";
-      if (kind === "PAIN") return `doet ${nog}${severity === "BAD" ? "veel " : severity === "MILD" ? "een beetje " : ""}pijn`;
-      if (kind === "SORE") return `heeft ${nog}${severity === "BAD" ? "veel " : severity === "MILD" ? "een beetje " : ""}spierpijn`;
-      return `is ${nog}${severity === "BAD" ? "erg " : severity === "MILD" ? "een beetje " : ""}stijf`;
-    },
-    complaintLead: (part: string, state: string, worse: boolean) => `Je ${part} ${state}${worse ? ", en het is erger geworden" : ""}`,
-    since: (when: string) => `sinds ${when}`,
-    sinceToday: "vandaag",
-    hardLead: (what: string) => `Je ${what} van gisteren was een zware sessie`,
-    session: "training",
-    aerobic: (value: string) => `aeroob trainingseffect ${value}`,
-    anaerobic: (value: string) => `anaeroob trainingseffect ${value}`,
-    loadHigh: "Je trainingsbelasting was de laatste tijd hoog",
-    loadHighRest: (ratio: string, safe: string) => ` (${ratio} keer je normale, veilig tot ${safe})`,
-    energyLow: "Je gaf aan dat je energie laag is",
-    energyLowRest: (n: string) => ` (${n} van 5)`,
-    bandWord: { READY: "hoog", MODERATE: "matig", TAKE_IT_EASY: "laag" },
-    readiness: (word: string | null, score: string | null) =>
-      word !== null && score !== null
-        ? `Gereedheid is ${word} (${score})`
-        : score !== null
-          ? `Gereedheid is ${score}`
-          : word !== null
-            ? `Gereedheid is ${word}`
-            : "Gereedheid is beschikbaar",
-    readinessEasing: ", dus bewegen is prima; zware inspanning kan wachten",
-    allInLine: "Je herstelsignalen zijn zoals normaal",
-    restPaidOff: "Rust nemen heeft gewerkt: je bent weer op niveau",
-    restPaidOffRest: (score: string) => ` (gereedheid ${score})`,
   },
 
   // Errors (lib/errors.ts) and API messages (lib/api.ts)

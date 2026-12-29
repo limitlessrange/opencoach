@@ -35,6 +35,13 @@ object Nova {
         return chipOf(nova, lang)
     }
 
+    /**
+     * The chip of a row of "Eerder toegevoegd" (ADR 0042 amendment): a product, a quick entry or an estimate only, never an own product or a
+     * recipe, also when a person set their group.
+     */
+    fun recentChip(nova: NovaDto?, source: FoodSource, lang: Lang): Chip? =
+        if (source == FoodSource.OFF || source == FoodSource.QUICK || source == FoodSource.ESTIMATE) chipOf(nova, lang) else null
+
     /** [chip] for an item that is not an entry row (the estimate list, the editor): the same rule without the GARMIN row check. */
     fun chipOf(nova: NovaDto?, lang: Lang): Chip? {
         val group = nova?.group?.takeIf { it in GROUPS } ?: return null

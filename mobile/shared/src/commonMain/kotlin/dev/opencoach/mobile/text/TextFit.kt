@@ -114,7 +114,7 @@ object TextFit {
 
     /** The closed list of units a number stays with (#323), Dutch and English; a word that is none of them ("3 mensen") is not bound. */
     private const val UNITS =
-        "min|minuten|minutes|uur|uren|u|kcal|g|kg|mg|ml|km|m|bpm|ms|d|dag|dagen|weken|week|maanden|maand|jaar|keer|stuk|stuks|bekend|voorstellen|trainingen|hr|hours?|days?|weeks?|months?|years?|times"
+        "min|minuten|minutes|uur|uren|u|kcal|g|kg|mg|ml|km|m|bpm|ms|d|dag|dagen|weken|week|maanden|maand|jaar|keer|stuk|stuks|bekend|voorstellen|training|trainingen|hr|hours?|days?|weeks?|months?|years?|times"
     private val NUMBER_UNIT = Regex("\\d[\\d.,]*(?: (?:$UNITS)\\b| %)")
 
     /** "belasting 210": not when the number has a unit of its own ("Belasting 7 dagen" is the load of 7 days: it breaks before the 7). */
@@ -132,6 +132,23 @@ object TextFit {
     /** A "·" and the word before it: the line breaks after the dot, never before it. Only a dot with a word before it and a space or the end after it. */
     private val DOT_WITH_WORD = Regex("[^ \\t\\r\\n]+ ·(?= |$)")
 
+    /** 14f (#330): "14 eerdere dagen", "458 van 150", "(je bent 40)", "< 50", "eiwit 1 g": a number and the words that belong to it. */
+    private val NUMBER_PHRASES = listOf(
+        Regex("\\d[\\d.,]* (?:eerdere|earlier) (?:dagen|days)\\b"),
+        Regex("\\d[\\d.,]* (?:van|of) \\d[\\d.,]*(?: (?:$UNITS)\\b)?"),
+        Regex("\\b(?:je bent|you are) \\d+\\)?"),
+        Regex("[<>≤≥] \\d[\\d.,]*"),
+        Regex("\\b(?:eiwit|koolhydraten|vet|protein|carbs|fat) \\d[\\d.,]* g\\b", RegexOption.IGNORE_CASE),
+        // A day and its time: "wo 18:30", "basketbal di 19:30".
+        Regex("\\b(?:ma|di|wo|do|vr|za|zo|mon|tue|wed|thu|fri|sat|sun) \\d{1,2}:\\d{2}", RegexOption.IGNORE_CASE),
+        // ADR 0051 step 1 leftover: "rond 18:00" / "around 18:00". The planning lines keep the plain space at accessibility sizes, so the text
+        // layer binds the phrase only where the whole fits its line (a no-break space always broke inside the time at 320 wide, AX5).
+        Regex("\\b(?:rond|around) \\d{1,2}:\\d{2}"),
+    )
+
+    /** 14f (#330): "7-daggemiddelde": no line ends after the number's hyphen. Its dash is the hyphen, so the text layer puts a word joiner behind it. */
+    private val NUMBER_HYPHEN = Regex("\\b\\d+-(?=\\p{L})")
+
     /**
      * #323: as soon as the text is larger than the default, a number stays with its unit ("90 min", "(28 d)", "2.250 kcal"), a day with its month
      * ("1 mei", "3 december", "13 Nov"), "belasting" with its number ("belasting 210"; not "Belasting 7 dagen", where the number has a unit), and a "·"
@@ -140,8 +157,10 @@ object TextFit {
      */
     fun numberUnits(text: String): List<NumberRange> =
         (
-            (NUMBER_UNIT.findAll(text) + LOAD_NUMBER.findAll(text) + DAY_MONTH.findAll(text) + ZONE_NUMBER.findAll(text) + DOT_WITH_WORD.findAll(text))
+            (NUMBER_UNIT.findAll(text) + LOAD_NUMBER.findAll(text) + DAY_MONTH.findAll(text) + ZONE_NUMBER.findAll(text) + DOT_WITH_WORD.findAll(text) +
+                NUMBER_PHRASES.asSequence().flatMap { it.findAll(text) })
                 .map { NumberRange(it.range.first, it.range.last + 1, emptyList()) } +
+                NUMBER_HYPHEN.findAll(text).map { NumberRange(it.range.first, it.range.last + 1, listOf(it.range.last)) } +
                 ARROW_RANGE.findAll(text).map { NumberRange(it.range.first, it.range.last + 1, listOf(it.range.first + it.value.indexOf('→'))) }
             ).sortedBy { it.start }.toList()
 
@@ -191,6 +210,13 @@ object TextFit {
             }
             val union = NumberRange(c.minOf { it.start }, c.maxOf { it.end }, c.flatMap { it.dashes }.distinct().sorted())
             if (fits(union)) return@flatMap listOf(union)
+            // 14f (#330): a range that fits a line of its own stays whole; the dot behind it is then left free (and never starts a line, [leadingDotFix]).
+            val wholeRanges = c.filter { r -> r.dashes.isNotEmpty() && r.end - r.start > 0 && text.substring(r.start, r.end).contains('–') && fits(r) }
+            if (wholeRanges.isNotEmpty()) {
+                val taken = wholeRanges.toMutableList()
+                c.filter { it.dashes.isEmpty() }.forEach { r -> if (taken.none { it.start < r.end && r.start < it.end } && fits(r)) taken += r }
+                return@flatMap taken.sortedBy { it.start }
+            }
             if (union.dashes.isNotEmpty()) return@flatMap partsAtDashes(text, union).filter { it !== union && fits(it) }
             val taken = mutableListOf<NumberRange>()
             c.sortedBy { if (text[it.end - 1] == '·') 0 else 1 }.forEach { r -> if (taken.none { it.start < r.end && r.start < it.end } && fits(r)) taken += r }
@@ -235,7 +261,8 @@ object TextFit {
             val s = m.value
             var from = 0
             for (i in s.indices) {
-                if (s[i] != '-') continue
+                // Not after a number's hyphen ("7-daggemiddelde", 14f) and not inside a model name ([MODEL_NAME]).
+                if (s[i] != '-' || (i > 0 && s[i - 1].isDigit() && s.getOrNull(i + 1)?.isDigit() == false) || MODEL_NAME.containsMatchIn(s)) continue
                 val next = if (i + 1 < s.length && s[i + 1] == SoftHyphens.SHY) i + 2 else i + 1
                 if (next < s.length) {
                     add(Piece(m.range.first + from, s.substring(from, next)))
@@ -262,11 +289,17 @@ object TextFit {
      * enough ("kracht/conditietraining" is two words): it takes "://", or a "." or "_" in the same unit.
      */
     fun isLiteral(unit: String): Boolean =
-        unit.any { it == '_' || it == '@' } || unit.contains("://") || (unit.contains('/') && unit.contains('.')) || LITERAL_DOT.containsMatchIn(unit) || IP.containsMatchIn(unit)
+        unit.any { it == '_' || it == '@' } || unit.contains("://") || (unit.contains('/') && unit.contains('.')) || LITERAL_DOT.containsMatchIn(unit) || IP.containsMatchIn(unit) ||
+            MODEL_NAME.containsMatchIn(unit)
+
+    /** A model's name ("gemini-2.5-flash"): a literal whose only break places are its hyphens, with nothing drawn (14f, #330). */
+    private val MODEL_NAME = Regex("""\p{L}-\d+\.\d""")
 
     /** Where a literal may break: after "/", ".", ":", "_" and "@" (p1-app-rulings.md), never inside a "//" or at its end; the last one that fits is the engine's. */
-    fun literalPoints(unit: String): List<Int> =
-        (1 until unit.length).filter { unit[it - 1] in "/.:_@" && unit[it] !in "/.:_@" }
+    fun literalPoints(unit: String): List<Int> {
+        val signs = if (MODEL_NAME.containsMatchIn(unit)) "-" else "/.:_@"
+        return (1 until unit.length).filter { unit[it - 1] in signs && unit[it] !in signs }
+    }
 
     /** Step 2 for one unit at [scale]: the offsets to break at, empty when it fits, null when the points cannot do it. [widthOf] gets the offset in the unit. */
     private fun planPoints(u: String, line: Float, scale: Float, widthOf: (Int, String, Float) -> Float): List<Int>? {

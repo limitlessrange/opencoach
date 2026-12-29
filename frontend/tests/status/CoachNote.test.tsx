@@ -1,6 +1,6 @@
 // ADR 0028 section 3 / ADR 0027: the coach note on Vandaag. READY shows the card; NONE, failures and unknown statuses are
 // silent; WRITING reads once more after 6 s and never a third time; re-read on a visible tab and on the `note` token; never
-// inserted while the person has scrolled down.
+// inserted while the person has scrolled down: kept until the page is back at the top (N9).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CoachNoteCard } from "@/components/status/CoachNoteCard";
@@ -57,6 +57,12 @@ function Probe({ timer }: { timer?: NoteTimer }) {
 }
 
 const scrollTo = (y: number) => Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+/** The person scrolls: the browser says so. */
+const scrolled = (y: number) =>
+  act(() => {
+    scrollTo(y);
+    window.dispatchEvent(new Event("scroll"));
+  });
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
 beforeEach(() => setActiveLang("nl"));
@@ -136,17 +142,65 @@ describe("useCoachNote", () => {
     expect(screen.queryByTestId("coach-note")).toBeNull();
   });
 
-  it("is never inserted while scrolled down; the next read at the top shows it", async () => {
+  it("is never inserted while scrolled down; back at the top it shows, without another read (#345)", async () => {
     scrollTo(400);
     const fetch = serve(READY);
     render(<Probe />);
     await waitFor(() => expect(fetch.noteReads()).toBe(1));
     await settle();
+    scrolled(200);
     expect(screen.queryByTestId("coach-note")).toBeNull();
-    scrollTo(0);
-    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-    expect(await screen.findByTestId("coach-note")).toBeInTheDocument();
-    expect(fetch.noteReads()).toBe(2);
+    scrolled(0);
+    expect(screen.getByTestId("coach-note")).toBeInTheDocument();
+    expect(fetch.noteReads()).toBe(1);
+  });
+
+  it("the newest answer that came while scrolled counts back at the top: another note, or none (#345)", async () => {
+    const fetch = serve(READY, { ...READY, text: "Een nieuwere notitie." }, { ...READY, text: "De nieuwste notitie." }, { status: "NONE" });
+    render(<Probe />);
+    await screen.findByText(READY.text);
+    scrollTo(400);
+    await act(async () => announceRefresh(["note"]));
+    await settle();
+    await act(async () => announceRefresh(["note"]));
+    await settle();
+    expect(screen.getByText(READY.text)).toBeInTheDocument();
+    scrolled(0);
+    expect(screen.getByText("De nieuwste notitie.")).toBeInTheDocument();
+    scrollTo(400);
+    await act(async () => announceRefresh(["note"]));
+    await settle();
+    expect(screen.getByTestId("coach-note")).toBeInTheDocument();
+    scrolled(0);
+    expect(screen.queryByTestId("coach-note")).toBeNull();
+    expect(fetch.noteReads()).toBe(4);
+  });
+
+  it.each([
+    ["WRITING", WRITING],
+    ["a failed read", new Error("down")],
+  ])("%s after a kept answer is no answer: the kept one shows at the top (#345)", async (_n, later) => {
+    const t = manualTimer();
+    scrollTo(400);
+    serve(READY, later);
+    render(<Probe timer={t.timer} />);
+    await settle();
+    await act(async () => announceRefresh(["note"]));
+    await settle();
+    scrolled(0);
+    expect(screen.getByText(READY.text)).toBeInTheDocument();
+  });
+
+  it("a read that lands at the top takes the place of a kept answer (#345)", async () => {
+    scrollTo(400);
+    serve(READY, { status: "NONE" });
+    render(<Probe />);
+    await settle();
+    scrollTo(0); // at the top before the browser says so
+    await act(async () => announceRefresh(["note"]));
+    await settle();
+    scrolled(0);
+    expect(screen.queryByTestId("coach-note")).toBeNull();
   });
 
   it("re-reads when the tab becomes visible, not while hidden", async () => {
@@ -173,6 +227,81 @@ describe("useCoachNote", () => {
     act(() => announceRefresh(["note"]));
     expect(await screen.findByTestId("coach-note")).toBeInTheDocument();
     expect(fetch.noteReads()).toBe(2);
+  });
+});
+
+describe("a page left open over midnight (ADR 0048 R27)", () => {
+  const visibility = (v: "visible" | "hidden") => Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+  const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 30, 23, 59, 0) });
+    visibility("visible");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    visibility("visible");
+  });
+
+  it("visible: one read just after midnight, the evening note goes, and nothing more that day", async () => {
+    const fetch = serve(READY, { status: "NONE" });
+    render(<Probe />);
+    await tick(30_000);
+    expect(screen.getByTestId("coach-note")).toBeInTheDocument();
+    expect(fetch.noteReads()).toBe(1);
+    await tick(35_000);
+    expect(fetch.noteReads()).toBe(2);
+    expect(screen.queryByTestId("coach-note")).toBeNull();
+    await tick(3 * 3600_000);
+    expect(fetch.noteReads()).toBe(2);
+  });
+
+  it("scrolled over midnight: Sunday's evening note goes once the page is back at the top (#345)", async () => {
+    const fetch = serve(READY, { status: "NONE" });
+    render(<Probe />);
+    await tick(0);
+    scrollTo(400);
+    await tick(65_000);
+    expect(fetch.noteReads()).toBe(2);
+    expect(screen.getByTestId("coach-note")).toBeInTheDocument();
+    scrolled(0);
+    expect(screen.queryByTestId("coach-note")).toBeNull();
+    expect(fetch.noteReads()).toBe(2);
+  });
+
+  it("an evening note kept while scrolled is not put in on the next day (#345)", async () => {
+    scrollTo(400);
+    serve(READY, new Error("down"));
+    render(<Probe />);
+    await tick(0);
+    await tick(65_000);
+    scrolled(0);
+    expect(screen.queryByTestId("coach-note")).toBeNull();
+  });
+
+  it("hidden: no read at midnight; one when it shows again, also with the focus that follows", async () => {
+    const fetch = serve(READY, { status: "NONE" });
+    render(<Probe />);
+    await tick(0);
+    visibility("hidden");
+    await tick(3600_000);
+    expect(fetch.noteReads()).toBe(1);
+    visibility("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await tick(0);
+    expect(fetch.noteReads()).toBe(2);
+    expect(screen.queryByTestId("coach-note")).toBeNull();
+  });
+
+  it("a page that has gone reads nothing at midnight", async () => {
+    const fetch = serve(READY);
+    const r = render(<Probe />);
+    await tick(0);
+    r.unmount();
+    await tick(3600_000);
+    expect(fetch.noteReads()).toBe(1);
   });
 });
 
@@ -207,6 +336,20 @@ describe("a note that asks how a workout went (ADR 0027 N8)", () => {
     expect(line).toHaveFocus();
     expect(screen.queryByRole("group")).toBeNull();
     expect(screen.getByRole("link", { name: "Reageer" })).toBeInTheDocument();
+  });
+
+  it("an answer given while a newer read waits for the top is not asked again there (#345)", async () => {
+    ask(json({ feel: "HARD", note: null, updatedAt: "2026-12-01T09:00:00Z" }));
+    render(<Probe />);
+    await screen.findByRole("group", { name: "Hoe ging het?" });
+    scrollTo(400);
+    await act(async () => announceRefresh(["note"])); // read before the tap: it still asks
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Zwaar" }));
+    await screen.findByText("Opgeslagen: Zwaar");
+    scrolled(0);
+    expect(screen.getByText("Opgeslagen: Zwaar")).toBeInTheDocument();
+    expect(screen.queryByRole("group")).toBeNull();
   });
 
   it("a failed save says so and keeps the buttons; the next tap can save", async () => {

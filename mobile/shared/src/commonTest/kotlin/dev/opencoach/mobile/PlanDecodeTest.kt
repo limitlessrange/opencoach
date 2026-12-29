@@ -113,13 +113,20 @@ class PlanDecodeTest {
     fun `an old composition without the ADR 0037 keys decodes to no points and no lines`() {
         // The 0036 fixtures were regenerated with the four keys; an OLD server's body is that body without them.
         val root = Json.parseToJsonElement(Fixtures.adr36WeightCompositionGainMixed).jsonObject
-        val old = JsonObject(root + ("composition" to JsonObject(root.getValue("composition").jsonObject - setOf("waterPct", "points", "fatLine", "muscleLine"))))
+        val old = JsonObject(root + ("composition" to JsonObject(root.getValue("composition").jsonObject - setOf("waterPct", "points"))))
         val c = assertNotNull(ApiJson.decodeFromString(WeightResponse.serializer(), old.toString()).composition)
         assertEquals(24.7, c.fatKg)
         assertNull(c.waterPct)
         assertTrue(c.points.isEmpty())
-        assertNull(c.fatLine)
-        assertNull(c.muscleLine)
+    }
+
+    @Test
+    fun `a composition of an older server that still sends the trend lines is read`() {
+        val root = Json.parseToJsonElement(Fixtures.adr37WeightChartsDense).jsonObject
+        val line = Json.parseToJsonElement("""{"fromDate":"2026-11-07","fromKg":19.19,"toDate":"2026-12-05","toKg":19.0}""")
+        val composition = JsonObject(root.getValue("composition").jsonObject + mapOf("fatLine" to line, "muscleLine" to line))
+        val c = assertNotNull(ApiJson.decodeFromString(WeightResponse.serializer(), JsonObject(root + ("composition" to composition)).toString()).composition)
+        assertEquals(30, c.points.size)
     }
 
     @Test
@@ -127,13 +134,10 @@ class PlanDecodeTest {
         val dense = ApiJson.decodeFromString(WeightResponse.serializer(), Fixtures.adr37WeightChartsDense)
         assertEquals(30, dense.composition?.points?.size)
         assertEquals(56.8, dense.composition?.waterPct)
-        assertEquals(19.19, dense.composition?.fatLine?.fromKg)
-        assertEquals("2026-12-05", dense.composition?.muscleLine?.toDate)
         assertEquals(80.0, dense.goalKg)
         val sparse = ApiJson.decodeFromString(WeightResponse.serializer(), Fixtures.adr37WeightChartsOwnerSparse)
         assertEquals(8, sparse.composition?.points?.size)
         assertEquals(7, sparse.composition?.points?.count { it.waterPct != null })
-        assertNull(sparse.composition?.fatLine)
         assertEquals(90.0, sparse.goalKg)
         assertNull(ApiJson.decodeFromString(WeightResponse.serializer(), Fixtures.adr37WeightChartsNone).composition)
         assertEquals(1, ApiJson.decodeFromString(WeightResponse.serializer(), Fixtures.adr37WeightChartsOneDay).composition?.points?.size)

@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -42,6 +40,7 @@ import dev.opencoach.mobile.ui.LocalInitialScroll
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -57,6 +56,7 @@ import kotlin.math.roundToInt
 import dev.opencoach.mobile.text.OnboardingText
 import dev.opencoach.mobile.text.StripInput
 import dev.opencoach.mobile.text.TickSize
+import dev.opencoach.mobile.text.WeekMessageRules
 import dev.opencoach.mobile.text.StripWhere
 import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.ui.screens.onboarding.WeekStrip
@@ -94,6 +94,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.BodyAnswer
 import dev.opencoach.mobile.api.BodyKind
@@ -133,9 +135,8 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.semantics.disabled
 import dev.opencoach.mobile.text.AnswerModel
 import dev.opencoach.mobile.text.Domain
@@ -168,6 +169,8 @@ import dev.opencoach.mobile.ui.LocalNativeNav
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.CairnPullBox
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.DashedRule
 import dev.opencoach.mobile.ui.components.FitsList
 import dev.opencoach.mobile.ui.components.GcButton
@@ -182,7 +185,6 @@ import dev.opencoach.mobile.ui.components.MarkGlyph
 import dev.opencoach.mobile.ui.components.MiniTrend
 import dev.opencoach.mobile.ui.components.Note
 import dev.opencoach.mobile.ui.components.Panel
-import dev.opencoach.mobile.ui.components.PeriodAndKey
 import dev.opencoach.mobile.ui.components.RichText
 import dev.opencoach.mobile.ui.components.RoundIconButton
 import dev.opencoach.mobile.ui.components.StairWord
@@ -253,13 +255,13 @@ sealed interface TodaySub {
 }
 
 /** The key Vandaag registers with the first-sync poll (A5): one entry in the store's set of screens that show the strip. */
-internal const val VANDAAG_VIEWER = "vandaag"
+internal const val VANDAAG_VIEWER = dev.opencoach.mobile.state.FirstSyncStore.TODAY_VIEWER
 
 /**
  * Vandaag in design v4 (docs/design/v4/system.md §5, mock `final/today.html`): top line (date · "Bijgewerkt 07:12 ↻",
  * settings) → verdict (stair + word · Gereedheid ›, headline + deck in one ink, because) → the answers panel (Presteren ·
  * Herstel with its spots as own rows · Slaap & stress) → Past / Liever niet → Even checken (always open, one track per
- * question, tap = saved) → Bij jou gezien + the door list. Wide (≥ 820 pt content): hero 7 : 4, the boxless ledger,
+ * question, tap = saved) → Bij jou gezien + the door list. Wide (≥ 820 pt content): hero 7 : 4,
  * row 3 = Even checken (columns 1–2) and Bij jou gezien + doors (column 3).
  */
 @Composable
@@ -343,8 +345,8 @@ internal val TODAY_WIDE = 820.dp
 
 /**
  * Vandaag (redesign R12–R15, docs/redesign.md §8.1): date · verdict · today's plan · Eten | Gewicht · ONE prompt slot above the fold;
- * below it the answers ledger, Past / Liever niet, Bij jou gezien and the doors. Wide (≥ 820 pt): the verdict beside the plan and the
- * readouts, then the prompt slot beside Past / Bij jou gezien / the doors, then the ledger.
+ * below it the answers, Past / Liever niet, Bij jou gezien and the doors. Wide (≥ 820 pt): the verdict beside the plan and the
+ * readouts, then the prompt slot beside Past / Bij jou gezien / the doors.
  */
 @Composable
 private fun TodayRoot(
@@ -480,9 +482,36 @@ private fun TodayRoot(
     // D6 (ADR 0024 §4.1): while the verdict shows its pending "Nu ophalen", the card's action is Secondary.
     val quiet = blocked == null && model.verdict.pending != null
     // E40: for mode ≠ CONNECTED the next-step card sits after the check-in (which stays the first read), also while it is open.
-    val next = if (checkinOpen && !checkinFirst) null else (
+    val scroll = rememberScrollState(LocalInitialScroll.current)
+    val atTop by remember { derivedStateOf { scroll.value == 0 } }
+    // ADR 0051 H10: change proposal, then the question about help with planning, then the Sunday draft, then Aan de slag. A change proposal ranks
+    // above the question also while the open check-in hides it ([higher]); the question is the one card that passes the open check-in.
+    val proposalCard = if (active.week) plan?.let { todayProposal(it, { onOpen("week") }, { onOpen("coach") }, Modifier.testTag(TodayTags.PROMPT)) } else null
+    // H10: the question is not drawn before the first read of the week has ended (a proposal may still come); a failed read counts as ended.
+    val weekState = plan?.thisWeek?.state?.collectAsState()?.value
+    val weekPending = active.week && plan != null && weekState is LoadState.Loading
+    // What holds the focus on this page: the cards whose answer lands later leave it where the person went ([PageFocus]).
+    val pageFocus = remember { PageFocus() }
+    val question = rememberPlanningCard(
+        functions, visit, higher = proposalCard != null, weekPending = weekPending, atTop = atTop, onScreen = stripVisible, page = pageFocus, onOpenWeek = { onOpen("week") },
+    )
+    // ADR 0051 step 2 (H21, H22): the week message; Sunday's stands under the verdict, Monday's in the next-step place (it takes the question's rank, passes
+    // the open check-in as the question does, and a change proposal ranks above it).
+    // H21: when Sunday's message goes to nothing on the open page, the note that was held is asked for once (the flow says when).
+    val message = rememberWeekMessage(plan, functions, visit, atTop, quiet, weekOn = active.week, page = pageFocus, onOpen = onOpen, onNoteDue = { store.note.reload() }, coach = coach)
+    // H21: the evening note gives way to a message only on a Sunday, by the device's local day (never by the card's place).
+    val noteGivesWay = WeekMessageRules.noteGivesWay(message.stands, plan?.todayDate() ?: "")
+    // A refresh reads both weeks hard, keeping what stands when a read fails; with the card on it opens a front read.
+    val frontRead: (Boolean) -> Unit = { noteReadToo -> message.frontRead?.invoke(noteReadToo) ?: plan?.reloadWeeksKeeping() }
+    // H22: ↻, "Nu ophalen" and ⌘R on Vandaag read the weeks when their fetch has ENDED, whatever came of it; the pull does so at once.
+    val fetchEnded by rememberUpdatedState { frontRead(false) }
+    LaunchedEffect(store) {
+        var seen = store.frontFetches.value
+        store.frontFetches.collect { n -> if (n != seen) { seen = n; fetchEnded() } }
+    }
+    val next = question ?: message.monday ?: if (checkinOpen && !checkinFirst) null else (
         // Weekplan off: no proposal and no draft door (the setup card, a different thing, stays).
-        (if (active.week) plan?.let { todayProposal(it, { onOpen("week") }, { onOpen("coach") }, Modifier.testTag(TodayTags.PROMPT)) } ?: draftCard(plan, onOpen, quiet) else null)
+        (proposalCard ?: if (active.week) draftCard(plan, onOpen, quiet) else null)
             ?: setupCard(coach, onOpen, quiet)
         )
     // Step-C1 review nit: during the key's first read the verdict area is held (a band), so a blocked card never replaces a verdict
@@ -491,13 +520,14 @@ private fun TodayRoot(
     val bottom = LocalBottomClearance.current
     val density = LocalDensity.current
     val ax = Gc.a11y.accessibilitySize
-    val scroll = rememberScrollState(LocalInitialScroll.current)
-    // ADR 0027 §6: Vandaag never jumps while the person reads. A note that arrives (or goes) while the page is scrolled down is
-    // taken on the next arrival at the top; the card is only inserted or removed when the page is at the top.
+    // ADR 0027 §6, N9: Vandaag never jumps while the person reads. A note that arrives (or goes) while the page is scrolled down is
+    // taken once the page is back at the top (below, with the direction); the card is only inserted or removed there.
     val noteState = store.note.state.collectAsState().value
     // The whole note travels: the eyebrow's time and the workout it asks about never belong to another note than the text shown.
     val readyNote = (noteState as? LoadState.Data)?.value?.takeIf { it.status == NoteStatus.READY }
     var shownNote by remember(store) { mutableStateOf(readyNote) }
+    val latestNote by rememberUpdatedState(readyNote)
+    val noteAnswered by rememberUpdatedState(noteState is LoadState.Data)
     val noteAnswers by store.noteFeel.answers.collectAsState()
     // Keyed on the load state, not the text: a load that answers the same text still counts as "the next load".
     LaunchedEffect(noteState) { if (scroll.value == 0) shownNote = readyNote }
@@ -510,18 +540,28 @@ private fun TodayRoot(
     var shownDirection by remember { mutableStateOf(liveDirection) }
     LaunchedEffect(profile) { if (profile != null) device.rememberDirection(liveDirection) }
     LaunchedEffect(liveDirection) { if (scroll.value == 0) shownDirection = liveDirection }
-    LaunchedEffect(scroll) { snapshotFlow { scroll.value == 0 }.collect { atTop -> if (atTop) shownDirection = latestDirection } }
+    // Back at the top: what waited while the page was scrolled counts now, without another read (the note: #345).
+    LaunchedEffect(scroll, store) {
+        snapshotFlow { scroll.value == 0 }.collect { atTop ->
+            if (atTop) {
+                shownDirection = latestDirection
+                // A read that failed or still runs is no answer: what stands stays (N9).
+                if (noteAnswered) shownNote = latestNote
+            }
+        }
+    }
     val goalOrder = TodayGoal.goalOrder(shownDirection)
     var moreOpen by remember { mutableStateOf(device.moreOpen) }
     val toggleMore = { moreOpen = !moreOpen; device.moreOpen = moreOpen }
     // ADR 0027 §2, §6: the note is read again on a visit (when stale) and on pull, not after a check-in (store.reread never reads it).
     LaunchedEffect(store, visit) { store.note.reloadIfStale() }
     CairnPullBox(
-        refreshing = syncing, onRefresh = { store.fetchNow(); store.note.reload(); plan?.thisWeek?.reload(); plan?.weight?.reload(); food?.reloadRow() },
+        // H22: the pull opens a front read at once: BOTH weeks (the message is on either), a failed read keeps what stands, and the answer may put the message in.
+        refreshing = syncing, onRefresh = { store.fetchNow(); store.note.reload(); frontRead(true); plan?.weight?.reload(); food?.reloadRow() },
         fetchingLabel = v4.fetching, enabled = !noGarmin,
     ) {
         var container by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { container = it }) {
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { container = it }.onFocusEvent { pageFocus.changed(it) }) {
             // R12: below this the screen starts at [TodayFit.SHORT_START], so the four answers stay above the tab bar.
             val short = maxHeight - bottom < DECK_FOLD
             // ADR 0024 §4.1 (step-C1 review) and v5 §13.4 (amendment 2026-12-16): while the check-in holds the slot its energy track must end
@@ -533,14 +573,15 @@ private fun TodayRoot(
             // Part 2 (the check-in card, v5 §13.5): the measured target becomes the row of five words, TodayTags.ENERGY, on every state.
             // Never a step at an accessibility text size, not even the start of a short screen (§13.4: there the line wraps and stays).
             var fit by remember(visit, maxHeight, ax) { mutableStateOf(TodayFit.start(short, ax)) }
-            val level = fit
+            // M7: while the week message stands the ladder stays at step 0 (it would take reason and charts away for nothing).
+            val level = WeekMessageRules.foldStep(fit, message.stands)
             val compact = TodayFit.compact(level)
             // The tab bar's top is `bottom - 16` above the viewport's foot (the clearance is the bar + 16); the track ends 8 pt above it.
             val limitPx = with(density) { (maxHeight - bottom + 8.dp).toPx() }
             val onTrack: (LayoutCoordinates) -> Unit = { track ->
                 val box = container
                 // Not at an accessibility size: there the answers may scroll (only their order is pinned) and nothing is dropped; the line wraps and stays.
-                if (!ax && box != null && box.isAttached && track.isAttached && scroll.value == 0 && fit < TodayFit.LAST) {
+                if (!ax && !message.stands && box != null && box.isAttached && track.isAttached && scroll.value == 0 && fit < TodayFit.LAST) {
                     val end = box.localPositionOf(track, Offset.Zero).y + track.size.height
                     if (end > limitPx) fit += 1
                 }
@@ -576,8 +617,8 @@ private fun TodayRoot(
                     val planBlock: @Composable (Modifier) -> Unit = { m -> if (blocked == null && active.week) PlanBlock(plan, if (active.food) food else null, foodAdd, eaten, onOpen, m, status = status, tight = TodayFit.trimmed(level), visible = stripVisible) }
                     // The order of the blocks (v5 §13.1, §14): at large text (an accessibility size, or the switch "Grote letters en veel contrast",
                     // which sets the same flag) the check-in card stands right under the hero and the next-step card has its own place after the plan.
-                    val columnOrder = TodayLayout.column(goalOrder, checkinFirst, ax)
-                    val wideOrder = TodayLayout.wide(checkinFirst, ax)
+                    val columnOrder = TodayLayout.column(goalOrder, checkinFirst, ax, message = message.sunday != null)
+                    val wideOrder = TodayLayout.wide(checkinFirst, ax, message = message.sunday != null)
                     val nextInCheckin = TodayLayout.nextInCheckin(if (wide) wideOrder.first + wideOrder.second else columnOrder)
                     // BL-265: "Er doet iets pijn" is a row of the Even checken card in every state of it; the coach's door is the doors card's first row.
                     val onNewSpot = { onOpen(SPOT_ADD) }
@@ -592,7 +633,8 @@ private fun TodayRoot(
                                     modifier = Modifier.testTag(TodayTags.PROMPT), onTrack = if (wide) null else onTrack, compact = compact, onNewSpot = onNewSpot,
                                     canAskCoach = canAskCoach, onAskCoach = { onOpen(COACH_CHECKIN) }, scroll = scroll, area = { container },
                                 )
-                                if (checkinFirst) nextHere?.invoke()
+                                // ADR 0051: the question passes the open check-in at any time; the other cards only under a check-in first.
+                                nextHere?.invoke()
                             } else if (checkinFirst) {
                                 // E40: the answered check-in first, then the next-step card.
                                 CheckInPanel(
@@ -613,7 +655,7 @@ private fun TodayRoot(
                     Column {
                         // Redesign R2: under the SwiftUI shell the toolbar has Instellingen; the circle is only the Compose chrome's (phone).
                         // Design pass S10: no settings circle, also not in the Compose chrome (the snapshot host; Instellingen is the toolbar's).
-                        TopLine(model.verdict, syncing, store::fetchNow, compact, plain = noGarmin || firstHeadline, trim = TodayFit.trimmed(level), readout = readout)
+                        TopLine(model.verdict, syncing, { store.fetchNow(front = true) }, compact, plain = noGarmin || firstHeadline, trim = TodayFit.trimmed(level), readout = readout)
                         // ADR 0033 section 4: the first sync's strip under the top line, only while it runs (or "Alles binnen" in the session that saw it end).
                         if (showStrip && strip != null && firstSync != null) {
                             val retrying by firstSync.retrying.collectAsState()
@@ -680,7 +722,9 @@ private fun TodayRoot(
                                 }
                                 // Large text: the next-step card alone, after the plan (a block that draws nothing leaves no gap).
                                 TodayBlock.NEXT -> next?.let { n -> Box(m) { n() } }
-                                TodayBlock.NOTE -> noteBlock(m)
+                                TodayBlock.MESSAGE -> message.sunday?.let { s -> Box(m) { s() } }
+                                // H21: on a Sunday the message and the evening note are not drawn together, also not a note that is still held.
+                                TodayBlock.NOTE -> if (!noteGivesWay) noteBlock(m)
                                 TodayBlock.WHY -> if (blocked == null) WhyCard(whyModel, whyFits, { open(TodaySub.parse(it)) }, reason = if (whyInHero) null else cardReason, modifier = m)
                                 TodayBlock.BODY -> if (TodayLayout.bodyShown(model.healing)) OpenSpots(model.healing, open, m)
                                 TodayBlock.DOORS -> doorsBlock(m)
@@ -695,8 +739,9 @@ private fun TodayRoot(
                                     // key(b): a block that changes place (large text on or off during a visit) keeps its state, e.g. the opened spots.
                                     left.forEachIndexed { i, b -> key(b) { block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) } }
                                 }
-                                Column(Modifier.weight(1f).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
-                                    right.forEachIndexed { i, b -> key(b) { block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) } }
+                                // Any of these can draw nothing, the first ones too: no note, no tiles (#346: the tiles then started one gap below the hero).
+                                GapColumn(gap, Modifier.weight(1f).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
+                                    right.forEach { b -> key(b) { Column(Modifier.fillMaxWidth()) { block(b, Modifier) } } }
                                 }
                             }
                         } else {
@@ -716,6 +761,21 @@ private fun TodayRoot(
                 }
             }
         }
+    }
+}
+
+/** A column with [gap] between the children that draw something: one without height takes no gap, wherever it stands. */
+@Composable
+private fun GapColumn(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { measurables, constraints ->
+    val placed = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+    var bottom = 0
+    val tops = placed.map { p ->
+        val top = if (p.height > 0 && bottom > 0) bottom + gap.roundToPx() else bottom
+        bottom = top + p.height
+        top
+    }
+    layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(bottom)) {
+        placed.forEachIndexed { i, p -> p.placeRelative(0, tops[i]) }
     }
 }
 
@@ -757,6 +817,8 @@ private fun VerdictHeader(
     // "Gereedheid 83 ›" is never larger than the day word beside it: the verdict under both is the first read (#327).
     val readinessStyle = Gc.type.subhead.atMost(Gc.type.dayWord)
     Column {
+    // V5-3: the hero's controls draw no pressed state.
+    androidx.compose.runtime.CompositionLocalProvider(dev.opencoach.mobile.ui.components.LocalGcPressFill provides false) {
     Column(Modifier.testTag(TodayTags.HERO).dayHero(tone?.fill ?: c.surface, wide = wideType, tight = compact, lineLast = reason != null)) {
         StairRow {
             Box(Modifier.testTag(TodayTags.STAIR)) { StairWord(v.stair.step, v.stair.word, tone = tone) }
@@ -818,7 +880,7 @@ private fun VerdictHeader(
                 )
                 // PENDING: Nu ophalen is the one ink button of the screen (D6).
                 Row(Modifier.padding(top = 10.dp, bottom = 8.dp)) {
-                    GcButton(p.fetch, store::fetchNow, kind = ActionKind.Primary, busy = syncing, spoken = if (syncing) p.fetching else null)
+                    GcButton(p.fetch, { store.fetchNow(front = true) }, kind = ActionKind.Primary, busy = syncing, spoken = if (syncing) p.fetching else null)
                 }
                 if (p.words) Text(p.hint, style = Gc.type.subheadRegular, color = c.ink2)
             }
@@ -830,6 +892,7 @@ private fun VerdictHeader(
         // ADR 0014 S31 (v5 §4): the reason for the advice, one link of at least 44 pt, 15 pt ink2 with the named movers in ink 600,
         // wrapping, never truncated; it takes its height from the hero's own bottom padding (`lineLast`).
         if (reason != null) HeroReason(reason, ink, ink2, onBecause)
+    }
     }
     }
 }
@@ -930,7 +993,7 @@ private fun BecauseLine(reason: ReasonLine, onBecause: (String) -> Unit, modifie
 
 /**
  * What explains the verdict: the because line, "Bekend", the learning rows and the note. On the phone they sit under the prompt slot
- * (R12: the four answers come first; the explanation leads into the answers ledger it summarises); wide, they stay in the verdict.
+ * (R12: the four answers come first; the explanation leads into the answers it summarises); wide, they stay in the verdict.
  */
 @Composable
 private fun VerdictDetails(v: VerdictModel, onBecause: (String) -> Unit, reason: ReasonLine?, first: Boolean = false, labelColumn: Dp? = null) {
@@ -986,7 +1049,7 @@ object EntranceMemory {
     fun firstTime(day: String): Boolean = enabled && seen.add(day)
 }
 
-// ---- The answers (phone panel, wide ledger) ----
+// ---- The answers ----
 
 /** The key of a trend's mini chart: the "je normaal" swatch of its band (the metric's tint and hue) or sleep's "— nodig" line. */
 @Composable
@@ -1051,34 +1114,6 @@ private fun WeekRowPhone(w: WeekRowToday, open: (TodaySub) -> Unit) {
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(w.text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.weight(1f))
                 Chevron()
-            }
-        }
-    }
-}
-
-/**
- * The ledger's sixth row (D27): its own row under the columns, in the Presteren column only, a dashed rule across the
- * column's content width and then the week row. A sibling of the column link, never inside it; Herstel and Slaap leave
- * the row empty and their hair column rules run through it.
- */
-@Composable
-private fun LedgerWeekRow(model: TodayModel, w: WeekRowToday, open: (TodaySub) -> Unit) {
-    val c = Gc.colors
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        model.answers.forEachIndexed { i, a ->
-            if (i > 0) Box(Modifier.width(0.5.dp).fillMaxHeight().background(c.hair))
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (a.domain == Domain.PERFORMING) {
-                    Column(Modifier.fillMaxWidth().padding(start = if (i == 0) 0.dp else 28.dp, end = 28.dp)) {
-                        DashedRule()
-                        PressRow(onClick = { open(TodaySub.Week) }, onBg = true, label = w.spoken) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(w.text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.weight(1f))
-                                Chevron()
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -1189,56 +1224,17 @@ private fun Chevron() {
     }
 }
 
-/** A row target whose press state is `surface2` on `surface`, `surface` on `bg` (100 ms, §4). */
+/** A row target whose press state is `surface2` on `surface` (100 ms, §4). */
 @Composable
-private fun PressRow(onClick: () -> Unit, onBg: Boolean = false, modifier: Modifier = Modifier, label: String? = null, content: @Composable () -> Unit) {
+private fun PressRow(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null, content: @Composable () -> Unit) {
     val c = Gc.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
-        modifier.fillMaxWidth().background(if (pressed) (if (onBg) c.surface else c.surface2) else Color.Transparent).pressable(source, onClick = onClick)
+        modifier.fillMaxWidth().background(if (pressed) c.surface2 else Color.Transparent).pressable(source, onClick = onClick)
             // One button node with one label; the children (the sentence, the ›) are not spoken again.
             .then(if (label != null) Modifier.clearAndSetSemantics { contentDescription = label } else Modifier),
     ) { content() }
-}
-
-/**
- * The wide ledger (D25): no box, a 1.5 pt ink top rule, 0.5 pt `hair` column rules, equal-height columns; each column is
- * one target with › in the label row. Rows: label · word · line · mini 72 (≤ 360) · extra.
- */
-@Composable
-private fun Ledger(model: TodayModel, modifier: Modifier, open: (TodaySub) -> Unit) {
-    val c = Gc.colors
-    val v4 = LocalLang.current.v4
-    Column(modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.5.dp).background(c.ink))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            model.answers.forEachIndexed { i, a ->
-                if (i > 0) Box(Modifier.width(0.5.dp).fillMaxHeight().background(c.hair))
-                PressRow(onClick = { open(TodaySub.DomainPage(a.domain)) }, onBg = true, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Column(Modifier.fillMaxHeight().padding(start = if (i == 0) 0.dp else 28.dp, end = 28.dp, top = 18.dp, bottom = 18.dp)) {
-                        Column(Modifier.spokenOnce(a.spoken)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { AnswerLabel(a) }
-                                Text("›", style = Gc.type.takeaway, color = c.ink3)
-                            }
-                            Text(a.word, style = Gc.type.answerWord, color = if (a.muted) c.ink3 else c.ink, modifier = Modifier.padding(top = 4.dp))
-                            if (a.line.isNotEmpty()) RichText(a.line, Gc.type.subheadRegular, modifier = Modifier.padding(top = 8.dp))
-                        }
-                        Box(Modifier.weight(1f).heightIn(min = 20.dp))
-                        MiniTrend(a.trend, Modifier.widthIn(max = 360.dp).fillMaxWidth().height(72.dp), maxBar = 14.dp)
-                        // The span on the left, the reference key on the right (§6.4); sleep's old "-- nodig" label is the key now. At an accessibility size the span is above the key.
-                        val span = if (a.trend is TrendModel.SleepBars) LocalLang.current.v3.nights7 else a.trendLabel
-                        PeriodAndKey(span, Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(top = 6.dp)) { TrendKey(a.trend, v4) }
-                        Hairline(Modifier.padding(top = 14.dp))
-                        a.wideExtra?.let { RichText(it, Gc.type.subheadRegular, modifier = Modifier.padding(top = 12.dp)) }
-                        // D78: no Herstel pointer line; the open spots sit outside the disclosure, under Past.
-                    }
-                }
-            }
-        }
-        model.week?.let { LedgerWeekRow(model, it, open) }
-    }
 }
 
 @Composable
@@ -1260,8 +1256,8 @@ private fun AnswerLabel(a: AnswerModel) {
 // ---- Even checken (D1–D7): always open, one track per question, tap = saved ----
 
 /** The focus goes to the chosen word of a track (its requester is on that segment only); a track that has none chosen has nothing to focus. */
-internal fun FocusRequester.focusSelected() {
-    try { requestFocus() } catch (_: IllegalStateException) { /* no chosen word on screen: nowhere to go */ }
+internal fun ClickFocus.focusSelected() {
+    try { request() } catch (_: IllegalStateException) { /* no chosen word on screen: nowhere to go */ }
 }
 
 /**
@@ -1364,8 +1360,9 @@ private fun CheckInPanel(
             // held later in the visit (from a pushed spot page) is added at the end with its track open. Nothing goes within a visit.
             val heldAtStart = remember(visit, status.date) { view.heldKeys }
             val expanded = CheckinCard.expanded(doneAtStart, collapsed, heldAtStart)
-            val heldInVisit = remember(visit, status.date) { linkedSetOf<String>() }
-            heldInVisit.addAll(view.heldKeys)
+            val seenHeld = remember(visit, status.date) { mutableStateOf(emptySet<String>()) }
+            val heldInVisit = seenHeld.value + view.heldKeys
+            LaunchedEffect(seenHeld, heldInVisit) { seenHeld.value = heldInVisit }
             // The questions of THIS visit, the answers the server already has, and the check-in's state at its start (fixed for the visit).
             val base = remember(visit, status.date, expanded) { CheckinCard.questions(status, expanded) }
             val questions = CheckinCard.withHeld(base, status, heldInVisit)
@@ -1383,8 +1380,8 @@ private fun CheckInPanel(
             // "The due spots stand open from the start" on a CHECKIN call and under "Wijzig"; else they open with the link (all of them).
             var opened by remember(visit, status.date, expanded) { mutableStateOf(checkinAtStart || expanded) }
             var focusSpots by remember(visit, status.date, expanded) { mutableStateOf(false) }
-            val firstSpot = remember { FocusRequester() }
-            val track = remember { FocusRequester() }
+            val firstSpot = remember { ClickFocus() }
+            val track = remember { ClickFocus() }
             val spotsShown = CheckinCard.spotsOpen(opened, heldInVisit)
             val spotsN = CheckinCard.spotsLink(questions, spotsShown)
             val shown = if (spotsShown) questions.filter { it.isSpot } else emptyList()
@@ -1406,7 +1403,7 @@ private fun CheckInPanel(
             val candidates = shown.map { it.key to (it.spot != null) }
             val members = AllSpotsRow.members(candidates, leftAll)
             val allRow = allShows && members.isNotEmpty()
-            val allFirst = remember { FocusRequester() }
+            val allFirst = remember { ClickFocus() }
             val coords = remember { mutableMapOf<String, LayoutCoordinates>() }
             val clearancePx = with(LocalDensity.current) { LocalBottomClearance.current.toPx() }
             val marginPx = with(LocalDensity.current) { 8.dp.toPx() }
@@ -1414,7 +1411,7 @@ private fun CheckInPanel(
             val reduceMotion = Gc.a11y.reduceMotion
             LaunchedEffect(focusSpots) {
                 if (!focusSpots) return@LaunchedEffect
-                if (allRow) allFirst.requestFocus() else firstSpot.requestFocus()
+                if (allRow) allFirst.request() else firstSpot.request()
                 // The spots have a place after two frames: then the page moves just enough that the row (or the first spot) with its answers
                 // stands clear of the tab bar; at large text its title comes to the top. Reduce Motion: without movement.
                 withFrameNanos { }
@@ -1451,7 +1448,7 @@ private fun CheckInPanel(
             // (v5 section 13.5 "Spoken"). The focus is read in composition, the pass in which the track turns Saved: the button leaves the tree
             // only when that pass is applied, so the answer is not yet lost. [onRetryFocus] follows the button's own focus all the time.
             val onRetryFocus = remember { mutableMapOf<String, Boolean>() }
-            val trackRequesters = remember { mutableMapOf<String, FocusRequester>() }
+            val trackRequesters = remember { mutableMapOf<String, ClickFocus>() }
             view.tracks.forEach { (key, s) ->
                 val onRetryNow = onRetryFocus[key] == true
                 LaunchedEffect(s) {
@@ -1550,8 +1547,8 @@ private fun CheckInPanel(
                                 if (l != null) MarkGlyph(l.mark, Modifier.padding(top = markTop).size(markSize)) else Spacer(Modifier.size(markSize))
                                 FlowRow(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                     // The name is the only link in the row (D7); a track never shares a line with a ›.
-                                    val nameFocus = if (qi == 0) firstSpot else remember { FocusRequester() }
-                                    Box(Modifier.heightIn(min = 44.dp).testTag(TodayTags.CHECK_SPOT_NAME + part).focusRequester(nameFocus).gcClickable(role = Role.Button) { open(TodaySub.Spot(part)) }, contentAlignment = Alignment.CenterStart) {
+                                    val nameFocus = if (qi == 0) firstSpot else remember { ClickFocus() }
+                                    Box(Modifier.heightIn(min = 44.dp).testTag(TodayTags.CHECK_SPOT_NAME + part).clickFocus(nameFocus).gcClickable(role = Role.Button) { open(TodaySub.Spot(part)) }, contentAlignment = Alignment.CenterStart) {
                                         Text(
                                             buildAnnotatedString {
                                                 withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(name) }
@@ -1585,7 +1582,7 @@ private fun CheckInPanel(
                             if (rail && spot != null && l != null && spot.usual != null && l.cells.size >= 2) DayRail(l.cells, v4.usuallyGone, Modifier.padding(start = 12.dp))
                         }
                         val selected = (view.picked[part] as? CheckinAnswer.Spot)?.let { SPOT_ORDER.indexOf(it.answer) }?.takeIf { it >= 0 }
-                        val spotTrack = trackRequesters.getOrPut(part) { FocusRequester() }
+                        val spotTrack = trackRequesters.getOrPut(part) { ClickFocus() }
                         GcSegmented(
                             t.answerWords,
                             selected,
@@ -1771,6 +1768,8 @@ private fun CheckinStatusLines(
             retryLabel, { if (!retrying) onRetry() },
             Modifier.testTag("$tag.retry").alpha(if (retrying) 0.6f else 1f).onFocusChanged { onRetryFocus(it.hasFocus) }.then(if (retrying) Modifier.semantics { disabled() } else Modifier),
             flush = ax || stacked,
+            // The line it stands in is `footnote`: a `body` verb there grew the failed state past the room of the stored line, and the spots moved.
+            smallLine = true,
         )
     }
     val left: @Composable (Modifier) -> Unit = { m ->

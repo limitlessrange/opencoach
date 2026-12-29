@@ -31,15 +31,14 @@ class WorkoutResponseServiceTest {
     private fun detail(id: Long) = checkNotNull(service.detail(id)) { "workout $id not found" }
 
     @Test
-    fun `endTime equals the detail end for a raw fractional duration, a missing duration and an unknown id`() {
-        queries.activities += workout(1, "2026-11-19T18:00:00Z", durationSeconds = 3599.4996)
+    fun `without a duration the end is the last heart rate sample, and without samples the start`() {
         queries.activities += workout(2, "2026-11-19T20:00:00Z", durationSeconds = null)
         queries.samples[2] = listOf(HeartRateSample(at("2026-11-19T21:17:03Z"), 120), HeartRateSample(at("2026-11-19T20:00:00Z"), 100))
-        queries.activities += workout(3, "2026-11-19T22:00:00Z", durationSeconds = null) // no samples: end = start
+        queries.activities += workout(3, "2026-11-19T22:00:00Z", durationSeconds = null)
 
-        listOf(1L, 2L, 3L).forEach { id -> assertThat(service.endTime(id)).describedAs("$id").isEqualTo(detail(id).endTime) }
-        assertThat(service.endTime(2)).isEqualTo(at("2026-11-19T21:17:03Z"))
-        assertThat(service.endTime(99)).isNull()
+        assertThat(detail(2).endTime).isEqualTo(at("2026-11-19T21:17:03Z"))
+        assertThat(detail(3).endTime).isEqualTo(at("2026-11-19T22:00:00Z"))
+        assertThat(service.detail(99)).isNull()
     }
 
     // --- morning 1 / window ---------------------------------------------------------------------------------

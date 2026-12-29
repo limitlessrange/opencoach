@@ -95,7 +95,7 @@ class SpokenOnceUiTest {
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         // Each start page with a stop only it has: a door that falls back to Vandaag must not pass for the page it names.
         val doors = mapOf(
-            "today" to "Hoe voel je je?", "coach" to "Eerdere berichten", "food" to "Eten toevoegen", "week" to "Hou het plan", "days" to "HRV: 54, 62, hoger",
+            "today" to "Hoe voel je je?", "coach" to "Eerdere berichten", "food" to "Eten toevoegen", "week" to "Hou het plan", "days" to "HRV: 53, 62, hoger",
             "workouts" to "Nieuwste eerst", "insights" to "Zo lees je een kaart", "weight" to "Streefgewicht, 80,0 kg vóór 1 mei", "settings" to "Nu ophalen",
         )
         val found = doors.mapValues { (door, only) ->

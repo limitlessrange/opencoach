@@ -1,6 +1,7 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.coach.CoachWork
+import dev.opencoach.core.model.UserId
 import dev.opencoach.core.plan.IsoWeeks
 import dev.opencoach.core.planner.MoveService
 import dev.opencoach.core.planner.OccurrenceService
@@ -8,8 +9,10 @@ import dev.opencoach.core.planner.PlanSessions
 import dev.opencoach.core.plan.PlannerError
 import dev.opencoach.core.plan.PlannerException
 import dev.opencoach.core.planner.ProposalService
+import dev.opencoach.core.planner.WeekMessageService
 import dev.opencoach.core.planner.WeekPlannerService
 import dev.opencoach.core.planner.WeekViewService
+import dev.opencoach.core.planner.port.ProposalAnswer
 import dev.opencoach.core.plan.WorkoutStatus
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -30,6 +34,9 @@ data class DraftRequest(val week: String?, val language: String?)
 data class DraftResponse(val planId: Long)
 
 data class WorkoutStatusRequest(val status: String?)
+
+/** ADR 0051 section 6.3: [answer] is `TAKEN` or `SKIPPED`, the line the person tapped on; anything else is a 400. */
+data class ReopenRequest(val answer: String?)
 
 /** ADR 0021 R44: `{ "date": "2026-12-04" }`; a missing or malformed date is a 400 before anything is read. */
 data class MoveRequest(val date: LocalDate)
@@ -44,6 +51,7 @@ class WeekController(
     private val work: CoachWork,
     private val occurrences: OccurrenceService,
     private val moves: MoveService,
+    private val messages: WeekMessageService,
 ) {
 
     @GetMapping("/week")
@@ -73,10 +81,45 @@ class WeekController(
     fun discard(@PathVariable id: Long, request: HttpServletRequest): ResponseEntity<Void> {
         val userId = request.userId()
         planner.discard(userId, id)
-        // The status changed here; the Mealie deletes (one HTTP call each) run on the coach executor, which reads the entry
-        // ids when it gets to them (after a sync of this plan that was queued earlier, which stops once the plan is discarded).
-        work.later(userId, "Mealie meal plan cleanup") { planner.deleteEntriesOf(userId, id) }
+        cleanUpMealie(userId, id)
         return ResponseEntity.noContent().build()
+    }
+
+    /**
+     * The status changed in the request; the Mealie deletes (one HTTP call each) run on the coach executor, which reads the entry
+     * ids when it gets to them (after a sync of this plan that was queued earlier, which stops once the plan is not accepted any more).
+     */
+    private fun cleanUpMealie(userId: UserId, planId: Long) {
+        work.later(userId, "Mealie meal plan cleanup") { planner.deleteEntriesOf(userId, planId) }
+    }
+
+    /** ADR 0051 H24 "Niet deze week": only a proposal that is still a draft, never a plan that was taken on another device. */
+    @PostMapping("/week/plans/{id}/skip")
+    fun skip(@PathVariable id: Long, request: HttpServletRequest): ResponseEntity<Void> {
+        val userId = request.userId()
+        if (messages.skip(userId, id)) cleanUpMealie(userId, id)
+        return ResponseEntity.noContent().build()
+    }
+
+    /** ADR 0051 H24 "Bekijk in Week": the proposal was seen, so it does not count as ignored. */
+    @PutMapping("/week/plans/{id}/looked")
+    fun looked(@PathVariable id: Long, request: HttpServletRequest): ResponseEntity<Void> {
+        messages.looked(request.userId(), id)
+        return ResponseEntity.noContent().build()
+    }
+
+    /** ADR 0051 H25: takes back the answer to a proposal, on the day of that answer. The body says which one, so an old line never undoes a newer answer. */
+    @PostMapping("/week/plans/{id}/reopen")
+    fun reopen(@PathVariable id: Long, @RequestBody body: ReopenRequest, request: HttpServletRequest): PlannedWeekResponse {
+        val userId = request.userId()
+        val answer = when (body.answer) {
+            "TAKEN" -> ProposalAnswer.TAKEN
+            "SKIPPED" -> ProposalAnswer.SKIPPED
+            else -> throw PlannerException(PlannerError.INVALID_ANSWER)
+        }
+        val reopened = messages.reopen(userId, id, answer)
+        if (reopened.changed) cleanUpMealie(userId, id)
+        return view.week(userId, reopened.weekStart).toResponse()
     }
 
     /** R7: re-sends only the meals that are not in Mealie yet. */

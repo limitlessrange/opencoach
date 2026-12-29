@@ -115,6 +115,17 @@ class WeightGoalGarminUiTest {
         assertTrue(top(WeightTags.GOAL) < top(WeightTags.PACE), "the row sits before Tempo")
     }
 
+    /** #153: a GARMIN goal that is not the one Garmin reports now (the server should not send it): no note, the app's goal did not win. */
+    @Test
+    fun `Gewicht has no differs note for a GARMIN goal that differs from garminGoalKg`() = runDesktopComposeUiTest(393, 2800) {
+        val odd = garminOnly.replace("\"garminGoalKg\" : 80.0", "\"garminGoalKg\" : 93.0")
+        assertTrue(odd != garminOnly, "the fixture's Garmin goal was changed")
+        page(odd, "plan-profile-unset", loaded = "84,1")
+        assertEquals(0, count(WeightTags.GOAL_NOTE))
+        assertEquals(1, count(WeightTags.GOAL))
+        assertTrue(!has("In Garmin staat nog"))
+    }
+
     /** The left edge of the exact text [text] (the row's headline), unmerged. */
     private fun androidx.compose.ui.test.ComposeUiTest.labelLeft(text: String) =
         onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.left

@@ -157,7 +157,6 @@ export const day: Dict["day"] = {
     numbers: (recent, long) => `${recent} against ${long}`,
     notEnough: (n, min) => `not enough data yet (${n} of ${min} days)`,
   },
-  rangeName: { SLEEP: "sleep", HRV: "HRV", RESTING_HR: "resting heart rate", BODY_BATTERY: "Body Battery", LOAD: "load" },
   bands: {
     within: "within your usual",
     lower: "lower than usual",
@@ -166,8 +165,6 @@ export const day: Dict["day"] = {
     loadAbove: "above the safe range",
     loadBelow: "below your usual load",
     window: " (28 d)",
-    allWithin: "Everything within your usual",
-    warmingLine: (nights) => `Your usual needs ${nights} more ${nights === 1 ? "day" : "days"}`,
     warming: (nights) => `your usual needs ${nights} more ${nights === 1 ? "day" : "days"}`,
     explain: [
       "The bar shows your usual range: your average of the last 28 days, plus and minus your normal swing. The lines under \"Your last sleep\" compare with the last 7 days.",
@@ -256,64 +253,6 @@ export const day: Dict["day"] = {
     noCheckin: "No check-in",
     noCall: "No call",
     gaps: "Gaps: no check-in, or no readiness call.",
-  },
-
-  call: {
-    todaysCall: "Today's call",
-    line: {
-      GO: "A good day to train hard.",
-      NORMAL: "Train as planned.",
-      EASY: "Move today, but keep it easy.",
-      REST: "Take a rest day.",
-      insufficient: "Not enough data for a call yet.",
-    },
-    short: { GO: "Good to go", NORMAL: "Normal day", EASY: "Easy day", REST: "Rest day", none: "No call yet" },
-    sleepDuration: (size, short) => (size === null ? "Sleep was short" : `Sleep was ${size} ${short ? "short" : "long"}`),
-    sleepAgainst: (value, usual) => ` (${value} against your usual ${usual})`,
-    against: (value, usual) => ` (${value} against ${usual})`,
-    hrv: (size, below) => (size === null ? "HRV was below your usual" : `HRV was ${size} ${below ? "below" : "above"} your usual`),
-    restingHr: (size, below) =>
-      size === null ? "Resting heart rate was above your usual" : `Resting heart rate was ${size} ${below ? "below" : "above"} your usual`,
-    sleepScore: (size, below) =>
-      size === null ? "Sleep score was below your usual" : `Sleep score was ${size} ${below ? "below" : "above"} your usual`,
-    bodyBatteryAtWake: (size, below) =>
-      size === null
-        ? "Body Battery at wake was below your usual"
-        : `Body Battery at wake was ${size} ${below ? "below" : "above"} your usual`,
-    recoverySign: "A recovery sign is off your usual",
-    part: "body",
-    complaintState: (kind, severity, still) => {
-      if (kind === "PAIN") {
-        const state = severity === "BAD" ? "hurts a lot" : severity === "MILD" ? "hurts a little" : "hurts";
-        return still ? `still ${state}` : state;
-      }
-      const grade = severity === "BAD" ? "very " : severity === "MILD" ? "a little " : "";
-      return `is ${still ? "still " : ""}${grade}${kind === "STIFF" ? "stiff" : "sore"}`;
-    },
-    complaintLead: (part, state, worse) => `Your ${part} ${state}${worse ? ", and it got worse" : ""}`,
-    since: (when) => `since ${when}`,
-    sinceToday: "today",
-    hardLead: (what) => `Yesterday's ${what} was a hard session`,
-    session: "session",
-    aerobic: (value) => `aerobic training effect ${value}`,
-    anaerobic: (value) => `anaerobic training effect ${value}`,
-    loadHigh: "Your training load has been high lately",
-    loadHighRest: (ratio, safe) => ` (${ratio} times your usual, safe up to ${safe})`,
-    energyLow: "You said your energy is low",
-    energyLowRest: (n) => ` (${n} of 5)`,
-    bandWord: { READY: "high", MODERATE: "moderate", TAKE_IT_EASY: "low" },
-    readiness: (word, score) =>
-      word !== null && score !== null
-        ? `Readiness is ${word} (${score})`
-        : score !== null
-          ? `Readiness is ${score}`
-          : word !== null
-            ? `Readiness is ${word}`
-            : "Readiness is available",
-    readinessEasing: ", so moving is fine; hard efforts can wait",
-    allInLine: "Your recovery signs are in line with your usual",
-    restPaidOff: "Rest paid off: you are back on form",
-    restPaidOffRest: (score) => ` (readiness ${score})`,
   },
 
   errors: { unreachable: "Can't reach the server.", hint: "Try again in a moment." },

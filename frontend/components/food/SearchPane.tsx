@@ -28,6 +28,7 @@ import { ownMatches } from "@/lib/ownProducts";
 import { productLine } from "./AmountStep";
 import { usePortions } from "./usePortions";
 import { Attribution, SlotPicker, Spinner } from "./FoodBits";
+import { RowNova } from "./Nova";
 import type { AddContext } from "./addContext";
 import type { NutritionForm } from "./NutritionFields";
 import { useF } from "./useF";
@@ -45,7 +46,9 @@ type Status = "idle" | "results" | "none" | "notFound" | "rateLimit" | "unavaila
 /** A recent item as a product: OFF items carry per100 and productCode (F1.2); the product's unit is the entry's own g or ml. */
 function recentProduct(r: FoodRecentItem, unit: "g" | "ml"): FoodProduct | null {
   if (r.productCode === null || r.per100 === null) return null;
-  return { code: r.productCode, name: r.name, brand: r.brand, per100: r.per100, servingG: null, servingLabel: null, unit, portion: r.portion ?? null, count: r.count ?? null };
+  // only Open Food Facts' own group: a re-add posts source OFF and the server takes the product's, not one the person or the coach set
+  const nova = r.nova?.source === "OFF" ? r.nova : null;
+  return { code: r.productCode, name: r.name, brand: r.brand, per100: r.per100, servingG: null, servingLabel: null, unit, portion: r.portion ?? null, count: r.count ?? null, nova };
 }
 
 /**
@@ -255,13 +258,16 @@ export function SearchPane({
       <button type="button" className="fa-row" onClick={() => pickProduct(p, defaultAmount(p))}>
         <span className="fa-rowtext">
           <span className="fa-rowname">{p.name}</span>
-          <span className="fa-rowline">{productLine(f, p)}</span>
+          <span className="fa-rowline">
+            {productLine(f, p)}
+            <RowNova nova={p.nova} />
+          </span>
         </span>
         <Chevron />
       </button>
     </li>
   );
-  const resultsShown =status === "results" || status === "none";
+  const resultsShown = status === "results" || status === "none";
   const showRecent = recent.length > 0 && !resultsShown;
   const groups = mealFirst(recent, plusSlot);
   const recentRow = ({ item: r, index: i }: MealRow) => {
@@ -275,6 +281,8 @@ export function SearchPane({
               <span className="fa-rowname">{r.name}</span>
               <span className="fa-rowline">
                 {nb(f("food.search.recentLine", { brand: r.brand, amount, kcal: r.kcal === null ? f("food.search.noKcal") : f("food.kcal", { n: kcalN(r.kcal) }) }))}
+                {/* ADR 0042: no chip on an own product or a recipe, also when a person set the group of that entry */}
+                <RowNova nova={r.source === "OWN" || r.source === "MEALIE" ? null : r.nova} />
               </span>
             </span>
             <Chevron />

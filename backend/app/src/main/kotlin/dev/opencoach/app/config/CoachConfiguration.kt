@@ -42,6 +42,7 @@ import dev.opencoach.core.chat.CoachReads
 import dev.opencoach.core.chat.ServiceCoachReads
 import dev.opencoach.core.chat.port.ChatTurnStore
 import dev.opencoach.core.shared.NestedTransaction
+import dev.opencoach.core.shared.TransactionRunner
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
@@ -70,6 +71,9 @@ import dev.opencoach.core.planner.PlannerSignalSource
 import dev.opencoach.core.planner.MoveService
 import dev.opencoach.core.planner.ProposalService
 import dev.opencoach.core.planner.SundayDraftJob
+import dev.opencoach.core.onboarding.FunctionsService
+import dev.opencoach.core.onboarding.PlanningHelpReader
+import dev.opencoach.core.planner.WeekMessageService
 import dev.opencoach.core.planner.WeekPlannerService
 import dev.opencoach.core.planner.WeekViewService
 import dev.opencoach.core.planner.OccurrenceService
@@ -83,6 +87,7 @@ import dev.opencoach.core.planner.port.CoachStatusQueries
 import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.planner.port.MealPlanWriter
 import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.planner.port.WeekMessageRepository
 import dev.opencoach.core.planner.port.WeekPlanRepository
 import dev.opencoach.core.workout.port.ManualWorkouts
 import dev.opencoach.core.workout.port.WorkoutQueries
@@ -232,7 +237,20 @@ class CoachConfiguration {
         sync: SyncProperties,
         firstSync: FirstSyncQueries,
         feels: ActivityFeelRepository,
-    ) = DailyNoteService(profiles, notes, messages, workouts, contexts, signals, models, work, clock, sync.zone, firstSync = firstSync, feelStore = feels)
+        weekMessages: WeekMessageService,
+    ) = DailyNoteService(profiles, notes, messages, workouts, contexts, signals, models, work, clock, sync.zone, firstSync = firstSync, feelStore = feels, weekMessages = weekMessages)
+
+    /** ADR 0051 H16 to H25: the Sunday message, one reader for the week view and the evening note, and the answers to a proposal. */
+    @Bean
+    fun weekMessageService(
+        rows: WeekMessageRepository,
+        plans: WeekPlanRepository,
+        help: PlanningHelpReader,
+        profiles: CoachProfileRepository,
+        overrides: PlanOverrideRepository,
+        clock: Clock,
+        sync: SyncProperties,
+    ) = WeekMessageService(rows, plans, help, profiles, overrides, clock, sync.zone)
 
     /** ADR 0025 section 1: what the coach may read, over the same services the screens use. */
     @Bean
@@ -376,17 +394,22 @@ class CoachConfiguration {
         sessions: WeekSessions,
         weights: WeightService,
         weighIns: WeightQueries,
-    ) = WeekViewService(plans, profiles, checkins, contexts, signals, coach, clock, sync.zone, staleAfter(modelTimeout), overrides, sessions, weights, weighIns)
+        messages: WeekMessageService,
+    ) = WeekViewService(plans, profiles, checkins, contexts, signals, coach, clock, sync.zone, staleAfter(modelTimeout), overrides, sessions, weights, weighIns, messages)
 
     @Bean
+    @Suppress("LongParameterList")
     fun sundayDraftJob(
         planner: WeekPlannerService,
-        profiles: CoachProfileRepository,
         plans: WeekPlanRepository,
+        rows: WeekMessageRepository,
+        help: PlanningHelpReader,
+        functions: FunctionsService,
+        transactions: TransactionRunner,
         clock: Clock,
         sync: SyncProperties,
         contexts: PlannerContexts,
-    ) = SundayDraftJob(planner, profiles, plans, clock, sync.zone, contexts)
+    ) = SundayDraftJob(planner, plans, rows, help, functions::pausePlanning, transactions, clock, sync.zone, contexts)
 
     @Bean
     fun planTracker(plans: WeekPlanRepository, workouts: WorkoutQueries, journal: JournalEntryQueries, clock: Clock, sync: SyncProperties) =

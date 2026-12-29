@@ -56,6 +56,8 @@
   .v3-top .v4-date:not([data-short]) { display: none; }
   .v3-top .v4-date[data-short] { display: inline; }
 }
+/* #344, a phone with a much bigger text: "Maandag 11 jan" was cut off beside the buttons; it breaks after the weekday (the day and its month stay together) */
+@media (max-width: 18rem) { .v3-top .v4-date { white-space: normal; } }
 .v4-spin { width: calc(15 * var(--gl)); height: calc(15 * var(--gl)); color: var(--ink); flex: none; }
 @media (prefers-reduced-motion: no-preference) { .v4-spin { animation: v3-spin 0.9s steps(8) infinite; } }
 
@@ -107,6 +109,7 @@
 /* V5-2: the because line moved into the why card (`surface`, ink): it never reads a day role */
 .v5-why .v3-because { font-size: var(--fs-text); line-height: var(--lh-body); color: var(--ink2); max-width: 40ch; text-wrap: pretty; }
 .v5-why .v3-because b { color: var(--ink); font-weight: 640; }
+@media (max-width: 18rem) { .v5-why .v3-because { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14; } } /* #344: "energievoorraad," ran past the card's text edge */
 /* the stair (52 x 28 through Glyphs size): filled to its step in `sig`, outline 1.2 pt `ink2`, no fill on the rest */
 .v3-verdict .v3-stair-out { fill: none; stroke: var(--day-ink2); stroke-width: 1.2; }
 .v3-verdict .v3-stair-on { fill: var(--day-sig); }
@@ -202,7 +205,9 @@
 .v5-plan-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .v5-plan-sub { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sub); color: var(--ink2); min-width: 0; }
 .v5-plan-sub > span { min-width: 0; }
-.v5-plan-sub > svg:first-child { margin-top: 0.2em; } /* the stair stays level with the first line when the subline wraps (320 px) */
+/* #324: a mark's middle on its first line's middle, whatever its own height (--mk-h) and however big the text; the stair is 11 of --gl */
+.v5-plan-sub, .v5-plan-sign { --mk-h: calc(11 * var(--gl)); }
+.v5-plan-sub > svg:first-child { margin-block: calc(0.5lh - 0.5 * var(--mk-h, 12px)) 0; }
 .v5-plan-sub b { font-weight: 600; color: var(--ink); } /* V5-3 §2.4: the word is ink (a lime word beside olive links reads as a link); the load tone stays on the stair */
 .v5-plan-sub .v3-stair-on { fill: var(--load); }
 /* ADR 0014 S29: one row per session (a hairline between them); the sign is a third line, `ink` 600, the same size as the intensity line,
@@ -210,9 +215,9 @@
 .v5-plan .v5-plan-one + .v5-plan-one { border-top: 1px solid var(--hair); }
 .v5-plan-sign { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); min-width: 0; }
 .v5-plan-sign > span { min-width: 0; }
-.v5-plan-sign > :first-child { margin-top: 0.2em; }
+.v5-plan-sign > :first-child { margin-block: calc(0.5lh - 0.5 * var(--mk-h, 12px)) 0; }
 .v5-plan-sign > span:only-child { margin-top: 0; padding-inline-start: calc(6px + 21 * var(--gl)); }
-.v5-plan-sign > .sev { flex: none; margin-inline: calc(4 * var(--gl)) calc(5 * var(--gl)); }
+.v5-plan-sign > .sev { --mk-h: calc(12 * var(--gl)); flex: none; margin-inline: calc(4 * var(--gl)) calc(5 * var(--gl)); }
 .v5-plan-sign .v3-stair-on { fill: var(--ink); }
 .v5-plan-sign .v3-stair-out { fill: none; stroke: var(--ink2); }
 .v5-plan-sign .v3-stair-base { stroke: var(--ink2); }
@@ -494,7 +499,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v5-feel .v4-q-h { padding-inline-start: calc(8px + 12 * var(--gl)); }
 .v5-feel .v4-q-h > .sev { margin-inline-start: calc(-8px - 12 * var(--gl)); }
 .v4-q-name { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); margin: -11px 0; font-weight: 600; color: var(--ink); }
-.v4-q-name span { color: var(--ink3); }
+.v4-q-name .v4-q-go { color: var(--ink3); }
 .v4-q-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .v4-q-d { color: var(--ink2); }
 .v4-q-w { font-weight: 600; }
@@ -822,6 +827,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-chart-gap { margin-top: 28px; }
 .v4-chart-gap > .v4-band-lab { top: -18px; } /* an absolutely placed label has an explicit edge: it never lands on the caption above */
 .v4-endlab { position: absolute; transform: translateY(-50%); font-size: var(--fs-foot); line-height: 1; font-weight: 640; color: var(--ink); white-space: nowrap; }
+.kr-startlab { position: absolute; transform: translateY(-100%); font-size: var(--fs-chart); line-height: 1; font-weight: 400; color: var(--ink2); white-space: nowrap; }
 .v4-band-lab { position: absolute; left: 4px; font-size: var(--fs-cap); line-height: 1.2; font-weight: 560; color: var(--ink3); }
 /* #321, a phone with a much bigger text: the word of the band is taller than the band and stood across its line; it becomes the key above the chart */
 @media (max-width: 18rem) {

@@ -35,7 +35,7 @@ data class BatteryCardPlan(
     /** `battery.error.date` with the alert role: midnight passed under an open flow. */
     val alert: Boolean,
     val intro: Boolean,
-    /** "{n} van 10 ingevuld", the tally and `battery.card.kept`. */
+    /** "{n} van {total} ingevuld", the tally and `battery.card.kept`. */
     val progress: Boolean,
     /** The three rows. */
     val rows: Boolean,
@@ -54,7 +54,7 @@ data class BatteryCardPlan(
 /** How one answer is drawn: the stored one (check, 2.5 ink ring), the one on its way (the same ring, fill and weight, but no check yet) or a plain one. */
 enum class AnswerLook { STORED, PENDING, PLAIN }
 
-/** What sits in the slot under the statement: the hint, the failure line, or nothing (the tenth screen has no hint, a statement without words nothing). */
+/** What sits in the slot under the statement: the hint, the failure line, or nothing (the last screen, the over-limit question, has no hint, a statement without words nothing). */
 enum class StepSlot { NONE, HINT, FAILURE }
 
 /** One screen of the flow. [statement] is null for a statement the words do not know (a newer server): then no answers show, "Sla over" still moves on. */
@@ -66,7 +66,7 @@ data class BatteryScreen(
     val partName: String?,
     val statement: String?,
     val answers: List<String>,
-    /** The stored answer's index in [answers]; on the tenth screen 0 = Ja, 1 = Nee. */
+    /** The stored answer's index in [answers]; on the over-limit screen (`tenth`: the last one) 0 = Ja, 1 = Nee. */
     val stored: Int?,
     val hint: String,
 ) {
@@ -76,10 +76,10 @@ data class BatteryScreen(
 }
 
 object BatteryShown {
-    /** Which screens hold a stored answer, in screen order: the statements, then the over-limit question (the tenth screen). */
+    /** Which screens hold a stored answer, in screen order: the statements, then the over-limit question (the last screen). */
     fun tally(b: Batteries): List<Boolean> = b.items.map { it.answer != null } + (b.overLimit != null)
 
-    /** The screen "Verder" opens: the first one without a stored answer; with all nine stored the first one (that is "Aanpassen"). 0-based. */
+    /** The screen "Verder" opens: the first one without a stored answer; with every statement stored the first one (that is "Aanpassen"). 0-based. */
     fun firstOpen(b: Batteries): Int {
         val open = b.items.indexOfFirst { it.answer == null }
         if (open >= 0) return open
@@ -88,20 +88,23 @@ object BatteryShown {
 
     fun kind(b: Batteries): CardKind = if (b.complete) CardKind.COMPLETE else if (b.answered == 0) CardKind.NEW else CardKind.PARTIAL
 
-    /** The tenth screen is the over-limit question, after the nine statements. */
+    /** The last screen is the over-limit question, after the date's statements. */
     fun lastStep(b: Batteries): Int = b.items.size
 
     fun total(b: Batteries): Int = b.items.size + 1
 
     fun clamp(b: Batteries, step: Int): Int = step.coerceIn(0, lastStep(b))
 
-    /** The stored answer of a screen: the statement's 0-4, or on the tenth screen Ja = 0, Nee = 1. */
+    /** The stored answer of a screen: the statement's 0-4, or on the last screen Ja = 0, Nee = 1. */
     fun stored(b: Batteries, step: Int): Int? =
         if (step >= lastStep(b)) b.overLimit?.let { if (it) 0 else 1 } else b.items.getOrNull(step)?.answer
 
-    /** What a tap on answer [i] sends: only that statement, or the over-limit answer on the tenth screen. */
+    /** What a tap on answer [i] sends: only that statement, or the over-limit answer on the last screen. */
     fun patch(b: Batteries, step: Int, i: Int): BatteriesWrite? =
         if (step >= lastStep(b)) BatteriesWrite(overLimit = i == 0) else b.items.getOrNull(step)?.let { BatteriesWrite(answers = mapOf(it.key to i)) }
+
+    /** "Beginnen" and "Verder" have the heavy outline (2.5, `ink`, ADR 0035 section 11.8); "Aanpassen" is a text verb and has none. */
+    fun heavyOutline(verb: CardVerb): Boolean = verb == CardVerb.START || verb == CardVerb.RESUME
 
     /** The look of an answer (ADR 0035 section 2.1/2.2): only what is stored shows the check; what is on its way is not drawn as stored (design review S2). */
     fun look(stored: Boolean, pending: Boolean): AnswerLook = if (stored) AnswerLook.STORED else if (pending) AnswerLook.PENDING else AnswerLook.PLAIN
@@ -140,7 +143,7 @@ object BatteryShown {
     fun spoken(lang: Lang, screen: BatteryScreen, saved: Boolean): String =
         listOfNotNull(if (saved) lang.batteries["battery.step.saved"] else null, progress(lang, screen) + ".", screen.partName?.let { "$it." }, screen.statement).joinToString(" ")
 
-    /** "4 van 10 ingevuld". */
+    /** "3 van 10 ingevuld". */
     fun count(lang: Lang, b: Batteries): String = lang.batteries.fill("battery.card.progress", "n" to b.answered.toString(), "total" to b.total.toString())
 
     /**

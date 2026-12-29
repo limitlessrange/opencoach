@@ -96,6 +96,9 @@ const val FUNCTIONS_TIMEOUT_MS = 10_000L
  */
 const val SAVE_TIMEOUT_MS = 10_000L
 
+/** The answer to the reminder question (ADR 0035 section 11.12): out of time after 15 s counts as failed. */
+const val DAY_CHECK_TIMEOUT_MS = 15_000L
+
 /** The export download has no request timeout (ADR 0049 section 1.4); a stream that sends nothing for this long has stopped. */
 const val EXPORT_SOCKET_TIMEOUT_MS = 60_000L
 
@@ -192,9 +195,21 @@ class OpenCoachApi(
     suspend fun putNotificationSettings(settings: NotificationSettings): NotificationSettings {
         // ADR 0031 A3.5: a pause changes only through POST /pause, so a stale screen cannot lift one; `suggestedWeighCadence` is GET only.
         // ADR 0031 A6: `weighDays` is echoed read-only (the coach profile owns it).
-        val body = JsonObject(ApiJson.encodeToJsonElement(NotificationSettings.serializer(), settings).jsonObject - "pausedUntil" - "suggestedWeighCadence" - "weighDays" - "hidden")
+        // ADR 0035 section 11.7: `dayCheckAt` and `reachesDevice` are GET only; `types.dayCheck` goes back as read, and an older server (none read) gets no such key.
+        val all = ApiJson.encodeToJsonElement(NotificationSettings.serializer(), settings).jsonObject
+        val types = all["types"]?.jsonObject?.let { if (settings.types.dayCheck == null) JsonObject(it - "dayCheck") else it }
+        val kept = all - "pausedUntil" - "suggestedWeighCadence" - "weighDays" - "hidden" - "dayCheckAt" - "reachesDevice"
+        val body = JsonObject(if (types != null) kept + ("types" to types) else kept)
         return put<JsonObject, NotificationSettings>("/api/notifications/settings", body)
     }
+    /**
+     * `PUT /api/notifications/day-check` `{"on": true|false}` (ADR 0035 section 11.7): the answer to the question in the card; 200 the settings.
+     * A plain call with its own limit of [DAY_CHECK_TIMEOUT_MS], outside the day's writes.
+     */
+    suspend fun putDayCheck(on: Boolean): NotificationSettings =
+        put("/api/notifications/day-check", buildJsonObject { put("on", on) }) {
+            timeout { requestTimeoutMillis = DAY_CHECK_TIMEOUT_MS; socketTimeoutMillis = DAY_CHECK_TIMEOUT_MS }
+        }
     /** `morning` | `7d` | null (resume); answers the settings. */
     suspend fun pauseNotifications(until: String?): NotificationSettings = post("/api/notifications/pause", PauseInput(until))
     suspend fun notificationDevices(): List<NotificationDevice> = get("/api/notifications/devices")
@@ -297,6 +312,13 @@ class OpenCoachApi(
     }.view()
     /** ADR 0033 section 9: `PUT /api/functions/{week|food|weight} {"on": bool}` -> 200 the view. */
     suspend fun putFunction(name: String, on: Boolean): FunctionsView = put<FunctionOnInput, FunctionsWire>("/api/functions/${name.encodeURLPathPart()}", FunctionOnInput(on)).view()
+    /**
+     * ADR 0051 section 6.1: `PUT /api/functions/planning {"on": bool}` -> 200 the whole answer. Sent only when the last GET had `planning`
+     * (an older server refuses it); the caller checks.
+     */
+    suspend fun putPlanning(on: Boolean): FunctionsView = put<FunctionOnInput, FunctionsWire>("/api/functions/planning", FunctionOnInput(on)).view()
+    /** ADR 0051 H8: `PUT /api/functions/planning/asked {"friday": "2027-01-08"}` -> 200 the whole answer (400 when not a Friday). */
+    suspend fun putPlanningAsked(friday: String): FunctionsView = put<PlanningAskedInput, FunctionsWire>("/api/functions/planning/asked", PlanningAskedInput(friday)).view()
     /** ADR 0033 section 9 (O5): `GET /api/onboarding` -> 200 `{show, step, completedAt, completedVia}`; the caller reads ANY failure as "no flow". */
     suspend fun onboarding(): OnboardingView = get("/api/onboarding") {
         timeout { requestTimeoutMillis = FUNCTIONS_TIMEOUT_MS; socketTimeoutMillis = FUNCTIONS_TIMEOUT_MS }
@@ -329,10 +351,12 @@ class OpenCoachApi(
     suspend fun postEnergyConsent(version: String): EnergyConsentView = post("/api/energy/consent", EnergyConsentInput(version))
     suspend fun energySettings(): EnergySettingsView = get("/api/energy/settings")
     /** An absent key keeps the stored value; `heartRateMedication: null` clears it, so [clearMedication] sends the explicit null. 400 ENERGY_SETTINGS_INVALID | 409 ENERGY_CONSENT_REQUIRED. */
-    suspend fun putEnergySettings(threshold: Int? = null, medication: Boolean? = null, clearMedication: Boolean = false): EnergySettingsView {
+    suspend fun putEnergySettings(threshold: Int? = null, medication: Boolean? = null, clearMedication: Boolean = false, questions: Boolean? = null, exercises: Boolean? = null): EnergySettingsView {
         val body = buildJsonObject {
             if (threshold != null) put("threshold", threshold)
             if (clearMedication) put("heartRateMedication", JsonNull) else if (medication != null) put("heartRateMedication", medication)
+            if (questions != null) put("questions", questions)
+            if (exercises != null) put("exercises", exercises)
         }
         return put<JsonObject, EnergySettingsView>("/api/energy/settings", body)
     }
@@ -342,7 +366,18 @@ class OpenCoachApi(
     // ---- ADR 0034 section 9: the day, the log and the check (E11b) ----
 
     /** `GET /api/energy/day?date=` (default today; today - 27 ... today). CONSENT_MISSING answers only date, state and consentVersion. */
-    suspend fun energyDay(date: String? = null): EnergyDay = get("/api/energy/day") { if (date != null) parameter("date", date) }
+    suspend fun energyDay(date: String? = null, askForNew: Boolean = false): EnergyDay =
+        get("/api/energy/day") {
+            if (date != null) parameter("date", date)
+            // ADR 0034 section 20.4: the only read that makes the server look for new questions
+            if (askForNew) parameter("questions", "new")
+        }
+    /**
+     * `GET /api/energy/week?end=` (ADR 0034 section 23.5): the first page is asked without `end`, a step with the date that was offered.
+     * 400 INVALID_PARAMETER (an `end` out of range) | 404 (an older server) | 200 CONSENT_MISSING or OK.
+     */
+    suspend fun energyWeek(end: String? = null): EnergyWeek =
+        get("/api/energy/week") { if (end != null) parameter("end", end) }
     /** `GET /api/energy/categories`: the active own categories, oldest first, and the limit. Needs no consent. */
     suspend fun energyCategories(): EnergyCategories = get("/api/energy/categories")
     /** 201 the category | 400 CATEGORY_INVALID (`field` name | icon) | 409 CATEGORY_LIMIT | 409 CATEGORY_EXISTS | 409 ENERGY_CONSENT_REQUIRED. */
@@ -352,9 +387,23 @@ class OpenCoachApi(
     /** `DELETE /api/energy/categories/{id}` (#94): 204 | 404 CATEGORY_NOT_FOUND | 409 ENERGY_CONSENT_REQUIRED. What was logged keeps its name on the day. */
     suspend fun deleteEnergyCategory(id: Int) { send(HttpMethod.Delete, "/api/energy/categories/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     /** Create-or-update by the client's uuid, so a retry or a double tap is one row. 400 MOMENT_INVALID (`field`) | 409 ENERGY_CONSENT_REQUIRED. */
-    suspend fun putEnergyMoment(id: String, body: EnergyMomentInput): EnergyMomentSaved = put("/api/energy/moments/${id.encodeURLPathPart()}", body)
-    /** 204, also when there is no such moment; allowed at any time. */
-    suspend fun deleteEnergyMoment(id: String) { send(HttpMethod.Delete, "/api/energy/moments/${id.encodeURLPathPart()}") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    suspend fun putEnergyMoment(id: String, body: EnergyMomentInput, question: String? = null): EnergyMomentSaved {
+        // `question` (ADR 0034 section 20.5) is absent when there is none: the four keys stay as they are
+        val keys = ApiJson.encodeToJsonElement(EnergyMomentInput.serializer(), body).jsonObject
+        val sent = if (question == null) keys else JsonObject(keys + ("question" to JsonPrimitive(question)))
+        return put("/api/energy/moments/${id.encodeURLPathPart()}", sent)
+    }
+    /** 204, also when there is no such moment; allowed at any time. [undo] (`?undo=true`, section 20.5) takes back an answer: the question it named goes back to what it was. */
+    suspend fun deleteEnergyMoment(id: String, undo: Boolean = false) {
+        send(HttpMethod.Delete, "/api/energy/moments/${id.encodeURLPathPart()}") {
+            header(HttpHeaders.Origin, APP_ORIGIN)
+            if (undo) parameter("undo", "true")
+        }
+    }
+    /** `PUT /api/energy/questions/{id}/nothing` -> 204, also for an unknown id (section 20.9). The body is not read. */
+    suspend fun putEnergyQuestionNothing(id: String) { send(HttpMethod.Put, "/api/energy/questions/${id.encodeURLPathPart()}/nothing") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    /** The undo of "Niets bijzonders" -> 204; reopens only a question that is `NOTHING`. */
+    suspend fun deleteEnergyQuestionNothing(id: String) { send(HttpMethod.Delete, "/api/energy/questions/${id.encodeURLPathPart()}/nothing") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     /**
      * `PUT /api/energy/batteries/{date}` (ADR 0035 section 5.3; today or yesterday): the body holds only what the tap changed (an absent key keeps
      * what is stored). 200 the date's `batteries` | 400 BATTERY_INVALID (`field` date | item | answer | overLimit) | 409 ENERGY_CONSENT_REQUIRED.
@@ -366,6 +415,22 @@ class OpenCoachApi(
             write.overLimit?.let { put("overLimit", it) }
         }
         val saved = put<JsonObject, Batteries>("/api/energy/batteries/${date.encodeURLPathPart()}", body)
+        if (!saved.valid) throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200)
+        return saved
+    }
+    /**
+     * `PUT /api/energy/exercise/{date}` `{"state","part","number"}` (ADR 0035 section 12.6): 200 the day's `batteries` (of today; the date is the page's) | 400 EXERCISE_INVALID (`field`
+     * date | state | part | number) | 409 EXERCISE_GONE | 409 ENERGY_CONSENT_REQUIRED. Its limit is [DAY_CHECK_TIMEOUT_MS]. It goes through the day's write path, as the answers do.
+     */
+    suspend fun putEnergyExercise(date: String, state: ExerciseState, part: BatteryPart, number: Int): Batteries {
+        val body = buildJsonObject {
+            put("state", state.name)
+            put("part", part.name)
+            put("number", number)
+        }
+        val saved = put<JsonObject, Batteries>("/api/energy/exercise/${date.encodeURLPathPart()}", body) {
+            timeout { requestTimeoutMillis = DAY_CHECK_TIMEOUT_MS; socketTimeoutMillis = DAY_CHECK_TIMEOUT_MS }
+        }
         if (!saved.valid) throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200)
         return saved
     }
@@ -665,6 +730,12 @@ class OpenCoachApi(
     suspend fun draftWeek(week: String, language: String?): DraftStarted = post("/api/week/draft", DraftInput(week, language))
     suspend fun acceptPlan(id: Long): WeekResponse = postNoBody("/api/week/plans/$id/accept")
     suspend fun discardPlan(id: Long) { send(HttpMethod.Post, "/api/week/plans/$id/discard") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    /** ADR 0051 H24: "Niet deze week": 204; discards only a DRAFT (409 NOT_A_DRAFT: taken elsewhere), 404 PLAN_NOT_FOUND. */
+    suspend fun skipPlan(id: Long) { send(HttpMethod.Post, "/api/week/plans/$id/skip") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    /** ADR 0051 H24: "Bekijk in Week": 204, the first call stamps the plan as looked at; losing it costs nothing. */
+    suspend fun lookedAtPlan(id: Long) { send(HttpMethod.Put, "/api/week/plans/$id/looked") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    /** ADR 0051 H25: "Toch niet" / "Toch bekijken": the 200 week; [answer] is `TAKEN` or `SKIPPED`. 409 NOT_A_DRAFT, UNDO_OVER, DRAFT_EXISTS, PLAN_IN_USE; 404 PLAN_NOT_FOUND. */
+    suspend fun reopenPlan(id: Long, answer: String): WeekResponse = post("/api/week/plans/$id/reopen", ReopenInput(answer))
     /** R7: re-sends the meals not yet DONE; 202 without a body, 409 NOT_ACCEPTED. */
     suspend fun retryMealieSync(id: Long) { send(HttpMethod.Post, "/api/week/plans/$id/mealie-sync") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     suspend fun setWorkoutStatus(id: Long, status: ItemStatus): PlannedWorkout =

@@ -21,7 +21,6 @@ data class HomeResponse(
     val checkin: CheckInResponse?,
     val body: BodyResponse,
     val call: CallResponse,
-    val lastWorkout: LastWorkoutResponse?,
     val painPatterns: PainPatternsResponse,
     val journal: JournalResponse,
     /** ADR 0011 section 1: always 5, factor order. */
@@ -85,13 +84,6 @@ data class AllInLineReasonResponse(
     override val code: String, override val effect: String, override val cap: String?,
 ) : ReasonResponse
 
-/** `workout`, `response` and `route` are exactly the members of `GET /api/workouts/{id}` (same mappers). */
-data class LastWorkoutResponse(
-    val workout: WorkoutDetailHeaderResponse,
-    val response: WorkoutResponseSectionResponse,
-    val route: RouteResponse?,
-)
-
 data class PainPatternsResponse(val minObservations: Int, val parts: List<PartPatternsResponse>)
 
 data class PartHeadlineResponse(val worse: String?, val better: String?)
@@ -123,20 +115,16 @@ data class PatternResponse(
     val observations: List<PatternObservationResponse>,
 )
 
-fun Home.toResponse(): HomeResponse {
-    val detail = lastWorkout?.detail?.toResponse()
-    return HomeResponse(
-        date = date,
-        lastSyncedAt = lastSyncedAt,
-        checkin = checkin?.toResponse(),
-        body = body.toResponse(),
-        call = call.toResponse(),
-        lastWorkout = detail?.let { LastWorkoutResponse(it.workout, it.response, it.route) },
-        painPatterns = painPatterns.toResponse(),
-        journal = journal.toResponse(),
-        ranges = ranges.map { KeyedRangeResponse(it.key.name, it.range.status.name, it.range.low, it.range.high, it.range.source?.name, it.range.nightsNeeded) },
-    )
-}
+fun Home.toResponse() = HomeResponse(
+    date = date,
+    lastSyncedAt = lastSyncedAt,
+    checkin = checkin?.toResponse(),
+    body = body.toResponse(),
+    call = call.toResponse(),
+    painPatterns = painPatterns.toResponse(),
+    journal = journal.toResponse(),
+    ranges = ranges.map { KeyedRangeResponse(it.key.name, it.range.status.name, it.range.low, it.range.high, it.range.source?.name, it.range.nightsNeeded) },
+)
 
 internal fun Call.toResponse() = CallResponse(status.name, level?.name, reasons.map { it.toResponse() }, signs.map { it.toResponse() }, basis.name)
 

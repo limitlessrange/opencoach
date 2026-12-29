@@ -1,8 +1,11 @@
 package dev.opencoach.core.insights
 
+import dev.opencoach.core.effect.ChanceRule
+import dev.opencoach.core.effect.Counts
 import dev.opencoach.core.effect.EffectSeries
 import dev.opencoach.core.effect.EffectStats
 import dev.opencoach.core.effect.Observation
+import dev.opencoach.core.effect.PatternChance.Reading
 import dev.opencoach.core.effect.Strength
 import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.model.UserId
@@ -19,7 +22,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlin.math.abs
 
 /**
  * The effect cards of ADR 0008 §1. Pure computation: one read of the sessions, one of the daily values (only the
@@ -91,6 +93,10 @@ class InsightsService(
     private class Grp(val key: GroupKey, val facts: List<Fact>, val aggs: List<Agg>) {
         fun toGroup() = EffectGroup(key, facts.size, aggs.map { it.toEffect() })
         fun agg(m: EffectMetric) = aggs.first { it.metric == m }
+
+        /** The metrics that meet the sample rule here, in metric order. */
+        fun usable(): List<EffectMetric> = aggs.filter { it.effectSd != null }.map { it.metric }
+        fun effectSd(m: EffectMetric): Double = agg(m).effectSd ?: 0.0
     }
 
     private inner class Computation(sessions: List<InsightSession>, private val series: EffectSeries, private val today: LocalDate) {
@@ -199,24 +205,39 @@ class InsightsService(
 
         private fun valence(metric: EffectMetric, effectSd: Double): Valence? = EffectStats.valence(metric.betterWhenUp, effectSd)
 
-        private fun headlineOf(agg: Agg): Headline {
-            val sd = agg.effectSd ?: 0.0
-            return Headline(agg.metric, Rounding.round(agg.delta ?: 0.0, 1), Rounding.round(sd, 1), valence(agg.metric, sd))
+        /**
+         * What a card says of its groups (ADR 0008 amendment #337 point 2): [metric] is the counting one with the largest shown effect and the card is CLEAR,
+         * or none counts and it is the one the card always named, without a valence.
+         */
+        private inner class Finding(val metric: EffectMetric, counting: Map<EffectMetric, Counts>) {
+            val clear = metric in counting
+            val strength = if (clear) Strength.CLEAR else Strength.SMALL
+            val fixedDays = counting[metric] == Counts.ON_FIXED_DAYS
+
+            fun headline(delta: Double?, effectSd: Double) = Headline(
+                metric, Rounding.round(delta ?: 0.0, 1), Rounding.round(effectSd, 1), if (clear) valence(metric, effectSd) else null,
+            )
+
+            fun headline(agg: Agg) = headline(agg.delta, agg.effectSd ?: 0.0)
         }
 
-        private fun strengthOf(effectSd: Double) = if (EffectStats.isClear(effectSd)) Strength.CLEAR else Strength.SMALL
-
-        private fun largestFirst(candidates: List<Pair<EffectMetric, Double>>): EffectMetric? {
-            var best: Pair<EffectMetric, Double>? = null
-            for (c in candidates.sortedBy { it.first.ordinal }) {
-                if (best == null || c.second > best.second) best = c
-            }
-            return best?.first
+        /** The finding of the metrics in [usable], those that meet the card's sample rule; null when there are none. */
+        private fun finding(
+            usable: List<EffectMetric>, shown: (EffectMetric) -> Double, with: Collection<LocalDate>, without: Collection<LocalDate>,
+        ): Finding? {
+            val counting = ChanceRule.counting(usable, shown, { readings(it, with) }, { readings(it, without) })
+            return EffectStats.bestMetric(counting.keys.toList().ifEmpty { usable }, shown)?.let { Finding(it, counting) }
         }
 
-        /** The metric with the largest |effectSd| among those with one; the first in metric order on a tie. */
-        private fun bestByAbsSd(g: Grp): EffectMetric? =
-            largestFirst(g.aggs.filter { it.effectSd != null }.map { it.metric to abs(it.effectSd ?: 0.0) })
+        /** One reading per morning, also when two sessions share it. */
+        private fun readings(metric: EffectMetric, mornings: Collection<LocalDate>): List<Reading> =
+            mornings.distinct().mapNotNull { morning -> observation(metric, morning)?.let { Reading(morning, it.z) } }
+
+        /** The mornings a type is compared with: from its first one to today, without the first morning of any session of the type, eligible or not. */
+        private fun otherMornings(all: List<Fact>): List<LocalDate> {
+            val own = all.map { it.morning1 }.toSet()
+            return generateSequence(own.min()) { it.plusDays(1) }.takeWhile { it <= today }.filter { it !in own }.toList()
+        }
 
         private fun cardSessions(listed: List<Pair<Fact, GroupKey?>>) =
             listed.sortedWith(compareByDescending<Pair<Fact, GroupKey?>> { it.first.session.startTime }.thenByDescending { it.first.session.id })
@@ -226,7 +247,7 @@ class InsightsService(
             InsightCard(
                 "$kind:$type", kind, type, CardStatus.NOT_ENOUGH_DATA, null,
                 EffectMetric.entries.maxOf { m -> groups.minOf { it.agg(m).sampleSize } },
-                excluded, null, null, groups.map { it.toGroup() }, sessions,
+                excluded, null, null, groups.map { it.toGroup() }, sessions, fixedDays = false,
             )
 
         // --- cards ---
@@ -237,12 +258,12 @@ class InsightsService(
             val g = group(GroupKey.ALL, eligible) { it.morning1 }
             val sessions = cardSessions(eligible.map { it to null })
             val excluded = all.count { it.morning1 <= today && it.overlap1 }
-            val best = bestByAbsSd(g)
+            val finding = finding(g.usable(), { g.effectSd(it) }, eligible.map { it.morning1 }, otherMornings(all))
                 ?: return notEnough(CardKind.TYPE, type, excluded, listOf(g), sessions)
-            val agg = g.agg(best)
+            val agg = g.agg(finding.metric)
             return InsightCard(
-                "${CardKind.TYPE}:$type", CardKind.TYPE, type, CardStatus.OK, strengthOf(agg.effectSd ?: 0.0), agg.sampleSize,
-                excluded, headlineOf(agg), null, listOf(g.toGroup()), sessions,
+                "${CardKind.TYPE}:$type", CardKind.TYPE, type, CardStatus.OK, finding.strength, agg.sampleSize,
+                excluded, finding.headline(agg), null, listOf(g.toGroup()), sessions, finding.fixedDays,
             )
         }
 
@@ -253,28 +274,31 @@ class InsightsService(
             val g2 = group(GroupKey.MORNING_2, eligible) { it.morning2 }
             val sessions = cardSessions(eligible.map { it to null })
             val excluded = all.count { it.morning2 <= today && it.overlap2 }
-            val usable = EffectMetric.entries.filter { g1.agg(it).effectSd != null && g2.agg(it).effectSd != null }
-            if (usable.isEmpty()) return notEnough(CardKind.RECOVERY, type, excluded, listOf(g1, g2), sessions)
-            val worst = usable.minBy { signed(it, g1.agg(it).effectSd ?: 0.0) }
             // I11: only metrics meeting the RECOVERY sample rule (>= 5 at both mornings) count, like the headline.
+            val usable = g1.usable().filter { it in g2.usable() }
+            if (usable.isEmpty()) return notEnough(CardKind.RECOVERY, type, excluded, listOf(g1, g2), sessions)
+            val dips = usable.filter { belowNormal(g1, it) }
+            val mornings = eligible.map { it.morning1 }
+            val others = otherMornings(all)
+            val counting = ChanceRule.counting(dips, { g1.effectSd(it) }, { readings(it, mornings) }, { readings(it, others) })
+            val finding = Finding(counting.keys.ifEmpty { usable }.minBy { signed(it, g1.effectSd(it)) }, counting)
+            // Point 4: a metric that never proved a dip at morning 1 says nothing about morning 2.
             val recovered = when {
-                !belowNormal(g1, usable) -> RecoveredBy.MORNING_1
-                !belowNormal(g2, usable) -> RecoveredBy.MORNING_2
+                counting.isEmpty() -> RecoveredBy.MORNING_1
+                counting.keys.none { belowNormal(g2, it) } -> RecoveredBy.MORNING_2
                 else -> RecoveredBy.NOT_WITHIN_2
             }
             return InsightCard(
-                "${CardKind.RECOVERY}:$type", CardKind.RECOVERY, type, CardStatus.OK,
-                if (recovered == RecoveredBy.MORNING_1) Strength.SMALL else Strength.CLEAR,
-                minOf(g1.agg(worst).sampleSize, g2.agg(worst).sampleSize), excluded,
-                headlineOf(g1.agg(worst)), recovered, listOf(g1.toGroup(), g2.toGroup()), sessions,
+                "${CardKind.RECOVERY}:$type", CardKind.RECOVERY, type, CardStatus.OK, finding.strength,
+                minOf(g1.agg(finding.metric).sampleSize, g2.agg(finding.metric).sampleSize), excluded,
+                finding.headline(g1.agg(finding.metric)), recovered, listOf(g1.toGroup(), g2.toGroup()), sessions, finding.fixedDays,
             )
         }
 
         /** Better direction positive; `+ 0.0` turns -0.0 into 0.0 so ties compare equal. */
         private fun signed(metric: EffectMetric, effectSd: Double) = (if (metric.betterWhenUp) effectSd else -effectSd) + 0.0
 
-        private fun belowNormal(g: Grp, metrics: List<EffectMetric>): Boolean =
-            metrics.any { m -> g.agg(m).effectSd?.let { valence(m, it) == Valence.WORSE } == true }
+        private fun belowNormal(g: Grp, metric: EffectMetric): Boolean = valence(metric, g.effectSd(metric)) == Valence.WORSE
 
         private fun timeOfDayCard(type: String, all: List<Fact>): InsightCard? {
             val morning = all.filter { it.eligible1 && it.localTime < NOON }
@@ -284,17 +308,15 @@ class InsightsService(
             val ge = group(GroupKey.EVENING, evening) { it.morning1 }
             val sessions = cardSessions(morning.map { it to GroupKey.MORNING } + evening.map { it to GroupKey.EVENING })
             val excluded = all.count { it.morning1 <= today && it.overlap1 && (it.localTime < NOON || it.localTime >= EVENING_START) }
-            val usable = EffectMetric.entries.filter { gm.agg(it).effectSd != null && ge.agg(it).effectSd != null }
-            fun diff(m: EffectMetric) = (ge.agg(m).effectSd ?: 0.0) - (gm.agg(m).effectSd ?: 0.0)
-            val best = largestFirst(usable.map { it to abs(diff(it)) })
+            fun diff(m: EffectMetric) = ge.effectSd(m) - gm.effectSd(m)
+            val finding = finding(gm.usable().filter { it in ge.usable() }, ::diff, evening.map { it.morning1 }, morning.map { it.morning1 })
                 ?: return notEnough(CardKind.TIME_OF_DAY, type, excluded, listOf(gm, ge), sessions)
-            val sd = diff(best)
+            val best = finding.metric
             val delta = (ge.agg(best).delta ?: 0.0) - (gm.agg(best).delta ?: 0.0)
             return InsightCard(
-                "${CardKind.TIME_OF_DAY}:$type", CardKind.TIME_OF_DAY, type, CardStatus.OK, strengthOf(sd),
+                "${CardKind.TIME_OF_DAY}:$type", CardKind.TIME_OF_DAY, type, CardStatus.OK, finding.strength,
                 minOf(gm.agg(best).sampleSize, ge.agg(best).sampleSize), excluded,
-                Headline(best, Rounding.round(delta, 1), Rounding.round(sd, 1), valence(best, sd)),
-                null, listOf(gm.toGroup(), ge.toGroup()), sessions,
+                finding.headline(delta, diff(best)), null, listOf(gm.toGroup(), ge.toGroup()), sessions, finding.fixedDays,
             )
         }
 
@@ -306,22 +328,21 @@ class InsightsService(
             val gs = group(GroupKey.SINGLE, single) { it.morning1 }
             val sessions = cardSessions(b2b.map { it to GroupKey.BACK_TO_BACK } + single.map { it to GroupKey.SINGLE })
             val excluded = all.count { it.morning1 <= today && it.overlap1 }
-            val best = bestByAbsSd(gb)
+            val finding = finding(gb.usable(), { gb.effectSd(it) }, b2b.map { it.morning1 }, single.map { it.morning1 })
                 ?: return InsightCard(
                     "${CardKind.BACK_TO_BACK}:$type", CardKind.BACK_TO_BACK, type, CardStatus.NOT_ENOUGH_DATA, null,
-                    gb.aggs.maxOf { it.sampleSize }, excluded, null, null, listOf(gb.toGroup(), gs.toGroup()), sessions,
+                    gb.aggs.maxOf { it.sampleSize }, excluded, null, null, listOf(gb.toGroup(), gs.toGroup()), sessions, fixedDays = false,
                 )
-            val agg = gb.agg(best)
+            val agg = gb.agg(finding.metric)
             return InsightCard(
-                "${CardKind.BACK_TO_BACK}:$type", CardKind.BACK_TO_BACK, type, CardStatus.OK, strengthOf(agg.effectSd ?: 0.0),
-                agg.sampleSize, excluded, headlineOf(agg), null, listOf(gb.toGroup(), gs.toGroup()), sessions,
+                "${CardKind.BACK_TO_BACK}:$type", CardKind.BACK_TO_BACK, type, CardStatus.OK, finding.strength,
+                agg.sampleSize, excluded, finding.headline(agg), null, listOf(gb.toGroup(), gs.toGroup()), sessions, finding.fixedDays,
             )
         }
     }
 
     companion object {
         const val MIN_SESSIONS = EffectStats.MIN_OBSERVATIONS
-        const val CLEAR_THRESHOLD = EffectStats.CLEAR_THRESHOLD
         private const val BASELINE_SPAN_DAYS = EffectStats.BASELINE_SPAN_DAYS
         private val NOON: LocalTime = LocalTime.NOON
         private val EVENING_START: LocalTime = LocalTime.of(17, 0)

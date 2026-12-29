@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.body.BodyMap
@@ -57,8 +57,17 @@ class BoldTextGrowsSnapshotTest {
 
     @Test fun `the week list of Verloop`() =
         check(Snapshots.render("days", "days", listOf(Variant("iphone-long-ax5", 393, 12000, ax5 = true), Variant("320-long-ax5", 320, 14000, ax5 = true))))
-    @Test fun `Wat werkt, the evidence of one card with its table`() =
-        check(Snapshots.render("insights-effect", "insights", phone(2400, 12000), detail = "TYPE:basketball"))
+    @Test fun `Wat werkt, the evidence of one card with its table`() {
+        val said = mutableListOf<String>()
+        fun read(n: androidx.compose.ui.semantics.SemanticsNode) {
+            said += n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text }
+            said += n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty()
+            n.children.forEach(::read)
+        }
+        check(Snapshots.render("insights-effect", "insights", phone(2400, 12000), detail = "TYPE:basketball", inspect = { scene -> scene.semanticsOwners.forEach { read(it.unmergedRootSemanticsNode) } }))
+        // #145's neighbour (R5 nit 6): the back link of an opened effect names its page, like every other back link.
+        assertTrue(said.none { "Terug" in it } && said.count { "Wat werkt" in it } >= 2, said.filter { "Wat werkt" in it || "Terug" in it }.toString())
+    }
 
     @Test fun `Week on an iPad with the ledger`() =
         check(Snapshots.render("week-ipad", "week", listOf(Variant("1180", 1180, 1500), Variant("1180-ax5", 1180, 9000, ax5 = true)), auth = AuthState.Ready))
@@ -87,7 +96,8 @@ class BoldTextGrowsSnapshotTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     private fun bare(screen: String, v: Variant, content: @androidx.compose.runtime.Composable () -> Unit): File {
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, screen))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             GcTheme(regular = false, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else null) {
                 CompositionLocalProvider(LocalLang provides lang, LocalRegular provides false) {
                     Box(Modifier.fillMaxSize().background(Gc.colors.bg)) { Column(Modifier.padding(16.dp)) { content() } }

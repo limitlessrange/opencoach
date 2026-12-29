@@ -51,6 +51,10 @@ internal class ProgressRecorder(
             bodyBatteryCharged = summary.bodyBatteryCharged,
             bodyBatteryDrained = summary.bodyBatteryDrained,
             bodyBatteryLatest = summary.bodyBatteryLatest,
+            stressRestSeconds = summary.stressRestSeconds,
+            stressLowSeconds = summary.stressLowSeconds,
+            stressMediumSeconds = summary.stressMediumSeconds,
+            stressHighSeconds = summary.stressHighSeconds,
         )
         val previous = repository.latest(userId, today)
         // observedAt is not compared: identical values carry no information (the watch has not synced in between).

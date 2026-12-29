@@ -10,11 +10,9 @@ import { WeekView } from "@/components/status/WeekView";
 import { AllNumbersView } from "@/components/status/AllNumbersView";
 import { StrengthView } from "@/components/strength/StrengthView";
 import type { CallReason, PerformingWeek, Status, Strength, WeekEvidence } from "@/lib/api";
-import { reasonText } from "@/lib/call";
 import { dictionaries, setActiveLang, type Lang } from "@/lib/i18n";
 import { becauseLine, plain } from "@/lib/status";
 import { advicePreview } from "@/lib/strength";
-import { v2Reason } from "@/lib/v2";
 import { effectiveWeek, evidenceRows, signalPhrase, weekSentence, weekTail, weekWord } from "@/lib/week";
 import earlyWatch from "../fixtures/adr0020/status-early-watch.json";
 import fitter from "../fixtures/adr0020/status-fitter.json";
@@ -259,7 +257,7 @@ describe.each(["nl", "en"] as const)("the page /presteren/week (D28), %s", (lang
     const rhr = document.querySelector('[data-signal="RESTING_HR"]') as HTMLElement;
     expect(rhr.querySelector(".v4-evm")?.textContent).toBe("−");
     expect(rhr.querySelector(".v4-evp")).toHaveTextContent(lang === "nl" ? "richting voorzichtig" : "toward careful");
-    expect(rhr.querySelector(".v4-evt")).toHaveTextContent(lang === "nl" ? "gemiddeld 59,3 bpm over 4 weken, de 4 weken ervoor 54,1" : "59.3 bpm on average over 4 weeks, 54.1 the 4 weeks before");
+    expect(rhr.querySelector(".v4-evt")).toHaveTextContent(lang === "nl" ? "gemiddeld 59,6 bpm over 4 weken, de 4 weken ervoor 54,7" : "59.6 bpm on average over 4 weeks, 54.7 the 4 weeks before");
     const load = document.querySelector('[data-signal="LOAD"]') as HTMLElement;
     expect(load.querySelector(".v4-evt")).toHaveTextContent(lang === "nl" ? "1,41× je gemiddelde week, telt boven 1,3×" : "1.41× your average week, counts above 1.3×");
     expect(load.querySelector(".v4-evd")).toHaveTextContent(lang === "nl" ? "1.490 in 7 dagen, 1.057 in een gemiddelde week" : "1,490 in 7 days, 1,057 in an average week");
@@ -494,25 +492,7 @@ describe.each(["nl", "en"] as const)("Verloop: the week's word (D29), %s", (lang
   });
 });
 
-describe.each(["nl", "en"] as const)("call reasons WEEK_CAREFUL / WEEK_FITTER and the because mover, %s", (lang) => {
-  const ctx = { level: "NORMAL" as const, today: "2026-11-29" };
-  const careful = (early: boolean): CallReason => ({ code: "WEEK_CAREFUL", effect: "LIMITS", cap: "NORMAL", early, signals: ["RESTING_HR", "LOAD"] });
-  const fit: CallReason = { code: "WEEK_FITTER", effect: "SUPPORTS", cap: null, signals: ["VO2_MAX", "HRV"] };
-
-  it("lead + (signals), no full stop; early names its own window", () => {
-    setActiveLang(lang);
-    expect(reasonText(careful(false), ctx)).toBe(lang === "nl" ? "Pas deze week op jezelf (hogere rusthartslag en veel belasting)" : "Take it easier this week (higher resting heart rate and a lot of load)");
-    expect(reasonText(careful(true), ctx)).toBe(lang === "nl" ? "Je laatste 7 dagen: pas op jezelf (hogere rusthartslag en veel belasting)" : "Your last 7 days: take it easier (higher resting heart rate and a lot of load)");
-    expect(reasonText(fit, ctx)).toBe(lang === "nl" ? "Je wordt fitter (hogere VO2 max en hogere HRV)" : "You're getting fitter (higher VO2 max and higher HRV)");
-  });
-
-  it("a reason without signals has no brackets; the v2 row has no metric mark", () => {
-    setActiveLang(lang);
-    const bare: CallReason = { code: "WEEK_CAREFUL", effect: "LIMITS", cap: "NORMAL", early: false, signals: [] };
-    expect(reasonText(bare, ctx)).toBe(lang === "nl" ? "Pas deze week op jezelf" : "Take it easier this week");
-    expect(v2Reason(careful(false), ctx, undefined)).toMatchObject({ metric: null, body: false });
-  });
-
+describe.each(["nl", "en"] as const)("the because mover with the week reasons, %s", (lang) => {
   it("the because line names the window, not the signals (settled: 'je laatste weken', early: 'je laatste dagen')", () => {
     setActiveLang(lang);
     const t = dictionaries[lang].status;

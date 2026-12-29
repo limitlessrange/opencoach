@@ -18,6 +18,7 @@ import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
 import dev.opencoach.core.onboarding.StoredFunctions
+import dev.opencoach.core.plan.port.MealieRecipe
 import dev.opencoach.core.shared.ModelMessage
 import dev.opencoach.core.shared.ModelReply
 import dev.opencoach.core.shared.ModelRequest
@@ -91,9 +92,10 @@ class CoachContextFunctionsTest {
         it.enable()
     }
 
-    private fun captured(f: ActiveFunctions, m: GarminMode, kind: Kind): ModelRequest {
+    private fun captured(f: ActiveFunctions, m: GarminMode, kind: Kind, recipes: List<MealieRecipe>? = null): ModelRequest {
         val model = FakeLanguageModel(ModelStatus.AVAILABLE) { _, _ -> ModelReply(if (kind == Kind.PLANNER) "{}" else "ok", emptyList(), ModelStop.END) }
         val w = world(model)
+        recipes?.let { w.recipes.recipes = it }
         val contexts = w.scopedContexts(f, m)
         when (kind) {
             Kind.CHAT -> {
@@ -180,6 +182,30 @@ class CoachContextFunctionsTest {
         // The prompt rules: one for the off functions, one for no Garmin, none otherwise.
         assertThat(request.system.contains(PlannerPrompts.FUNCTIONS_OFF_RULE)).describedAs("functions-off rule").isEqualTo(off.isNotEmpty())
         assertThat(request.system.contains(PlannerPrompts.NO_GARMIN_RULE)).describedAs("no-Garmin rule").isEqualTo(m != GarminMode.CONNECTED)
+    }
+
+    @Test
+    fun `of 150 recipes the chat and the note send 20 and say how many are left out, the planner sends them all`() {
+        val many = (1..150).map { MealieRecipe("3f2b8c1e-0000-4000-8000-${"%012d".format(it)}", "r-$it", "Pasta met geroosterde groente $it", listOf("diner", "vegetarisch"), 540.0) }
+        fun sent(kind: Kind) = contextOf(captured(ActiveFunctions.ALL_ON, GarminMode.CONNECTED, kind, many), kind)
+        fun count(context: Map<String, Any?>) = (context["recipes"] as List<*>).size
+
+        for (kind in listOf(Kind.CHAT, Kind.NOTE)) {
+            assertThat(count(sent(kind))).describedAs("$kind").isEqualTo(20)
+            assertThat((sent(kind)["recipesNotListed"] as Number).toInt()).describedAs("$kind").isEqualTo(130)
+            // The list is in name order: the 20 are spread over it, not the ones that start with an A.
+            val places = (sent(kind)["recipes"] as List<*>).map { ((it as Map<*, *>)["name"] as String).substringAfterLast(' ').toInt() }
+            assertThat(places.zipWithNext { a, b -> b - a }).describedAs("$kind: steps").allMatch { it in 7..8 }
+            assertThat(places.last()).describedAs("$kind: the last one").isGreaterThan(140)
+        }
+        assertThat(count(sent(Kind.PLANNER))).isEqualTo(150)
+        assertThat(sent(Kind.PLANNER)).doesNotContainKey("recipesNotListed")
+        // Issue 226: the measure. Input tokens are about a quarter of the characters.
+        val saved = MiniJson.write(sent(Kind.PLANNER)["recipes"]).length - MiniJson.write(sent(Kind.CHAT)["recipes"]).length
+        assertThat(saved).isGreaterThan(17_000)
+        // 20 or fewer: all of them and no word about others; with Eten off neither key.
+        assertThat(contextOf(captured(ActiveFunctions.ALL_ON, GarminMode.CONNECTED, Kind.CHAT, many.take(20)), Kind.CHAT)).doesNotContainKey("recipesNotListed")
+        assertThat(contextOf(captured(ActiveFunctions(week = true, food = false, weight = true), GarminMode.CONNECTED, Kind.CHAT, many), Kind.CHAT)).doesNotContainKeys("recipes", "recipesNotListed")
     }
 
     @TestFactory

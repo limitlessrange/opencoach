@@ -20,8 +20,8 @@ const dayWith = (nova: Partial<NovaDay> | null): Pick<FoodDay, "nova"> => ({
 
 describe("the ADR 0042 fixtures decode into the client types", () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".json")).sort();
-  it("lists the eight fixture files", () => {
-    expect(files).toEqual(["entry-patch-nova-clear.json", "entry-patch-nova.json", "entry-post-estimate.json", "entry.json", "estimate-photo.json", "food-day-full.json", "food-day-none-known.json", "food-day-partial.json"]);
+  it("lists the nine fixture files", () => {
+    expect(files).toEqual(["entry-patch-nova-clear.json", "entry-patch-nova.json", "entry-post-estimate.json", "entry.json", "estimate-photo.json", "food-day-full.json", "food-day-none-known.json", "food-day-partial.json", "product.json"]);
   });
   it("every nova object is {group 1..4, source} and every day block has the seven keys", () => {
     const walk = (node: unknown, file: string): void => {

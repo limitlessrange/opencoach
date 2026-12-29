@@ -158,7 +158,7 @@ export function FeedbackForm() {
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- an in-memory data URL, never a network image */}
                 <img className="fb-thumb" src={previewSrc(shot)} alt={w["feedback.screenshot.alt"]} />
-                <button type="button" className="wk-textbtn" disabled={sending} onClick={() => setShot(null)}>
+                <button type="button" className="wk-textbtn wk-del" disabled={sending} onClick={() => setShot(null)}>
                   {w["feedback.screenshot.remove"]}
                 </button>
               </>

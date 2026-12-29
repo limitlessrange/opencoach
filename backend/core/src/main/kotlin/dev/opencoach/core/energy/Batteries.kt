@@ -2,6 +2,7 @@ package dev.opencoach.core.energy
 
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.energy.port.BatteryRepository
+import dev.opencoach.core.energy.port.ExerciseRepository
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.shared.TransactionRunner
 import java.math.BigDecimal
@@ -52,12 +53,6 @@ object BatteryRules {
     const val ANSWER_MIN = 0
     const val ANSWER_MAX = 4
 
-    /** Statements per date (3 per part). */
-    const val ITEMS_PER_DAY = 9
-
-    /** The nine statements plus the over-limit question. */
-    const val TOTAL = 10
-
     /** A part's score needs this many of its three statements answered. */
     const val SCORE_MIN_ANSWERS = 2
 
@@ -67,7 +62,7 @@ object BatteryRules {
 
 /**
  * ADR 0035 section 1.3, rule version 1: `group = floorMod(epochDay, 3)`, 0 = A, 1 = B, 2 = C, the same group for all parts. Pure: no Clock, no zone;
- * the date is the one being answered. A later rule is a dated amendment that keeps this one for earlier dates.
+ * the date is the one being answered. A later rule is a dated amendment that keeps this one for earlier dates. The list is long on purpose (section 11.17).
  */
 object BatteryRotation {
     private const val GROUPS = 3
@@ -99,14 +94,15 @@ class StoredBatteryDay(val overLimit: Boolean?, val updatedAt: Instant, val answ
     override fun toString(): String = "StoredBatteryDay(redacted)"
 }
 
-/** One of the date's nine statements with its stored answer (null = not answered). Redacted in [toString]. */
+/** One of the date's statements with its stored answer (null = not answered). Redacted in [toString]. */
 data class BatteryItemState(val item: BatteryItem, val answer: Int?) {
     override fun toString(): String = "BatteryItemState(redacted)"
 }
 
 /**
- * The `batteries` object of the day response and of the PUT's 200 (ADR 0035 section 5.3): the date's nine statements in screen order, the three
- * part scores, [answered] (stored answers plus one when the over-limit answer is given), [total] 10, [complete] (all three scores present).
+ * The `batteries` object of the day response and of the PUT's 200 (ADR 0035 section 5.3): the date's nine statements in screen order, the three part
+ * scores, [answered] (stored answers plus one when the over-limit answer is given), [total] (the statements plus the over-limit question: 10),
+ * [complete] (all three scores present).
  */
 class BatteryDay(
     val editable: Boolean,
@@ -117,11 +113,16 @@ class BatteryDay(
     val total: Int,
     val complete: Boolean,
     val updatedAt: Instant?,
+    /** ADR 0035 section 12.5: the small suggestion served now; only ever set for today (by [ExerciseService] and [BatteryService]), null = left out. */
+    val exercise: ServedExercise? = null,
 ) {
     override fun toString(): String = "BatteryDay(redacted)"
 
+    fun withExercise(served: ServedExercise?): BatteryDay =
+        BatteryDay(editable, items, scores, overLimit, answered, total, complete, updatedAt, served)
+
     companion object {
-        /** [date]'s nine statements with what is [stored]; [editable] is whether the date is today or yesterday. */
+        /** [date]'s statements with what is [stored]; [editable] is whether the date is today or yesterday. */
         fun of(date: LocalDate, stored: StoredBatteryDay?, editable: Boolean): BatteryDay {
             val items = BatteryRotation.itemsFor(date).map { BatteryItemState(it, stored?.answers?.get(it)) }
             val scores = Battery.entries.associateWith { part -> BatteryScore.of(items.filter { it.item.battery == part }.mapNotNull { it.answer }) }
@@ -132,7 +133,7 @@ class BatteryDay(
                 scores = scores,
                 overLimit = stored?.overLimit,
                 answered = answers + if (stored?.overLimit != null) 1 else 0,
-                total = BatteryRules.TOTAL,
+                total = items.size + 1,
                 complete = scores.values.all { it != null },
                 updatedAt = stored?.updatedAt,
             )
@@ -161,6 +162,7 @@ class InvalidBatteryException(val field: String) : RuntimeException("The batteri
 class BatteryService(
     private val settings: EnergySettingsService,
     private val batteries: BatteryRepository,
+    private val exercises: ExerciseRepository,
     private val transactions: TransactionRunner,
     private val clock: Clock,
     private val zone: ZoneId,
@@ -168,7 +170,7 @@ class BatteryService(
     /** @throws EnergyConsentRequiredException @throws InvalidBatteryException */
     fun save(userId: UserId, date: String, input: BatteryInput): BatteryDay = transactions.run {
         batteries.lockWrites(userId) // the lock BEFORE the consent: a save queued behind a wipe re-reads the consent once the wipe has committed
-        settings.requireConsent(userId)
+        val consent = settings.requireConsent(userId)
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, zone)
         val day = editableDate(date, today)
@@ -190,8 +192,12 @@ class BatteryService(
                 else -> throw InvalidBatteryException("overLimit")
             }
         }
-        if (changes.isNotEmpty() || overLimit !is Patch.Absent) apply(userId, day, changes, overLimit, now)
-        BatteryDay.of(day, batteries.find(userId, day), editable = true)
+        val written = changes.isNotEmpty() || overLimit !is Patch.Absent
+        if (written) apply(userId, day, changes, overLimit, now)
+        val saved = BatteryDay.of(day, batteries.find(userId, day), editable = true)
+        if (day != today) return@run saved // a save for yesterday never touches the exercise and never serves one (section 12.4, 12.5)
+        if (written) ExerciseRules.onAnswers(exercises.find(userId), today, consent.exercises, saved)?.let { exercises.save(userId, it, now) }
+        saved.withExercise(ExerciseRules.served(exercises.find(userId), today, consent.exercises, saved))
     }
 
     private fun apply(userId: UserId, day: LocalDate, changes: List<Pair<BatteryItem, Int?>>, overLimit: Patch<Boolean?>, now: Instant) {

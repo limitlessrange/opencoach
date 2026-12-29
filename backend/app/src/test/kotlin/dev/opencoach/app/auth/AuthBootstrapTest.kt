@@ -126,11 +126,13 @@ class AuthBootstrapTest {
             .afterSingletonsInstantiated()
 
     @Test
-    fun `the environment admin created on an empty table is reported ready, once`() {
+    fun `the environment admin created on an empty table is reported ready, and again on every later start`() {
         bootstrapReady(enabled = true)
-        bootstrapReady(enabled = true)
-
         assertThat(ready).containsExactly(repo.users.single().id)
+
+        // Issue 279: the server may have stopped before the first report wrote its rows.
+        bootstrapReady(enabled = true)
+        assertThat(ready).containsExactly(repo.users.single().id, repo.users.single().id)
     }
 
     @Test

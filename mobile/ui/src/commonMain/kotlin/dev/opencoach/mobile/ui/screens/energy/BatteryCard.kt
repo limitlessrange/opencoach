@@ -64,7 +64,13 @@ import dev.opencoach.mobile.i18n.batteries
 import dev.opencoach.mobile.i18n.energy
 import dev.opencoach.mobile.state.CheckFlow
 import dev.opencoach.mobile.state.EnergyDayStore
+import dev.opencoach.mobile.state.RemindFocus
 import dev.opencoach.mobile.text.AnswerLook
+import dev.opencoach.mobile.text.BatteryRemind
+import dev.opencoach.mobile.text.BatterySmall
+import dev.opencoach.mobile.text.SmallFocusTarget
+import dev.opencoach.mobile.state.RemindMove
+import dev.opencoach.mobile.text.RemindPlan
 import dev.opencoach.mobile.text.BatteryCardPlan
 import dev.opencoach.mobile.text.BatteryScreen
 import dev.opencoach.mobile.text.BatteryShown
@@ -74,9 +80,21 @@ import dev.opencoach.mobile.text.ScoreRow
 import dev.opencoach.mobile.text.StepSlot
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.Hairline
+import dev.opencoach.mobile.ui.components.RuledText
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.TextWithGlyph
+import dev.opencoach.mobile.ui.icons.GcIcons
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import dev.opencoach.mobile.state.FocusRule
+import dev.opencoach.mobile.state.RemindHolder
 import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -88,7 +106,9 @@ internal object BatteryTags {
     const val ROWS = "battery-rows"
     const val ALERT = "battery-alert"
     const val OLD = "battery-old"
+    const val OLD_LINE = "battery-old-line"
     const val EXPLAIN = "battery-explain"
+    const val EXPLAIN_SMALL = "battery-explain-small"
     const val FLOW = "battery-flow"
     const val PROGRESS = "battery-progress"
     const val CLOSE = "battery-close"
@@ -98,6 +118,14 @@ internal object BatteryTags {
     const val RETRY = "battery-retry"
     const val TALLY = "battery-tally"
     const val HINT = "battery-hint"
+    const val REMIND = "battery-remind"
+    const val REMIND_RULE = "battery-remind-rule"
+    const val REMIND_SUB = "battery-remind-sub"
+    const val REMIND_YES = "battery-remind-yes"
+    const val REMIND_NO = "battery-remind-no"
+    const val REMIND_FAIL = "battery-remind-fail"
+    const val REMIND_RETRY = "battery-remind-retry"
+    const val REMIND_LINE = "battery-remind-line"
     fun answer(i: Int) = "battery-answer-$i"
     fun row(part: String) = "battery-row-$part"
 }
@@ -107,7 +135,17 @@ internal object BatteryTags {
  * the focus target after the flow closes ([EnergyDayStore.headingFocus]).
  */
 @Composable
-internal fun BatteryCard(store: EnergyDayStore, day: EnergyDay, yesterday: Boolean) {
+internal fun BatteryCard(
+    store: EnergyDayStore, day: EnergyDay, yesterday: Boolean, openMeldingen: () -> Unit = {},
+    /** A sheet of the page itself is open ("Wat deed je?", own activity, a time, a question): an answer to the reminder moves no focus and opens no Meldingen (ADR 0035 point 16). */
+    pageSheetOpen: () -> Boolean = { false },
+    /** Something on the page holds focus (the page's own ledger); false = focus stands on nothing. */
+    pageHasFocus: () -> Boolean = { false },
+    /** The page is on show (the Energie tab is the one in front): what the block of something small moves or scrolls waits for it. */
+    onShow: () -> Boolean = { true },
+    /** The page's scroll, for the block of something small; null = no page (a card alone). */
+    page: PageScroll? = null,
+) {
     val lang = LocalLang.current
     val w = lang.batteries
     val c = Gc.colors
@@ -117,6 +155,66 @@ internal fun BatteryCard(store: EnergyDayStore, day: EnergyDay, yesterday: Boole
     // one-shot: a card made later (the Energie tab again, back from another page, a rotation) starts at the tick it finds and never moves focus
     val seen = remember { store.headingFocus.value }
     LaunchedEffect(focusTick) { if (focusTick > seen) runCatching { heading.requestFocus() } }
+    // the reminder question (ADR 0035 section 11.12): its focus moves and the way to Meldingen are one-shot in the same way
+    val remind by store.remind.collectAsState()
+    val focus = remember { RemindFocusers() }
+    val remindMove by store.remindFocus.collectAsState()
+    val remindSeen = remember { store.remindFocus.value?.n ?: 0 }
+    // Where focus stood: on the block, or on what the block just lost (a block that goes keeps it: its focus left with it); written while composing and by the block's focus callback.
+    val held = remember { RemindHeld() }
+    // something small at a very low score (ADR 0035 section 12.12): its block, and the question that waits while it is there
+    val small by store.small.collectAsState()
+    val smallPlan = BatterySmall.plan(BatterySmall.served(day.batteries, yesterday), small, dateError)
+    val smallFocus = remember { SmallFocusers() }
+    val smallMove by store.smallFocus.collectAsState()
+    val smallSeen = remember { store.smallFocus.value?.n ?: 0 }
+    val smallHeld = remember { RemindHeld() }
+    smallHeld.shown = smallPlan != null
+    val remindPlan = BatteryRemind.plan(remind, day.askReminderAt, yesterday, cardDrawn = day.batteries != null, smallThere = BatterySmall.remindWaits(smallPlan))
+    held.shown = remindPlan != null
+    val pageSheet by rememberUpdatedState(pageSheetOpen)
+    val pageFocus by rememberUpdatedState(pageHasFocus)
+    val shown by rememberUpdatedState(onShow)
+    // quiet: the check or a sheet of the page is open, or the page is not on show. The block moves no focus and scrolls nothing then, also not after it closes (the wish is dropped, not kept)
+    val quiet = { pageSheet() || store.checkFlow.value != null || !shown() }
+    LaunchedEffect(remindMove?.n) {
+        val m = remindMove ?: return@LaunchedEffect
+        if (m.n <= remindSeen) return@LaunchedEffect
+        // after the update that placed the target and let the block go
+        withFrameNanos { }
+        val holder = when { held.focused -> RemindHolder.BLOCK; !pageFocus() -> RemindHolder.NOTHING; else -> RemindHolder.OTHER }
+        // a sheet of the page or the open check: nothing moves (point 16); the move itself does not scroll: "Wat is dit?" stands directly above the block
+        if (!FocusRule.remindMoves(m.move, pageSheet() || store.checkFlow.value != null, holder)) return@LaunchedEffect
+        runCatching { when (m.target) { RemindFocus.YES -> focus.yes; RemindFocus.NO -> focus.no; RemindFocus.LINE -> focus.line; RemindFocus.WHAT -> focus.what }.request() }
+    }
+    // a move of focus inside the block of something small: only on the person's own tap or its answer, only when focus stood on the block or on nothing, and not under a sheet or the check
+    LaunchedEffect(smallMove?.n) {
+        val m = smallMove ?: return@LaunchedEffect
+        if (m.n <= smallSeen) return@LaunchedEffect
+        withFrameNanos { }
+        val holder = when { smallHeld.focused -> RemindHolder.BLOCK; !pageFocus() -> RemindHolder.NOTHING; else -> RemindHolder.OTHER }
+        if (!FocusRule.remindMoves(RemindMove.AFTER_ANSWER, quiet(), holder)) return@LaunchedEffect
+        runCatching {
+            when (val t = m.target) {
+                SmallFocusTarget.Row -> smallFocus.row.request()
+                SmallFocusTarget.Line -> smallFocus.line.requestFocus()
+                is SmallFocusTarget.Verb -> smallFocus.verb(t.a).request()
+            }
+        }
+    }
+    // the block went (corrected, switched off, another device): focus that stood on it goes to "Wat is dit?" (ADR 0035 12.12 table: in the app a focus move to the heading would bring it
+    // into view; "Wat is dit?" stands directly under where the block was), unless quiet
+    val smallThere = smallPlan != null
+    LaunchedEffect(smallThere) {
+        if (smallThere || !smallHeld.focused) return@LaunchedEffect
+        smallHeld.focused = false
+        withFrameNanos { }
+        if (!quiet()) runCatching { focus.what.request() }
+    }
+    val meldingen by store.openMeldingen.collectAsState()
+    val meldingenSeen = remember { store.openMeldingen.value }
+    // an open check does not stop Meldingen, a sheet of the page does
+    LaunchedEffect(meldingen) { if (meldingen > meldingenSeen && !pageSheet()) openMeldingen() }
     val plan = BatteryShown.card(day.batteries, day.check, yesterday, dateError) ?: return
     val b = day.batteries
 
@@ -126,7 +224,7 @@ internal fun BatteryCard(store: EnergyDayStore, day: EnergyDay, yesterday: Boole
         if (b != null) {
             if (plan.intro) Text(w[if (yesterday) "battery.card.introYesterday" else "battery.card.intro"], style = ET.text, color = c.ink)
             if (plan.progress) {
-                // the count and the tally stack: side by side the tenth square is squeezed on a phone
+                // the count and the tally stack: side by side the last square is squeezed on a phone
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
                     Text(BatteryShown.count(lang, b), style = ET.text, color = c.ink)
                     Tally(BatteryShown.tally(b), here = 0)
@@ -137,8 +235,11 @@ internal fun BatteryCard(store: EnergyDayStore, day: EnergyDay, yesterday: Boole
             plan.overLimit?.let { OverLine(it) }
         }
         plan.old?.let { old ->
-            BatteryShown.oldLine(lang, old.level)?.let { OldBlock(it, plan, w["battery.old.note"]) }
+            // The hairline parts the old block from what stands above it in the card; alone in the card it has nothing to part.
+            BatteryShown.oldLine(lang, old.level)?.let { OldBlock(it, plan, w["battery.old.note"], rule = plan.heading || plan.alert || b != null) }
         }
+        // between the over-limit line (and the old answer) and "Aanpassen", a hairline above and below (ADR 0035 section 12.12)
+        smallPlan?.let { SmallBlock(store, it, smallFocus, Modifier.onFocusChanged { s -> if (s.hasFocus) smallHeld.focused = true else if (smallHeld.shown) smallHeld.focused = false }, page, quiet) }
         plan.verb?.let { verb ->
             GcButton(
                 w[if (verb == CardVerb.START) "battery.card.start" else if (verb == CardVerb.RESUME) "battery.card.resume" else "battery.card.change"],
@@ -148,9 +249,81 @@ internal fun BatteryCard(store: EnergyDayStore, day: EnergyDay, yesterday: Boole
                 // "Beginnen" and "Verder" are the heavy outline button (ruling B1); "Aanpassen" a plain text action
                 kind = if (verb == CardVerb.CHANGE) ActionKind.Plain else ActionKind.Secondary,
                 fill = verb != CardVerb.CHANGE,
+                heavy = BatteryShown.heavyOutline(verb),
+                // a verb of a card is not louder than "Beginnen": at an accessibility size it keeps the `button` size (design 973-974)
+                smallLine = verb == CardVerb.CHANGE,
             )
         }
-        if (plan.explain) BatteryExplain()
+        if (plan.explain) BatteryExplain(focus.what, if (BatterySmall.explains(smallPlan)) w["battery.small.explain"] else null)
+        // the last block of the card in every kind of card (ADR 0035 section 11.8); under a rule that is drawn only with it
+        remindPlan?.let {
+            RemindBlock(store, it, focus, openMeldingen, Modifier.onFocusChanged { s -> if (s.hasFocus) held.focused = true else if (held.shown) held.focused = false })
+        }
+    }
+}
+
+/** The places focus can go around the reminder block: a verb, the line, or "Wat is dit?" directly above the block (where it goes when the block goes); the card's heading is the card's own. */
+private class RemindFocusers(val yes: ClickFocus = ClickFocus(), val no: ClickFocus = ClickFocus(), val line: ClickFocus = ClickFocus(), val what: ClickFocus = ClickFocus())
+
+/** Whether focus stood on the reminder block: [focused] is set by the block's focus callback; [shown] says the block is still drawn (a block that went took its focus with it, so [focused] stays). */
+private class RemindHeld { var focused = false; var shown = false }
+
+/**
+ * The reminder question (ADR 0035 section 11.12): plain text and two text verbs, no box, so nothing above it moves when it goes. A failed save adds
+ * "Niet opgeslagen." with "Opnieuw". After "Ja, graag" with a device the whole line is a link to Meldingen. While the answer is on its way both verbs are
+ * announced as disabled and stay focusable (focus stays on the tapped one).
+ */
+@Composable
+private fun RemindBlock(store: EnergyDayStore, plan: RemindPlan, focus: RemindFocusers, openMeldingen: () -> Unit, modifier: Modifier = Modifier) {
+    val lang = LocalLang.current
+    val w = lang.batteries
+    val c = Gc.colors
+    Column(modifier.fillMaxWidth().testTag(BatteryTags.REMIND), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) {
+        // rule to the question is 16 as drawn (12 + the column's 4); rule to the line is 16 too (4 + 4 + the line's own 8 inside its ring)
+        Hairline(Modifier.padding(bottom = if (plan is RemindPlan.Question) Gc.spacing.s12 else Gc.spacing.s4).testTag(BatteryTags.REMIND_RULE))
+        when (plan) {
+            is RemindPlan.Line -> {
+                val line = w.fill("battery.remind.on", "time" to plan.at)
+                // one stop: the row says the whole line and its text says nothing of its own; a chevron like the page's other doors; the padding lies inside the ring and the target
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickFocus(focus.line)
+                        .gcClickable(role = Role.Button) { openMeldingen() }.padding(vertical = Gc.spacing.s8).testTag(BatteryTags.REMIND_LINE).spokenOnce(line),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (Gc.a11y.accessibilitySize) TextWithGlyph(line, GcIcons.ChevronRight, ET.text, c.ink)
+                    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+                        Text(line, style = ET.text, color = c.ink, modifier = Modifier.weight(1f))
+                        EnergyPathIcon("M9.5 6l6 6-6 6", c.ink2, gcIconSize(20.dp))
+                    }
+                }
+            }
+            is RemindPlan.Question -> {
+                Text(w["battery.remind.ask"], style = ET.text, color = c.ink)
+                Text(w.fill("battery.remind.sub", "time" to plan.at), style = ET.small, color = c.ink2, modifier = Modifier.testTag(BatteryTags.REMIND_SUB))
+                val busy = plan.busy != null
+                val verbs: @Composable (Boolean) -> Unit = { stacked ->
+                    val verb: @Composable (Boolean, String, ClickFocus, String, Boolean) -> Unit = { yes, label, requester, tag, flush ->
+                        GcButton(
+                            label, { store.answerReminder(yes) },
+                            Modifier.heightIn(min = 56.dp).widthIn(min = 56.dp).clickFocus(requester).testTag(tag).semantics { if (busy) disabled() },
+                            flush = flush, smallLine = true,
+                        )
+                    }
+                    verb(true, w["battery.remind.yes"], focus.yes, BatteryTags.REMIND_YES, true)
+                    verb(false, w["battery.remind.no"], focus.no, BatteryTags.REMIND_NO, stacked)
+                }
+                if (Gc.a11y.accessibilitySize) Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) { verbs(true) }
+                else Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), verticalAlignment = Alignment.CenterVertically) { verbs(false) }
+                if (plan.failed) {
+                    val words = lang.energy
+                    // a rule before the failure, as in the flow; "Opnieuw" sends the same answer again
+                    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }.testTag(BatteryTags.REMIND_FAIL), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) {
+                        RuledText(words["energy.saveFailed"], Modifier.fillMaxWidth(), strong = true)
+                        GcButton(words["energy.retry"], { store.retryReminder() }, Modifier.heightIn(min = 56.dp).testTag(BatteryTags.REMIND_RETRY), smallLine = true)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -162,9 +335,11 @@ private fun OverLine(over: Boolean) {
 
 /** "Moeheid: **Erg moe**", its own over-limit line when the day's batteries have none, and the note (an old day keeps its old answer). */
 @Composable
-private fun OldBlock(line: OldLine, plan: BatteryCardPlan, note: String) {
+private fun OldBlock(line: OldLine, plan: BatteryCardPlan, note: String, rule: Boolean) {
     val c = Gc.colors
     Column(Modifier.testTag(BatteryTags.OLD), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) {
+        // #185.2: the old scale stands apart from the batteries above it.
+        if (rule) Hairline(Modifier.padding(bottom = Gc.spacing.s4).testTag(BatteryTags.OLD_LINE))
         Text(
             buildAnnotatedString { append(line.before); withStyle(SpanStyle(fontWeight = FontWeight(640))) { append(line.feeling) }; append(line.after) },
             style = ET.text, color = c.ink,
@@ -222,20 +397,23 @@ private fun ScoreRows(rows: List<ScoreRow>) {
 
 /** "Wat is dit?": the three explaining lines of the card, folded in place (ruling B2: not a sheet). */
 @Composable
-internal fun BatteryExplain() {
+internal fun BatteryExplain(focus: ClickFocus? = null, last: String? = null) {
     val lang = LocalLang.current
     val c = Gc.colors
     var open by remember { mutableStateOf(false) }
     Column {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { open = !open }.semantics { stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"] }.testTag(BatteryTags.EXPLAIN),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (focus != null) Modifier.clickFocus(focus) else Modifier).gcClickable(role = Role.Button) { open = !open }.semantics { stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"] }.testTag(BatteryTags.EXPLAIN),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(lang.energy["energy.explain"], style = ET.smallStrong, color = c.ink2, modifier = Modifier.weight(1f))
             EnergyPathIcon(if (open) "M6 14.5l6-6 6 6" else "M6 9.5l6 6 6-6", c.ink2, gcIconSize(20.dp))
         }
-        if (open) Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+        // the sentences are separate statements: at the large sizes 8 dp is less than the line spacing, so half a line is added and they do not run together as one paragraph
+        if (open) Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8 + if (Gc.a11y.accessibilitySize) with(LocalDensity.current) { ET.small.lineHeight.toDp() / 2 } else 0.dp)) {
             (1..3).forEach { Text(lang.batteries["battery.explain.$it"], style = ET.small, color = c.ink2) }
+            // the last sentence, only while something small is there (and not beside its "never again" line)
+            last?.let { Text(it, style = ET.small, color = c.ink2, modifier = Modifier.testTag(BatteryTags.EXPLAIN_SMALL)) }
         }
     }
 }
@@ -301,7 +479,7 @@ internal fun BatteryFlow(store: EnergyDayStore, flow: CheckFlow, batteries: Batt
                     Text(words["energy.close"], style = ET.textStrong, color = c.ink)
                 }
             }
-            // "Vraag n van 10" has its fixed place on the left; "Opgeslagen." follows at the end (M3). Where the two cannot share a line (AX3+) the
+            // "Vraag n van {total}" has its fixed place on the left; "Opgeslagen." follows at the end (M3). Where the two cannot share a line (AX3+) the
             // cue has its own line, reserved on every screen, so a saved screen and an unsaved one are the same height.
             val stacked = BatteryShown.largestType(Gc.type.energyText.fontSize.value)
             val cue: @Composable () -> Unit = {

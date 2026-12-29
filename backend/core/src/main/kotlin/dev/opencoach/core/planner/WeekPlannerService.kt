@@ -63,13 +63,18 @@ class WeekPlannerService(
     /** A plan whose generation started more than [staleAfter] ago and never finished became FAILED. Returns how many. */
     fun failStale(userId: UserId): Int = plans.failStale(userId, clock.instant().minus(staleAfter), clock.instant())
 
-    /** Fills a GENERATING plan: DRAFT with the result, or FAILED when something unexpected broke. Never throws. */
-    fun generate(userId: UserId, planId: Long) {
-        val plan = plans.plan(userId, planId) ?: return
-        // A task that was queued while its plan was failed (restart, stale) or discarded must not call the model at all.
-        if (!plans.markStarted(userId, planId, clock.instant())) return
+    /**
+     * Fills a GENERATING plan: DRAFT with the result, or FAILED when something unexpected broke. Throws only when that failure itself cannot
+     * be stored; a restart then fails the plan. [finish] is what happens with the finished content; by default it becomes the draft, and the Sunday job
+     * (ADR 0051 H17.9) may withdraw the plan instead.
+     */
+    fun generate(userId: UserId, planId: Long, finish: (PlanContent) -> Unit = { plans.complete(userId, planId, it, clock.instant()) }) {
+        // The first two calls too: a plan that is never marked started is never stale, so an error there would block its week until a restart.
         try {
-            plans.complete(userId, planId, draft(userId, plan.weekStart), clock.instant())
+            val plan = plans.plan(userId, planId) ?: return
+            // A task that was queued while its plan was failed (restart, stale) or discarded must not call the model at all.
+            if (!plans.markStarted(userId, planId, clock.instant())) return
+            finish(draft(userId, plan.weekStart))
         } catch (e: Exception) {
             log.warn("Week plan {} of user {} failed unexpectedly ({})", planId, userId.value, e.javaClass.simpleName)
             plans.fail(userId, planId, clock.instant())
@@ -81,14 +86,28 @@ class WeekPlannerService(
         val profile = profiles.find(userId) ?: CoachProfile()
         val ctx = contexts.context(userId, weekStart, profile)
         val model = models.forUser(userId)
-        val reason = when {
-            !profile.enabled -> FallbackReason.OFF
-            model.status != ModelStatus.AVAILABLE -> FallbackReason.NOT_CONFIGURED
-            else -> null
-        }
+        val reason = withoutCoach(profile, model)
         val content = if (reason != null) FallbackPlanner.plan(ctx, reason) else modelDraft(model, ctx) ?: FallbackPlanner.plan(ctx, FallbackReason.FAILED)
         // ADR 0033 section 3.3: with Eten off the plan holds no meals (the context has no recipes or meal slots either).
         return if (ctx.functions.food) content else content.copy(meals = emptyList())
+    }
+
+    /** Why the coach cannot make the plan, or null when it can (on, and its model available). */
+    private fun withoutCoach(profile: CoachProfile, model: LanguageModel): FallbackReason? = when {
+        !profile.enabled -> FallbackReason.OFF
+        model.status != ModelStatus.AVAILABLE -> FallbackReason.NOT_CONFIGURED
+        else -> null
+    }
+
+    /**
+     * ADR 0051 H17.6: no fixed sessions, no usual sport by the rules planner's own filter, and, only while the coach can make the plan and [coachCounts],
+     * also no "trainingen per week" of 1 or more (the coach can fill those; the rules place only what somebody does).
+     */
+    fun nothingToPlanWith(userId: UserId, coachCounts: Boolean): Boolean {
+        val profile = profiles.find(userId) ?: CoachProfile()
+        if (profile.fixedSessions.isNotEmpty() || FallbackPlanner.usualSports(contexts.usual(userId)).isNotEmpty()) return false
+        val wanted = profile.sessionsPerWeek ?: 0
+        return !coachCounts || wanted < 1 || withoutCoach(profile, models.forUser(userId)) != null
     }
 
     private fun modelDraft(model: LanguageModel, ctx: CoachContext): PlanContent? {
@@ -153,19 +172,32 @@ class WeekPlannerService(
     }
 
     /**
-     * Deletes the Mealie entries recorded for plan [planId] AT THIS MOMENT. Run on the coach executor after a discard: a
+     * Deletes the Mealie entries recorded for plan [planId] AT THIS MOMENT. Run on the coach executor after a discard or an undo: a
      * sync of that plan queued earlier has ended (FIFO) and stops writing once the plan is not ACCEPTED any more.
+     *
+     * ADR 0051 H25: a meal forgets its entry only when Mealie no longer has it. A failed delete keeps the id, and [syncMeals] then creates nothing for that
+     * meal, so Mealie being down during an undo never gives a meal twice. A plan that was taken again in the meantime keeps its entries.
      */
-    fun deleteEntriesOf(userId: UserId, planId: Long) = deleteEntries(userId, plans.meals(userId, planId).mapNotNull { it.mealieEntryId })
+    fun deleteEntriesOf(userId: UserId, planId: Long) {
+        for (m in plans.meals(userId, planId)) {
+            val entryId = m.mealieEntryId ?: continue
+            if (plans.plan(userId, planId)?.status == PlanStatus.ACCEPTED) return
+            try {
+                mealWriter.deleteEntry(userId, entryId)
+            } catch (e: Exception) {
+                log.info("Mealie delete for user {} failed ({})", userId.value, e.javaClass.simpleName)
+                continue
+            }
+            plans.saveMeal(userId, m.copy(mealieEntryId = null, mealieStatus = MealieSync.NONE))
+        }
+    }
 
     /** R7: marks the meals that are not yet in Mealie PENDING; the caller runs [syncMeals]. @throws PlannerException PLAN_NOT_FOUND, NOT_ACCEPTED */
     fun prepareMealieRetry(userId: UserId, planId: Long) {
         val plan = plans.plan(userId, planId) ?: throw PlannerException(PlannerError.PLAN_NOT_FOUND)
         if (plan.status != PlanStatus.ACCEPTED) throw PlannerException(PlannerError.NOT_ACCEPTED)
-        val open = plans.meals(userId, planId).filter { it.mealieStatus != MealieSync.DONE }
-        if (open.isEmpty()) return
-        open.forEach { plans.saveMeal(userId, it.copy(mealieStatus = MealieSync.PENDING)) }
-        plans.setMealieSync(userId, planId, MealieSync.PENDING)
+        // Runs beside a sync on the coach executor: nothing read here is written back, or an entry id stored in between would be lost and the meal made twice.
+        if (plans.markMealsPending(userId, planId)) plans.setMealieSync(userId, planId, MealieSync.PENDING)
     }
 
     /** Writes every meal that is not yet DONE into Mealie (ADR 0021 R7). The plan ends DONE, or FAILED when any meal failed. */
@@ -183,6 +215,10 @@ class WeekPlannerService(
         for (m in meals.filter { it.mealieStatus != MealieSync.DONE }) {
             // The plan may have been discarded or replaced while we write: stop, nothing new may reach Mealie then.
             if (plans.plan(userId, planId)?.status != PlanStatus.ACCEPTED) return
+            if (m.mealieEntryId != null) { // still in Mealie since before an undo whose delete failed (ADR 0051 H25)
+                plans.saveMeal(userId, m.copy(mealieStatus = MealieSync.DONE))
+                continue
+            }
             try {
                 val entryId = mealWriter.createEntry(userId, m.date, m.slot, m.recipeId)
                 plans.saveMeal(userId, m.copy(mealieEntryId = entryId, mealieStatus = MealieSync.DONE))
@@ -193,16 +229,6 @@ class WeekPlannerService(
             }
         }
         plans.setMealieSync(userId, planId, if (failed) MealieSync.FAILED else MealieSync.DONE)
-    }
-
-    private fun deleteEntries(userId: UserId, ids: List<String>) {
-        for (id in ids) {
-            try {
-                mealWriter.deleteEntry(userId, id)
-            } catch (e: Exception) {
-                log.info("Mealie delete for user {} failed ({})", userId.value, e.javaClass.simpleName)
-            }
-        }
     }
 
     // ------------------------------------------------------------------------------------------------- items
@@ -216,7 +242,8 @@ class WeekPlannerService(
         if (status == WorkoutStatus.MOVED) throw PlannerException(PlannerError.INVALID_STATUS)
         if (stored.planStatus != PlanStatus.ACCEPTED) throw PlannerException(PlannerError.NOT_ACCEPTED)
         val activityId = if (status == WorkoutStatus.PLANNED) null else stored.workout.activityId
-        plans.setWorkoutStatus(userId, workoutId, status)
+        // An undo of the plan at this very moment wins or waits (ADR 0051 H25): a status never lands on a plan that is only a proposal again.
+        if (!plans.setWorkoutStatus(userId, workoutId, status)) throw PlannerException(PlannerError.NOT_ACCEPTED)
         // The user decided about this item: a suggestion for it is moot.
         plans.proposalsOfWorkout(userId, workoutId).filter { it.status == ProposalStatus.OPEN }
             .forEach { plans.resolveProposal(userId, it.id, ProposalStatus.EXPIRED, clock.instant()) }

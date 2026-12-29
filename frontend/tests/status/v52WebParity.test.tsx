@@ -64,7 +64,8 @@ describe("tiles level, dock at large text, Reageer gap", () => {
     expect(css("components/status/coach-note.css")).toMatch(/\.cn-reply \{[^}]*gap: 0\.25em;/);
     const status = css("components/status/status.css");
     expect(status).toMatch(/\.v5-plan-sub \{[^}]*align-items: flex-start;/);
-    expect(status).toMatch(/\.v5-plan-sub > svg:first-child \{ margin-top: 0\.2em; \}/);
+    // #324: the stair sits on the middle of the first line at every text size, not a fixed bit under its top
+    expect(status).toMatch(/\.v5-plan-sub > svg:first-child \{ margin-block: calc\(0\.5lh - 0\.5 \* var\(--mk-h, 12px\)\) 0; \}/);
   });
 });
 

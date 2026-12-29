@@ -34,7 +34,7 @@ class JdbcNotificationSettingsRepository(private val jdbc: NamedParameterJdbcTem
     override fun find(userId: UserId): StoredNotificationSettings? = jdbc.query(
         """
         SELECT enabled, type_workout, type_body_check, type_garmin, type_week, weigh_cadence,
-               quiet_from, quiet_to, daily_cap, details, paused_until, language, type_energy_low
+               quiet_from, quiet_to, daily_cap, details, paused_until, language, type_energy_low, type_day_check
         FROM notification_settings WHERE user_id = :userId
         """.trimIndent(),
         mapOf("userId" to userId.value),
@@ -53,26 +53,39 @@ class JdbcNotificationSettingsRepository(private val jdbc: NamedParameterJdbcTem
             pausedUntil = rs.instantOrNull("paused_until"),
             language = rs.getString("language"),
             energyLow = rs.booleanOrNull("type_energy_low"),
+            dayCheck = rs.booleanOrNull("type_day_check"),
         )
     }.firstOrNull()
 
+    /**
+     * [settings]' `energyLow` and `dayCheck` are what the client SENT; null = absent = the stored value stays. The upsert decides, in this one
+     * statement, so an answer given by another request in between is never written over (ADR 0035 section 11.7): `dayCheck` true gives true, false
+     * gives false only when the stored value is not NULL (never asked stays NULL, also without a row), absent keeps it.
+     */
     override fun save(userId: UserId, settings: StoredNotificationSettings, now: Instant) {
         jdbc.update(
             """
             INSERT INTO notification_settings (user_id, enabled, type_workout, type_body_check, type_garmin, type_week,
-                                               weigh_cadence, quiet_from, quiet_to, daily_cap, details, language, type_energy_low, updated_at)
+                                               weigh_cadence, quiet_from, quiet_to, daily_cap, details, language, type_energy_low, type_day_check, updated_at)
             VALUES (:userId, :enabled, :workout, :bodyCheck, :garmin, :week, :cadence, :quietFrom, :quietTo,
-                    :cap, :details, :language, :energyLow, :now)
+                    :cap, :details, :language, CAST(:energyLow AS boolean), CASE WHEN CAST(:dayCheck AS boolean) THEN true END, :now)
             ON CONFLICT (user_id) DO UPDATE SET enabled = EXCLUDED.enabled, type_workout = EXCLUDED.type_workout,
                 type_body_check = EXCLUDED.type_body_check, type_garmin = EXCLUDED.type_garmin,
-                type_week = EXCLUDED.type_week, type_energy_low = EXCLUDED.type_energy_low, weigh_cadence = EXCLUDED.weigh_cadence,
+                type_week = EXCLUDED.type_week,
+                type_energy_low = COALESCE(CAST(:energyLow AS boolean), notification_settings.type_energy_low),
+                type_day_check = CASE
+                    WHEN CAST(:dayCheck AS boolean) IS NULL THEN notification_settings.type_day_check
+                    WHEN CAST(:dayCheck AS boolean) THEN true
+                    WHEN notification_settings.type_day_check IS NOT NULL THEN false
+                END,
+                weigh_cadence = EXCLUDED.weigh_cadence,
                 quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to, daily_cap = EXCLUDED.daily_cap, details = EXCLUDED.details,
                 language = EXCLUDED.language, updated_at = EXCLUDED.updated_at
             """.trimIndent(),
             MapSqlParameterSource()
                 .addValue("userId", userId.value).addValue("enabled", settings.enabled).addValue("workout", settings.workout)
                 .addValue("bodyCheck", settings.bodyCheck).addValue("garmin", settings.garmin)
-                .addValue("week", settings.week).addValue("energyLow", settings.energyLow).addValue("cadence", settings.weighCadence?.name)
+                .addValue("week", settings.week).addValue("energyLow", settings.energyLow).addValue("dayCheck", settings.dayCheck).addValue("cadence", settings.weighCadence?.name)
                 .addValue("quietFrom", settings.quietFrom).addValue("quietTo", settings.quietTo).addValue("cap", settings.dailyCap)
                 .addValue("details", settings.details).addValue("language", settings.language).addValue("now", now.toUtc()),
         )
@@ -85,6 +98,16 @@ class JdbcNotificationSettingsRepository(private val jdbc: NamedParameterJdbcTem
             ON CONFLICT (user_id) DO UPDATE SET language = EXCLUDED.language, updated_at = EXCLUDED.updated_at
             """.trimIndent(),
             mapOf("userId" to userId.value, "language" to language, "now" to now.toUtc()),
+        )
+    }
+
+    override fun saveDayCheck(userId: UserId, on: Boolean, now: Instant) {
+        jdbc.update(
+            """
+            INSERT INTO notification_settings (user_id, type_day_check, updated_at) VALUES (:userId, :on, :now)
+            ON CONFLICT (user_id) DO UPDATE SET type_day_check = EXCLUDED.type_day_check, updated_at = EXCLUDED.updated_at
+            """.trimIndent(),
+            mapOf("userId" to userId.value, "on" to on, "now" to now.toUtc()),
         )
     }
 

@@ -145,6 +145,50 @@
       "pinned": false,
       "e1rmKg": null,
       "recent": []
+    },
+    {
+      "exerciseKey": "LUNGE.DUMBBELL_LUNGE",
+      "category": "LUNGE",
+      "exerciseName": "DUMBBELL_LUNGE",
+      "sessions": 1,
+      "lastDate": "2026-10-12",
+      "topKg": 12.0,
+      "plannedKg": null,
+      "nextKg": 14.0,
+      "trend": "NOT_ENOUGH",
+      "openAdvice": false,
+      "pinned": false,
+      "e1rmKg": 17.0,
+      "recent": []
+    }
+  ],
+  "decided": [
+    {
+      "decision": "DISMISSED",
+      "advice": {
+        "id": "ADD_WEIGHT:LUNGE.DUMBBELL_LUNGE:24500000000",
+        "kind": "ADD_WEIGHT",
+        "reason": "TARGET_REACHED",
+        "exerciseKey": "LUNGE.DUMBBELL_LUNGE",
+        "category": "LUNGE",
+        "exerciseName": "DUMBBELL_LUNGE",
+        "workoutName": null,
+        "sessionDate": "2026-10-12",
+        "activityId": 24500000000,
+        "fromKg": 12.0,
+        "toKg": 14.0,
+        "evidence": {
+          "sets": 3,
+          "repsPerSet": [
+            12,
+            12,
+            12
+          ],
+          "weightKg": 12.0,
+          "repHigh": 12
+        },
+        "part": null
+      }
     }
   ]
 }

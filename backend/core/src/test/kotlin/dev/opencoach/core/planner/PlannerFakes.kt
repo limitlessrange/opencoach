@@ -10,7 +10,12 @@ import dev.opencoach.core.coach.FakeLanguageModels
 import dev.opencoach.core.food.FixedMealSource
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
+import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.CoachSwitch
+import dev.opencoach.core.onboarding.DefaultsFrom
+import dev.opencoach.core.onboarding.FakeFunctionsRepository
+import dev.opencoach.core.onboarding.PlanningHelpReader
+import dev.opencoach.core.onboarding.StoredFunctions
 import dev.opencoach.core.plan.Intensity
 import dev.opencoach.core.plan.MealSlot
 import dev.opencoach.core.plan.MealieSync
@@ -38,13 +43,20 @@ import dev.opencoach.core.planner.port.OverrideKind
 import dev.opencoach.core.planner.port.OverrideSession
 import dev.opencoach.core.planner.port.PlanOverride
 import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.planner.port.ProposalAnswer
+import dev.opencoach.core.planner.port.ReopenResult
 import dev.opencoach.core.planner.port.StoredWorkout
+import dev.opencoach.core.planner.port.MessagePlan
+import dev.opencoach.core.planner.port.WeekMessageKind
+import dev.opencoach.core.planner.port.WeekMessageRepository
+import dev.opencoach.core.planner.port.WeekMessageRow
 import dev.opencoach.core.planner.port.WeekPlanRepository
 import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.profile.CoachProfiles
 import dev.opencoach.core.profile.ProfileReads
 import dev.opencoach.core.profile.port.CoachProfileRepository
 import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.TransactionRunner
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.weight.port.WeightReading
@@ -202,7 +214,13 @@ class FakeMealWriter : MealPlanWriter {
         afterCreate(created.size)
         return "entry-${created.size}"
     }
-    override fun deleteEntry(userId: UserId, entryId: String) { deleted += entryId }
+
+    /** Mealie is down: no entry is deleted. */
+    var deletesFail = false
+    override fun deleteEntry(userId: UserId, entryId: String) {
+        if (deletesFail) throw MealieWriteException(MealieWriteException.Reason.UNREACHABLE)
+        deleted += entryId
+    }
 }
 
 class FakeCoachStatus(var status: CoachStatus = CoachStatus("fake", "Fake", available = true, enabled = true)) : CoachStatusQueries {
@@ -222,7 +240,18 @@ class FakeWeekPlans : WeekPlanRepository {
 
     private fun stored(userId: UserId, id: Long) = plans[userId to id]
 
-    override fun plan(userId: UserId, id: Long) = stored(userId, id)?.plan
+    /** The database is away for the next call of this name (`plan` or `markStarted`), once. */
+    var failsOnce: String? = null
+    private fun failIf(call: String) {
+        if (failsOnce != call) return
+        failsOnce = null
+        error("no database for $call")
+    }
+
+    override fun plan(userId: UserId, id: Long): WeekPlan? {
+        failIf("plan")
+        return stored(userId, id)?.plan
+    }
 
     override fun plansOfWeek(userId: UserId, weekStart: LocalDate) = plans.filterKeys { it.first == userId }.values.map { it.plan }
         .filter { it.weekStart == weekStart && it.status in setOf(PlanStatus.GENERATING, PlanStatus.DRAFT, PlanStatus.FAILED, PlanStatus.ACCEPTED) }.sortedBy { it.id }
@@ -230,26 +259,27 @@ class FakeWeekPlans : WeekPlanRepository {
     override fun createGenerating(userId: UserId, weekStart: LocalDate, now: Instant): Long? {
         val ofWeek = plans.filterKeys { it.first == userId }.values.filter { it.plan.weekStart == weekStart }
         if (ofWeek.any { it.plan.status == PlanStatus.GENERATING || it.plan.status == PlanStatus.DRAFT }) return null
-        ofWeek.filter { it.plan.status == PlanStatus.FAILED }.forEach { it.plan = it.plan.copy(status = PlanStatus.DISCARDED) }
+        ofWeek.filter { it.plan.status == PlanStatus.FAILED }.forEach { it.plan = it.plan.copy(status = PlanStatus.DISCARDED, updatedAt = now) }
         val id = nextId++
-        plans[userId to id] = Stored(WeekPlan(id, weekStart, PlanStatus.GENERATING, null, null, "", MealieSync.NONE, now, null))
+        plans[userId to id] = Stored(WeekPlan(id, weekStart, PlanStatus.GENERATING, null, null, "", MealieSync.NONE, now, null, now))
         return id
     }
 
     override fun complete(userId: UserId, planId: Long, content: PlanContent, now: Instant): Boolean {
         val s = stored(userId, planId) ?: return false
         if (s.plan.status != PlanStatus.GENERATING) return false
-        s.plan = s.plan.copy(status = PlanStatus.DRAFT, source = content.source, fallbackReason = content.fallbackReason, focus = content.focus)
+        s.plan = s.plan.copy(status = PlanStatus.DRAFT, source = content.source, fallbackReason = content.fallbackReason, focus = content.focus, updatedAt = now)
         s.workouts = content.workouts.map { it.copy(id = nextWorkoutId++) }.toMutableList()
         s.meals = content.meals.map { it.copy(id = nextMealId++) }.toMutableList()
         return true
     }
 
     override fun fail(userId: UserId, planId: Long, now: Instant) {
-        stored(userId, planId)?.let { if (it.plan.status == PlanStatus.GENERATING) it.plan = it.plan.copy(status = PlanStatus.FAILED) }
+        stored(userId, planId)?.let { if (it.plan.status == PlanStatus.GENERATING) it.plan = it.plan.copy(status = PlanStatus.FAILED, updatedAt = now) }
     }
 
     override fun markStarted(userId: UserId, planId: Long, now: Instant): Boolean {
+        failIf("markStarted")
         val s = stored(userId, planId)?.takeIf { it.plan.status == PlanStatus.GENERATING } ?: return false
         s.startedAt = now
         return true
@@ -258,13 +288,13 @@ class FakeWeekPlans : WeekPlanRepository {
     override fun failStale(userId: UserId, startedBefore: Instant, now: Instant): Int {
         failStaleCalls++
         val stale = plans.filterKeys { it.first == userId }.values.filter { it.plan.status == PlanStatus.GENERATING && (it.startedAt ?: Instant.MAX) < startedBefore }
-        stale.forEach { it.plan = it.plan.copy(status = PlanStatus.FAILED) }
+        stale.forEach { it.plan = it.plan.copy(status = PlanStatus.FAILED, updatedAt = now) }
         return stale.size
     }
 
     override fun failUnfinished(userId: UserId, createdBefore: Instant, now: Instant): Int {
         val stale = plans.filterKeys { it.first == userId }.values.filter { it.plan.status == PlanStatus.GENERATING && it.plan.createdAt < createdBefore }
-        stale.forEach { it.plan = it.plan.copy(status = PlanStatus.FAILED) }
+        stale.forEach { it.plan = it.plan.copy(status = PlanStatus.FAILED, updatedAt = now) }
         return stale.size
     }
 
@@ -279,20 +309,61 @@ class FakeWeekPlans : WeekPlanRepository {
         val previous = plans.filterKeys { it.first == userId }.values.firstOrNull { it.plan.weekStart == s.plan.weekStart && it.plan.status == PlanStatus.ACCEPTED }
         val stale = previous?.meals?.mapNotNull { it.mealieEntryId }.orEmpty()
         previous?.let {
-            it.plan = it.plan.copy(status = PlanStatus.ARCHIVED)
+            it.plan = it.plan.copy(status = PlanStatus.ARCHIVED, updatedAt = now)
             expireOpenProposals(userId, it.plan.id, now)
         }
         val sync = if (s.meals.isEmpty()) MealieSync.NONE else MealieSync.PENDING
         s.meals = s.meals.map { it.copy(mealieStatus = sync) }.toMutableList()
-        s.plan = s.plan.copy(status = PlanStatus.ACCEPTED, acceptedAt = now, mealieSync = sync)
+        s.plan = s.plan.copy(status = PlanStatus.ACCEPTED, acceptedAt = now, mealieSync = sync, updatedAt = now)
         return AcceptResult(stale, listOfNotNull(previous?.plan?.id))
     }
 
     override fun discard(userId: UserId, planId: Long, now: Instant): Boolean {
         val s = stored(userId, planId)?.takeIf { it.plan.status !in setOf(PlanStatus.ARCHIVED, PlanStatus.DISCARDED) } ?: return false
-        s.plan = s.plan.copy(status = PlanStatus.DISCARDED)
+        s.plan = s.plan.copy(status = PlanStatus.DISCARDED, updatedAt = now)
         expireOpenProposals(userId, planId, now)
         return true
+    }
+
+    override fun discardDraft(userId: UserId, planId: Long, now: Instant): Boolean {
+        beforeDiscardDraft()
+        val s = stored(userId, planId)?.takeIf { it.plan.status == PlanStatus.DRAFT } ?: return false
+        s.plan = s.plan.copy(status = PlanStatus.DISCARDED, updatedAt = now)
+        return true
+    }
+
+    /** What happens between "Niet deze week" and its discard (another request). */
+    var beforeDiscardDraft: () -> Unit = {}
+
+    override fun discardGenerating(userId: UserId, planId: Long, now: Instant): Boolean {
+        val s = stored(userId, planId)?.takeIf { it.plan.status == PlanStatus.GENERATING } ?: return false
+        s.plan = s.plan.copy(status = PlanStatus.DISCARDED, updatedAt = now)
+        return true
+    }
+
+    /** The `tapped_at` of the week's message row, written in the same transaction by the adapter; [PlannerWorld] wires it. */
+    var stampTapped: (userId: UserId, planId: Long, at: Instant) -> Unit = { _, _, _ -> }
+
+    override fun reopen(userId: UserId, planId: Long, answer: ProposalAnswer, answeredFrom: Instant, answeredTo: Instant, now: Instant): ReopenResult {
+        val s = stored(userId, planId) ?: return ReopenResult.NOT_FOUND
+        if (s.plan.status == PlanStatus.DRAFT) return ReopenResult.ALREADY_OPEN
+        val undoes = if (answer == ProposalAnswer.TAKEN) PlanStatus.ACCEPTED else PlanStatus.DISCARDED
+        if (s.plan.status != undoes && s.plan.status in setOf(PlanStatus.ACCEPTED, PlanStatus.DISCARDED)) return ReopenResult.ANSWERED_AGAIN
+        val answeredAt = when (s.plan.status) {
+            PlanStatus.ACCEPTED -> s.plan.acceptedAt
+            PlanStatus.DISCARDED -> s.plan.updatedAt
+            else -> null
+        }
+        if (answeredAt == null || answeredAt < answeredFrom || answeredAt >= answeredTo) return ReopenResult.UNDO_OVER
+        val others = plans.filterKeys { it.first == userId }.values.filter { it.plan.weekStart == s.plan.weekStart && it.plan.id != planId }
+        if (others.any { it.plan.status in setOf(PlanStatus.GENERATING, PlanStatus.DRAFT, PlanStatus.ACCEPTED) }) return ReopenResult.DRAFT_EXISTS
+        val used = s.workouts.any { it.status != WorkoutStatus.PLANNED || it.moved || it.activityId != null } || proposals(userId, planId, ProposalStatus.ACCEPTED).isNotEmpty()
+        if (used) return ReopenResult.PLAN_IN_USE
+        expireOpenProposals(userId, planId, now)
+        others.filter { it.plan.status == PlanStatus.FAILED }.forEach { it.plan = it.plan.copy(status = PlanStatus.DISCARDED, updatedAt = now) }
+        s.plan = s.plan.copy(status = PlanStatus.DRAFT, acceptedAt = null, mealieSync = MealieSync.NONE, updatedAt = now)
+        stampTapped(userId, planId, now)
+        return ReopenResult.REOPENED
     }
 
     /** Reads and writes counted for the tests that pin how often a screen or a turn goes to the tables. */
@@ -320,13 +391,19 @@ class FakeWeekPlans : WeekPlanRepository {
         return false
     }
 
-    override fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus) {
-        update(userId, workoutId) { it.copy(status = status, statusManual = true, activityId = if (status == WorkoutStatus.PLANNED) null else it.activityId) }
+    /** What happens between a caller's read of an item and its write (an undo on another device). */
+    var beforeWorkoutWrite: () -> Unit = {}
+
+    override fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus): Boolean {
+        beforeWorkoutWrite()
+        if (workout(userId, workoutId)?.planStatus != PlanStatus.ACCEPTED) return false
+        return update(userId, workoutId) { it.copy(status = status, statusManual = true, activityId = if (status == WorkoutStatus.PLANNED) null else it.activityId) }
     }
 
     override fun matchWorkout(userId: UserId, workoutId: Long, status: WorkoutStatus, activityId: Long?): Boolean {
-        val manual = workout(userId, workoutId)?.workout?.statusManual ?: return false
-        if (manual) return false
+        beforeWorkoutWrite()
+        val stored = workout(userId, workoutId) ?: return false
+        if (stored.workout.statusManual || stored.planStatus != PlanStatus.ACCEPTED) return false
         return update(userId, workoutId) { it.copy(status = status, activityId = activityId) }
     }
 
@@ -335,7 +412,10 @@ class FakeWeekPlans : WeekPlanRepository {
         update(userId, workoutId) { it.copy(activityId = activityId) }
     }
 
-    override fun meals(userId: UserId, planId: Long) = stored(userId, planId)?.meals.orEmpty().toList()
+    /** What happens right after a caller read the meals, before it does anything with them (a sync on the coach executor). */
+    var afterMealsRead: () -> Unit = {}
+
+    override fun meals(userId: UserId, planId: Long): List<PlanMeal> = stored(userId, planId)?.meals.orEmpty().toList().also { afterMealsRead() }
 
     override fun saveMeal(userId: UserId, meal: PlanMeal) {
         plans.filterKeys { it.first == userId }.values.forEach { s ->
@@ -344,8 +424,15 @@ class FakeWeekPlans : WeekPlanRepository {
         }
     }
 
+    override fun markMealsPending(userId: UserId, planId: Long): Boolean {
+        val s = stored(userId, planId) ?: return false
+        val open = s.meals.any { it.mealieStatus != MealieSync.DONE }
+        s.meals = s.meals.map { if (it.mealieStatus == MealieSync.DONE) it else it.copy(mealieStatus = MealieSync.PENDING) }.toMutableList()
+        return open
+    }
+
     override fun setMealieSync(userId: UserId, planId: Long, state: MealieSync) {
-        stored(userId, planId)?.let { it.plan = it.plan.copy(mealieSync = state) }
+        stored(userId, planId)?.takeIf { it.plan.status == PlanStatus.ACCEPTED }?.let { it.plan = it.plan.copy(mealieSync = state) }
     }
 
     override fun proposals(userId: UserId, planId: Long, status: ProposalStatus?) =
@@ -434,6 +521,39 @@ class FakePlanOverrides : PlanOverrideRepository {
     }
 }
 
+/** In-memory [WeekMessageRepository]: keeps the plan's id and reads the plan from [plans], as the adapter's join does. */
+class FakeWeekMessages(private val plans: FakeWeekPlans) : WeekMessageRepository {
+    data class Stored(val kind: WeekMessageKind, val planId: Long?, val madeAt: Instant, val tappedAt: Instant? = null)
+
+    val rows = mutableMapOf<Pair<UserId, LocalDate>, Stored>()
+
+    private fun joined(userId: UserId, week: LocalDate, s: Stored) = WeekMessageRow(
+        week, s.kind, s.planId?.let { id -> plans.plan(userId, id) }?.let { MessagePlan(it.id, it.status, it.source, it.updatedAt) }, s.madeAt, s.tappedAt,
+    )
+
+    private fun of(userId: UserId) = rows.filterKeys { it.first == userId }.map { (key, s) -> joined(userId, key.second, s) }
+
+    override fun find(userId: UserId, weekStart: LocalDate) = rows[userId to weekStart]?.let { joined(userId, weekStart, it) }
+    override fun ofPlan(userId: UserId, planId: Long) = of(userId).firstOrNull { it.plan?.id == planId }
+    override fun inRange(userId: UserId, from: LocalDate, to: LocalDate) = of(userId).filter { it.weekStart in from..to }.sortedBy { it.weekStart }
+    override fun count(userId: UserId, kind: WeekMessageKind, weekStart: LocalDate, madeAfter: Instant) =
+        rows.count { (key, s) -> key.first == userId && s.kind == kind && key.second < weekStart && s.madeAt > madeAfter }
+
+    override fun save(userId: UserId, weekStart: LocalDate, kind: WeekMessageKind, planId: Long?, madeAt: Instant): Boolean {
+        val old = rows[userId to weekStart]
+        if (old != null && (old.kind != WeekMessageKind.PROPOSAL || old.planId?.let { plans.plan(userId, it)?.source } != null)) return false
+        rows[userId to weekStart] = Stored(kind, planId, madeAt)
+        return true
+    }
+
+    private fun change(userId: UserId, planId: Long, change: (Stored) -> Stored) {
+        rows.entries.filter { it.key.first == userId && it.value.planId == planId }.forEach { it.setValue(change(it.value)) }
+    }
+
+    override fun made(userId: UserId, planId: Long, madeAt: Instant) = change(userId, planId) { it.copy(madeAt = madeAt) }
+    override fun tapped(userId: UserId, planId: Long, at: Instant) = change(userId, planId) { if (it.tappedAt == null) it.copy(tappedAt = at) else it }
+}
+
 /** Everything a planner test needs, wired with fakes. */
 class PlannerWorld(
     val clock: MutableTestClock = clockAt(),
@@ -459,8 +579,27 @@ class PlannerWorld(
     val adjustWithOneVoiceCheck get() = AdjustService(plans, profiles, contexts, sig, models, clock, ZONE, oneVoiceCheck = true)
     val proposalService get() = ProposalService(plans, profiles, contexts, sig, clock, ZONE)
     val moveService get() = MoveService(plans, profiles, contexts, sig, clock, ZONE)
-    val sunday get() = SundayDraftJob(planner, profiles, plans, clock, ZONE)
-    val view get() = WeekViewService(plans, profiles, checkins, contexts, sig, coachStatus, clock, ZONE, overrides = overrides, sessions = sessions)
+    /** ADR 0051 H13: the stored answers of "Hulp bij plannen"; the Sunday job reads them through [help]. */
+    val functions = FakeFunctionsRepository()
+    val help get() = PlanningHelpReader(functions)
+    /** ADR 0051 step 2: the rows of the Sunday message, and what is served and answered from them. */
+    val rows = FakeWeekMessages(plans).also { plans.stampTapped = it::tapped }
+    val messages get() = WeekMessageService(rows, plans, help, profiles, overrides, clock, ZONE)
+    val sunday get() = SundayDraftJob(planner, plans, rows, help, functions::pausePlanning, inline, clock, ZONE)
+
+    /** The job over [contexts] that know the person's functions, which it then also asks itself. */
+    fun sundayWith(contexts: PlannerContexts) =
+        SundayDraftJob(WeekPlannerService(plans, profiles.changes, contexts, models, writer, clock, ZONE), plans, rows, help, functions::pausePlanning, inline, clock, ZONE, contexts)
+    private val inline = object : TransactionRunner { override fun <T> run(block: () -> T): T = block() }
+
+    /** Help said yes at [at] (default: a day before the clock) with Weekplan [weekOn]; every other switch is on. */
+    fun helpYes(at: Instant = clock.now.minusSeconds(86_400), weekOn: Boolean = true, forUser: UserId = user) {
+        functions.rows[forUser] = StoredFunctions(
+            ActiveFunctions.ALL_ON.copy(week = weekOn), weekChosen = false, foodChosen = false, weightChosen = false, DefaultsFrom.EXISTING,
+            fixedAt = at, updatedAt = at, planningOn = true, planningChosenAt = at,
+        )
+    }
+    val view get() = WeekViewService(plans, profiles, checkins, contexts, sig, coachStatus, clock, ZONE, overrides = overrides, sessions = sessions, messages = messages)
 
     fun enable(profile: CoachProfile = CoachProfile()) { profiles.rows[user] = profile.copy(enabled = true) }
 }

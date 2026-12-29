@@ -322,6 +322,7 @@ class FirstSyncStore(
     // ---- the one poll job (A5, E61) ----
 
     private val viewers = mutableSetOf<String>()
+    private var todayShown = true
     private var job: Job? = null
 
     /** True while the poll job runs (tests, and [restart]). */
@@ -334,10 +335,26 @@ class FirstSyncStore(
      */
     fun setVisible(viewer: String, visible: Boolean) {
         if (visible) viewers += viewer else viewers -= viewer
-        if (viewers.isEmpty()) {
+        settle()
+    }
+
+    /**
+     * The shell's word that the Vandaag tab is on show (#358's fault on this tab: a hidden tab's composition does not run, so its own [setVisible] never heard a
+     * `false`). While it is not on show the viewer [TODAY_VIEWER] counts for nothing; the flow's steps (a cover over the tab) still do. The flag is idempotent.
+     */
+    fun setTodayShown(shown: Boolean) {
+        todayShown = shown
+        settle()
+    }
+
+    /** Someone who may poll is looking: any viewer, but Vandaag's only while its tab is on show. */
+    private fun watched(): Boolean = viewers.any { it != TODAY_VIEWER || todayShown }
+
+    private fun settle() {
+        if (watched()) start() else {
             job?.cancel()
             job = null
-        } else start()
+        }
     }
 
     /** Starts the poll unless it already runs. */
@@ -348,7 +365,7 @@ class FirstSyncStore(
 
     /** The app came back to the foreground: a poll that gave up (the backoff stopped it) or finished starts again while a strip is visible. */
     fun restart() {
-        if (viewers.isNotEmpty()) start()
+        if (watched()) start()
     }
 
     /** `strip.retry` ("Nu ophalen"): `POST /api/sync`, then the status is read again. */
@@ -375,6 +392,8 @@ class FirstSyncStore(
     }
 
     companion object {
+        /** Vandaag's own viewer name (the strip on the tab). */
+        const val TODAY_VIEWER = "vandaag"
         const val POLL_MS = 5_000L
         val BACKOFF_MS = listOf(10_000L, 30_000L)
     }

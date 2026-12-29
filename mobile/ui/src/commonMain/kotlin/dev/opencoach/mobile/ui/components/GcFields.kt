@@ -2,6 +2,7 @@ package dev.opencoach.mobile.ui.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import dev.opencoach.mobile.ui.platform.withGcIme
+import dev.opencoach.mobile.ui.textFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -83,6 +84,7 @@ internal fun gcFieldColors(focused: Boolean = false, fill: androidx.compose.ui.g
         cursorColor = c.ink, errorCursorColor = c.ink,
         focusedBorderColor = border, unfocusedBorderColor = border, disabledBorderColor = c.hair, errorBorderColor = c.ink,
         focusedPlaceholderColor = c.ink3, unfocusedPlaceholderColor = c.ink3, disabledPlaceholderColor = c.ink3, errorPlaceholderColor = c.ink3,
+        focusedPrefixColor = c.ink3, unfocusedPrefixColor = c.ink3, disabledPrefixColor = c.ink3, errorPrefixColor = c.ink3,
         focusedSuffixColor = c.ink2, unfocusedSuffixColor = c.ink2, disabledSuffixColor = c.ink3, errorSuffixColor = c.ink2,
         focusedLeadingIconColor = c.ink, unfocusedLeadingIconColor = c.ink, disabledLeadingIconColor = c.ink3, errorLeadingIconColor = c.ink,
         focusedTrailingIconColor = c.ink, unfocusedTrailingIconColor = c.ink, disabledTrailingIconColor = c.ink3, errorTrailingIconColor = c.ink,
@@ -145,6 +147,8 @@ fun GcTextField(
     valueStyle: androidx.compose.ui.text.TextStyle? = null,
     /** The label's start padding; null = the [look]'s (16). The label stands at the field's edge where a caller says 0 (C12). */
     labelIndent: Dp? = null,
+    /** A unit before the value ("$"), muted, not part of the value and never spoken: the field's name has to say the unit. */
+    prefix: String? = null,
 ) {
     val c = Gc.colors
     val focus = LocalFocusManager.current
@@ -175,7 +179,7 @@ fun GcTextField(
             keyboardOptions = fieldKeyboard(secret, keyboard, capitalization, ime, multi).withGcIme(),
             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { onDone() }),
             interactionSource = interaction,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = if (lines.first > 1) 96.dp else 48.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics {
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = if (lines.first > 1) 96.dp else 48.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }.textFocus().semantics {
                 contentDescription = a11yLabel ?: label
                 if (error != null) error(error)
                 // The help under the field is the field's own description for a screen reader (profile.notesHint under "Verder nog").
@@ -189,6 +193,7 @@ fun GcTextField(
                     interactionSource = interaction, isError = error != null,
                     // A placeholder is never spoken as the field's value.
                     placeholder = placeholder?.let { { Text(it, style = valueStyle ?: Gc.type.body, modifier = Modifier.testTag(placeholderTag(it)).clearAndSetSemantics { }) } },
+                    prefix = prefix?.let { { Text(it, style = valueStyle ?: Gc.type.body, modifier = Modifier.testTag(prefixTag(it)).clearAndSetSemantics { }) } },
                     suffix = suffix?.let { { Text(it, style = Gc.type.body) } },
                     supportingText = supporting(error, help, fieldCounter(value, maxLength, counterFrom), supportStyle ?: Gc.type.footnote, flush = labelIndent == 0.dp),
                     colors = colors,
@@ -208,6 +213,9 @@ fun GcTextField(
 
 /** The tag of a field's placeholder text: its words are not in the semantics (never spoken), so a test finds the drawn placeholder by this tag. */
 internal fun placeholderTag(text: String) = "field.placeholder.$text"
+
+/** The tag of a field's prefix: like the placeholder it is not in the semantics. */
+internal fun prefixTag(text: String) = "field.prefix.$text"
 
 /**
  * The AutoFill content type this field asks for: the caller's, else the one of a real password. An API key asks for none. Note: Compose
@@ -291,13 +299,14 @@ fun GcTextField(
     showLabel: Boolean = true,
     a11yLabel: String? = null,
     valueDescription: String? = null,
+    prefix: String? = null,
 ) {
     var text by remember { mutableStateOf(flow.value) }
     val seen by flow.collectAsState()
     LaunchedEffect(seen) { if (flow.value != text) text = flow.value }
     GcTextField(
         label, text, { text = it; onChange(it) }, modifier, error, help, placeholder, suffix, keyboard, secret, contentType, capitalization,
-        lines, maxLength, counterFrom, ime, onDone, enabled, focusOnStart, showLabel, a11yLabel, valueDescription,
+        lines, maxLength, counterFrom, ime, onDone, enabled, focusOnStart, showLabel, a11yLabel, valueDescription, prefix = prefix,
     )
 }
 
@@ -345,7 +354,7 @@ fun GcSearchField(
         keyboardActions = KeyboardActions(onSearch = { submit() }),
         interactionSource = interaction,
         // A trailing 44 pt control needs a field of 52 pt around it (4 pt of border room each side).
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = if (trailing != null) 52.dp else 44.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = spokenName },
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = if (trailing != null) 52.dp else 44.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }.textFocus().semantics { contentDescription = spokenName },
         decorationBox = { inner ->
             OutlinedTextFieldDefaults.DecorationBox(
                 value = text, innerTextField = inner, enabled = true, singleLine = true, visualTransformation = VisualTransformation.None,

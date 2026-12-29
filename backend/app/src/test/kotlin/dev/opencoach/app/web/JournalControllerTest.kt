@@ -6,6 +6,7 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.owner.*
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.MutableClock
+import dev.opencoach.core.journal.FakeClosedQuestions
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.effect.port.InsightsQueries
@@ -53,7 +54,7 @@ class JournalControllerTest {
             object : InsightsQueries {
                 override fun sessions(userId: UserId): List<InsightSession> = emptyList()
             },
-            clock, ZoneId.of("UTC"),
+            FakeClosedQuestions(), clock, ZoneId.of("UTC"),
         )
     }
 

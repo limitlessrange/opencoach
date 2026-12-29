@@ -93,6 +93,27 @@ class CoachActionsUiTest {
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithText0(text: String) =
         onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
+    /** #154: the FEEL card of the contract fixture (ADR 0025 A24) is drawn and its Opslaan accepts it. */
+    @Test
+    fun `the feel card shows what will be stored and Opslaan accepts it`() = runDesktopComposeUiTest(393, 852) {
+        val fixtures = java.io.File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures")
+        val done = """{"action":{"id":71,"kind":"FEEL","status":"DONE","title":"Hoe ging het? · Hardlopen, gisteren","lines":["Ging goed"],
+            "confirmLabel":"Opslaan","dismissLabel":"Niet nu","doneText":"Opgeslagen bij je training.","refresh":["today"]}}"""
+        val seen = mutableListOf<String>()
+        setContent {
+            Native(Shell(), mapOf("/api/coach/messages" to java.io.File(fixtures, "coach-feel-messages.json").readText(), "POST /api/coach/actions/71/accept" to done), seen) { h -> Chat(h) }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(CoachActionTags.card(71)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Hoe ging het? · Hardlopen, gisteren").assertIsDisplayed()
+        onNodeWithText("Ging goed").assertIsDisplayed()
+        onNodeWithText("Niet nu").assertIsDisplayed()
+        onNodeWithText("Opslaan").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText0("Opgeslagen bij je training.") }
+        onNodeWithText("Opslaan").assertDoesNotExist()
+        onNodeWithText("Niet nu").assertDoesNotExist()
+        assertEquals(1, seen.count { it == "/api/coach/actions/71/accept" })
+    }
+
     @Test
     fun `a decided card shows its server text and no buttons`() {
         for ((status, text, shown) in listOf(

@@ -2,6 +2,10 @@
   "state" : "OK",
   "loggingDays" : 3,
   "since" : "2026-12-04",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 3
+  },
   "cards" : [ ],
   "progress" : [ {
     "item" : {
@@ -12,5 +16,7 @@
     },
     "sampleSize" : 1
   } ],
-  "momentEffects" : [ ]
+  "unclear" : [ ],
+  "momentEffects" : [ ],
+  "measured" : null
 }

@@ -71,19 +71,20 @@ class InsightsServiceTest {
 
     @Test
     fun `effectSd that rounds below 0 point 5 is SMALL without valence and one that rounds to 0 point 5 is CLEAR`() {
-        w.series("small", first, stride = 90, sleep = 528) // 0.44 -> 0.4
-        w.series("rounds", first.plusDays(30), stride = 90, sleep = 552) // 0.46 -> 0.5
-        w.series("exact", first.plusDays(60), stride = 90, sleep = 600) // 0.5
-        val cards = w.cards()
-        val small = cards.card(CardKind.TYPE, "small")!!
+        // 20 sessions each, over all weekdays, so that chance is no question and only the rounding decides
+        fun card(sleep: Int) = InsightsWorld().run {
+            series("yoga", first, count = 20, stride = 30, sleep = sleep)
+            cards().card(CardKind.TYPE)!!
+        }
+        val small = card(528) // 0.44 -> 0.4
         assertThat(small.strength).isEqualTo(Strength.SMALL)
         assertThat(small.headline!!.effectSd).isEqualTo(0.4)
         assertThat(small.headline.valence).isNull()
-        val rounds = cards.card(CardKind.TYPE, "rounds")!!
+        val rounds = card(552) // 0.46 -> 0.5
         assertThat(rounds.headline!!.effectSd).isEqualTo(0.5)
         assertThat(rounds.strength).isEqualTo(Strength.CLEAR)
         assertThat(rounds.headline.valence).isEqualTo(Valence.BETTER)
-        assertThat(cards.card(CardKind.TYPE, "exact")!!.strength).isEqualTo(Strength.CLEAR)
+        assertThat(card(600).strength).isEqualTo(Strength.CLEAR) // 0.5
     }
 
     @Test
@@ -391,18 +392,27 @@ class InsightsServiceTest {
 
     @Test
     fun `TIME_OF_DAY compares evening with morning sessions using local time and leaves midday out`() {
-        w.series("lift", LocalDate.of(2025, 2, 1), stride = 60, hour = 11, minute = 59)
-        w.series("lift", LocalDate.of(2025, 3, 3), stride = 60, hour = 17, minute = 0, hrv = 6)
-        w.session("lift", LocalDate.of(2025, 11, 10), hour = 12, minute = 0)
-        w.session("lift", LocalDate.of(2025, 12, 10), hour = 16, minute = 59)
+        w.series("lift", LocalDate.of(2025, 2, 1), count = 7, stride = 60, hour = 11, minute = 59)
+        w.varied("lift", LocalDate.of(2025, 3, 3), stride = 60, hour = 17, hrv = AROUND_6)
+        w.session("lift", LocalDate.of(2026, 5, 10), hour = 12, minute = 0)
+        w.session("lift", LocalDate.of(2026, 6, 10), hour = 16, minute = 59)
         val card = w.cards().card(CardKind.TIME_OF_DAY, "lift")!!
         assertThat(card.status).isEqualTo(CardStatus.OK)
-        assertThat(card.groups.map { it.key to it.sessionCount }).containsExactly(GroupKey.MORNING to 5, GroupKey.EVENING to 5)
+        assertThat(card.groups.map { it.key to it.sessionCount }).containsExactly(GroupKey.MORNING to 7, GroupKey.EVENING to 7)
         assertThat(card.headline).isEqualTo(Headline(EffectMetric.HRV, 6.0, 2.0, Valence.BETTER))
         assertThat(card.strength).isEqualTo(Strength.CLEAR)
-        assertThat(card.sampleSize).isEqualTo(5)
-        assertThat(card.sessions).hasSize(10)
-        assertThat(card.sessions.count { it.group == GroupKey.EVENING }).isEqualTo(5)
+        assertThat(card.fixedDays).isFalse()
+        assertThat(card.sampleSize).isEqualTo(7)
+        assertThat(card.sessions).hasSize(14)
+        assertThat(card.sessions.count { it.group == GroupKey.EVENING }).isEqualTo(7)
+    }
+
+    /** [InsightsWorld.series] with a value of its own for every morning. */
+    private fun InsightsWorld.varied(type: String, first: LocalDate, stride: Long, hrv: List<Int>, hour: Int = 10): List<LocalDate> = hrv.mapIndexed { k, up ->
+        val day = first.plusDays(k * stride)
+        session(type, day, hour)
+        spike(day.plusDays(1), hrv = up)
+        day
     }
 
     @Test
@@ -420,25 +430,27 @@ class InsightsServiceTest {
 
     // ---------- BACK_TO_BACK ----------
 
-    private fun pairs(type: String = "ball", hrv: Int = 6): List<LocalDate> =
-        (0 until 5).map { k ->
+    /** Two "ball" days in a row every 30 days, with an HRV spike of [hrv] on the morning after the second one. */
+    private fun pairs(hrv: List<Int> = List(5) { 6 }): List<LocalDate> =
+        hrv.mapIndexed { k, up ->
             val d = first.plusDays(k * 30L)
-            w.session(type, d.minusDays(1))
-            w.session(type, d)
-            w.spike(d.plusDays(1), hrv = hrv)
+            w.session("ball", d.minusDays(1))
+            w.session("ball", d)
+            w.spike(d.plusDays(1), hrv = up)
             d
         }
 
     @Test
     fun `BACK_TO_BACK groups sessions after a same type session the previous local date apart from single ones`() {
-        pairs()
+        pairs(AROUND_6)
         val card = w.cards().card(CardKind.BACK_TO_BACK, "ball")!!
         assertThat(card.status).isEqualTo(CardStatus.OK)
-        assertThat(card.groups.map { it.key to it.sessionCount }).containsExactly(GroupKey.BACK_TO_BACK to 5, GroupKey.SINGLE to 5)
+        assertThat(card.groups.map { it.key to it.sessionCount }).containsExactly(GroupKey.BACK_TO_BACK to 7, GroupKey.SINGLE to 7)
         assertThat(card.headline).isEqualTo(Headline(EffectMetric.HRV, 6.0, 2.0, Valence.BETTER))
+        assertThat(card.strength).isEqualTo(Strength.CLEAR)
         assertThat(card.effect(EffectMetric.HRV, GroupKey.SINGLE).effectSd).isEqualTo(0.0)
-        assertThat(card.sessions.count { it.group == GroupKey.BACK_TO_BACK }).isEqualTo(5)
-        assertThat(card.sessions.count { it.group == GroupKey.SINGLE }).isEqualTo(5)
+        assertThat(card.sessions.count { it.group == GroupKey.BACK_TO_BACK }).isEqualTo(7)
+        assertThat(card.sessions.count { it.group == GroupKey.SINGLE }).isEqualTo(7)
     }
 
     @Test
@@ -565,5 +577,10 @@ class InsightsServiceTest {
         big.series("run", first.plusDays(3), count = 20, stride = 10)
         big.service().insights()
         assertThat(Triple(big.queries.calls, big.inputs.daysCalls, big.inputs.sampleCalls)).isEqualTo(small).isEqualTo(Triple(1, 1, 1))
+    }
+
+    private companion object {
+        /** Seven spikes with a mean of 6: a group of equal values has no spread, and then nothing is proven (ADR 0008 amendment #337). */
+        val AROUND_6 = listOf(4, 8, 5, 7, 6, 6, 6)
     }
 }

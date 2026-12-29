@@ -359,10 +359,14 @@ class FunctionsUiTest {
 
     @Test
     fun `Meldingen with nothing hidden shows all six rows and no paragraph`() = runDesktopComposeUiTest(393, 3000) {
-        notifications(read("adr33-notifications-hidden").replace("\"hidden\" : [ \"weighIn\", \"week\", \"energyLow\" ]", "\"hidden\" : [ ]"))
+        // the fixture hides `dayCheck` too since ADR 0035 section 11 (it carries `dayCheckAt`): nothing hidden also shows that row, directly under T6
+        val none = read("adr33-notifications-hidden").replace("\"hidden\" : [ \"weighIn\", \"week\", \"energyLow\", \"dayCheck\" ]", "\"hidden\" : [ ]")
+        assertTrue(none.contains("\"hidden\" : [ ]"), "the replace found the fixture's list")
+        notifications(none)
         waitUntil(timeoutMillis = 10_000) { tagged(NotifyTags.WEIGH_ROW) }
         assertTrue(tagged(NotifyTags.TYPE_PREFIX + "T5"))
         assertTrue(tagged(NotifyTags.TYPE_PREFIX + "T6"), "the low-energy row is there while Energie is on")
+        assertTrue(tagged(NotifyTags.TYPE_PREFIX + "T7"), "the evening reminder row is there with dayCheckAt and nothing hidden")
         assertFalse(tagged(NotifyTags.HIDDEN_NOTE_PREFIX + 0), "no hidden paragraph")
         assertFalse(has(w["fn.notify.hidden"]))
         assertTrue(has(nl.notify["notify.details.sub"]), "the Details line names both kinds")
@@ -383,7 +387,9 @@ class FunctionsUiTest {
 
     @Test
     fun `Meldingen with both detail kinds hidden draws no Details toggle`() = runDesktopComposeUiTest(393, 3000) {
-        notifications(read("adr33-notifications-hidden").replace("\"hidden\" : [ \"weighIn\", \"week\", \"energyLow\" ]", "\"hidden\" : [ \"workout\", \"week\", \"garmin\", \"energyLow\" ]"))
+        val both = read("adr33-notifications-hidden").replace("\"hidden\" : [ \"weighIn\", \"week\", \"energyLow\", \"dayCheck\" ]", "\"hidden\" : [ \"workout\", \"week\", \"garmin\", \"energyLow\", \"dayCheck\" ]")
+        assertTrue(both.contains("\"garmin\", \"energyLow\", \"dayCheck\" ]"), "the replace found the fixture's list")
+        notifications(both)
         waitUntil(timeoutMillis = 10_000) { tagged(NotifyTags.TYPE_PREFIX + "T3") }
         waitForIdle()
         assertFalse(tagged(NotifyTags.DETAILS), "the toggle would change nothing")

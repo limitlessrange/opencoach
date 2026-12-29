@@ -35,6 +35,7 @@ describe("bodyLog", () => {
 describe("insight helpers for the row", () => {
   it("findingTally: only TYPE and BACK_TO_BACK carry same-direction counts", () => {
     expect(findingTally(f.cardTypeClear)).toEqual({ on: 6, n: 7 });
+    expect(findingTally({ ...f.cardTypeClear, strength: "SMALL" })).toBeNull(); // no count beside "not clearly different" (#337)
     expect(findingTally(f.cardRecoveryMorning1)).toBeNull();
     expect(findingTally(f.cardTypeNotEnough)).toBeNull();
   });

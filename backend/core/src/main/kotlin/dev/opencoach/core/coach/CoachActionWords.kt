@@ -133,6 +133,7 @@ object CoachActionWords {
         "journal.item.ILL" to Entry("Ziek of ziek worden", "Ill or getting ill"),
         "action.dismiss" to Entry("Niet nu", "Not now"),
         "action.dismissed" to Entry("Niet gedaan.", "Not done."),
+        "action.dismissed.notSaved" to Entry("Niet opgeslagen.", "Not saved."),
         "action.failed" to Entry("Dit lukte niet meer; er is niets veranderd.", "This no longer worked; nothing changed."),
         "action.day.today" to Entry("vandaag", "today"),
         "action.day.yesterday" to Entry("gisteren", "yesterday"),

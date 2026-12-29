@@ -456,9 +456,9 @@ class TodayRedesignTest {
         // V5-3 §2.5: the light Primary is the darkest capsule (an ink fill, volt label, no edge); an outlined (Secondary) capsule is pale inside its 1 pt grey edge.
         val primaryLum = meanLuminance(onAllNodes(fetch).onFirst().captureToImage())
         val outlineLum = meanLuminance(onAllNodes(open).onFirst().performScrollTo().captureToImage())
-        // The ink fill is about 0.05; the volt label and the page behind the capsule corners lift the mean to about 0.21 (measured), a lime fill would be about 0.9.
-        assertTrue(primaryLum < 0.3f, "Nu ophalen is the Primary action: mean luminance $primaryLum")
-        assertTrue(outlineLum > 0.8f, "Instellen is outlined while Nu ophalen waits: mean luminance $outlineLum")
+        // #154.8: the Primary is told by its difference from the outline capsule beside it, not by a number of its own: the ink fill (volt label and
+        // corners included) is far darker than the page showing through an outline; two capsules of one kind are not.
+        assertTrue(outlineLum - primaryLum > 0.5f, "Nu ophalen is the Primary and Instellen outlined: $primaryLum against $outlineLum")
     }
 
     /** The pending night's sentence under the verdict: with a usual time it ends in that time, without one it is the web's no-time sentence. */

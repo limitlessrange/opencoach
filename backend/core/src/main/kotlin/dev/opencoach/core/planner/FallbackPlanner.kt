@@ -23,11 +23,14 @@ object FallbackPlanner {
     private const val MIN_USUAL_PER_WEEK = 0.5
     private val DEFAULT_START: LocalTime = LocalTime.of(18, 0)
 
+    /** What the rules plan places: the usual kinds the person does often enough. Also what decides whether there is anything to plan with (ADR 0051 H17.6). */
+    fun usualSports(usual: List<UsualKind>): List<UsualKind> = usual.filter { it.kind != PlannedKind.OTHER && it.perWeek >= MIN_USUAL_PER_WEEK }
+
     fun plan(ctx: CoachContext, reason: FallbackReason): PlanContent {
         val g = ctx.rules
         val language = g.profile.language
         val base = PlanFixer.fix(PlanContent(PlanSource.FALLBACK, reason, "", g.expectedFixed(), emptyList()), g).workouts
-        val usual = ctx.usual.filter { it.kind != PlannedKind.OTHER && it.perWeek >= MIN_USUAL_PER_WEEK }.sortedByDescending { it.perWeek }
+        val usual = usualSports(ctx.usual).sortedByDescending { it.perWeek }
         // What the user does every week is in their history too: a fixed session replaces one usual session of its kind.
         val fixedKinds = g.profile.fixedSessions.groupingBy { it.kind }.eachCount()
         val sessions = usual.flatMap { u -> List((u.perWeek.roundToInt().coerceAtLeast(1) - (fixedKinds[u.kind] ?: 0)).coerceAtLeast(0)) { u } }

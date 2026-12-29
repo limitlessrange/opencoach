@@ -48,6 +48,8 @@ export interface ConfirmItem {
   /** PO2: the size field's own line ("Een portie is meer dan 0 en hoogstens 500 g.") and whether the person edited it. */
   sizeError: string | null;
   sizeEdited: boolean;
+  /** The person chose a kind or unit of the portion: what one weighs stays through a pick, also when they went back to the old kind (#229). */
+  portionChosen?: boolean;
   /** ADR 0022 F27.6: the estimate stated alcohol above 0 for this item, so "Aanpassen" shows the alcohol field. */
   alcoholField?: boolean;
   /** ADR 0041: the micros the estimate stated for the item as it opened (wire ids); absent or null = none known. Never typed by hand. */
@@ -92,10 +94,10 @@ export function withOption(it: Item, option: FoodEstimateItem): Item {
   const keep = { options: it.options, open: it.open, chosen: true };
   const fresh = initialItem(option, it.id);
   if (it.portion && fresh.portion && it.portion.unit === fresh.portion.unit) {
-    const ownPortion = it.sizeEdited || it.portion.name !== it.picked.portion?.name;
+    const ownPortion = it.sizeEdited || it.portionChosen || it.portion.name !== it.picked.portion?.name;
     if (it.portion.countText === fresh.portion.countText && !ownPortion) return { ...fresh, ...keep };
     const sizeText = ownPortion ? it.portion.sizeText : fresh.portion.sizeText;
-    return { ...rendered(fresh, { ...fresh.portion, name: it.portion.name, countText: it.portion.countText, sizeText }), ...keep, sizeEdited: it.sizeEdited };
+    return { ...rendered(fresh, { ...fresh.portion, name: it.portion.name, countText: it.portion.countText, sizeText }), ...keep, sizeEdited: it.sizeEdited, portionChosen: it.portionChosen };
   }
   const amount = inputOf(it.form).amount;
   const changed = it.form.amount !== numField(it.picked.amount) && it.form.unit === option.unit && amount !== null && amount > 0;
@@ -348,13 +350,17 @@ export function EstimateConfirm({
               // ADR 0029 P6: which product it is, or that there are products to choose from, or that the person chose the coach's own estimate
               const found = it.options.filter((o) => o.product).length;
               const unsure = !product && found > 0 && !it.chosen;
+              // ADR 0029 P7: "could not look" is not "no product"; it says so in the doubt's place, without a verb
+              const lookupFailed = !product && found === 0 && it.picked.lookupFailed === true;
               const productLine = product
                 ? perHundredLine(f, it.picked)
                 : unsure
                   ? P[found === 1 ? "estimate.unsure.one" : "estimate.unsure.other"]
                   : found > 0
                     ? nb(`${f("estimate.confirmHeading")} · ${perHundredLine(f, it.picked)}`)
-                    : null;
+                    : lookupFailed
+                      ? P["estimate.lookupFailed"]
+                      : null;
               const chooseWord = P[unsure ? "estimate.pickProduct" : "estimate.otherProduct"];
               const chooseId = `fa-it${it.id}-choose`;
               const note = (
@@ -387,7 +393,7 @@ export function EstimateConfirm({
                   </div>
                   {productLine && (
                     <div className="fa-product">
-                      <p className="fa-itemline fa-productline" data-unsure={unsure || undefined} aria-hidden="true">
+                      <p className="fa-itemline fa-productline" data-unsure={unsure || lookupFailed || undefined} aria-hidden="true">
                         {productLine}
                       </p>
                       {found > 0 && (
@@ -433,8 +439,8 @@ export function EstimateConfirm({
                           unit={p.unit}
                           sizeText={p.sizeText}
                           error={it.sizeError}
-                          onName={(n) => update(it.id, (cur) => (cur.portion ? { ...cur, portion: { ...cur.portion, name: n } } : cur))}
-                          onUnit={(u) => update(it.id, (cur) => (cur.portion ? { ...cur, portion: { ...cur.portion, unit: u }, form: { ...cur.form, unit: u } } : cur))}
+                          onName={(n) => update(it.id, (cur) => (cur.portion ? { ...cur, portion: { ...cur.portion, name: n }, portionChosen: true } : cur))}
+                          onUnit={(u) => update(it.id, (cur) => (cur.portion ? { ...cur, portion: { ...cur.portion, unit: u }, form: { ...cur.form, unit: u }, portionChosen: true } : cur))}
                           onSize={(text) => setSize(it.id, text)}
                         />
                       )}
@@ -458,7 +464,7 @@ export function EstimateConfirm({
                         {f("estimate.edit")}
                       </button>
                     )}
-                    <button type="button" className="wk-textbtn fa-verb" aria-label={`${f("estimate.remove")}: ${name}`} onClick={() => setItems((cur) => cur.filter((x) => x.id !== it.id))}>
+                    <button type="button" className="wk-textbtn wk-del fa-verb" aria-label={`${f("estimate.remove")}: ${name}`} onClick={() => setItems((cur) => cur.filter((x) => x.id !== it.id))}>
                       {f("estimate.remove")}
                     </button>
                   </div>

@@ -1,5 +1,7 @@
 // ADR 0033 sections 5.1 and 5.2 (design D92): Vandaag when the call comes from the check-in alone. Real contract fixtures
 // (docs/adr/0033-fixtures/status-checkin-*.json), one test per row of the section 5.2 table.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,9 +33,9 @@ const routes = (status: Status, functions: FunctionsView | null, extra: Routes =
   ...extra,
 });
 
-const open = async (status: Status, functions: FunctionsView | null = functionsNone()) => {
+const open = async (status: Status, functions: FunctionsView | null = functionsNone(), extra: Routes = {}) => {
   forgetFunctions(); // no shell here: a page that opens again asks for the mode itself (with a shell the last view answers, W5)
-  const fetch = serve(routes(status, functions));
+  const fetch = serve(routes(status, functions, extra));
   const view = render(<TodayView />);
   await screen.findByRole("heading", { level: 1 });
   if (functions) await waitFor(() => expect(fetch.calls()).toContain("GET /api/functions"));
@@ -112,7 +114,23 @@ describe("Vandaag without a Garmin: the call from the check-in (section 5.2)", (
   });
 });
 
-const follows = (a: Element | null, b: Element | null) => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+/** A file of `tools/fixtures/` as the fixture server answers it: `$extends` another file with the top-level keys of `$merge` replaced. */
+const scenario = (file: string): Record<string, unknown> => {
+  const v = JSON.parse(readFileSync(resolve(__dirname, "../../../tools/fixtures", file), "utf8"));
+  return "$extends" in v ? { ...scenario(v.$extends), ...v.$merge } : v;
+};
+
+describe("Vandaag without a Garmin: the due sore spots (scenario no-garmin-spots-due, #167)", () => {
+  it("shows a question row for every spot the home answer asks about, with its healing word from the status", async () => {
+    const status = scenario("no-garmin-spots-due/GET_status.json") as unknown as Status;
+    const { container } = await open(status, functionsNone(), { "GET /api/home": json(scenario("no-garmin-spots-due/GET_home.json")) });
+    const asked = ["knee-left", "gastrocnemius-right", "front-deltoid-right"];
+    await waitFor(() => expect([...container.querySelectorAll(".v4-q-row")].map((q) => q.getAttribute("data-q"))).toEqual(asked));
+    for (const row of container.querySelectorAll(".v4-q-row")) expect(row.querySelector(".v4-q-w")).not.toBeNull();
+  });
+});
+
+const follows = (a: Element | null, b: Element | null) =>!!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe("Vandaag without a Garmin: the order and the check-in (O3 fixes W1, W2, B4, B5, B15)", () => {
   it("W1: under CHECKIN the check-in sits directly under the verdict, before the readouts, the why card, the spots and the doors (V5-2)", async () => {

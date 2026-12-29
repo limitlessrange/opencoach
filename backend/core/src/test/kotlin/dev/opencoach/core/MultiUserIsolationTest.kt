@@ -21,6 +21,7 @@ import dev.opencoach.core.checkin.FakeCheckinRepository
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.insights.FakeInsightsQueries
+import dev.opencoach.core.journal.FakeClosedQuestions
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalDayRef
@@ -70,7 +71,7 @@ class MultiUserIsolationTest {
     private val coach = BodyCoach(library, TEST_MAPPINGS)
     private val strength = StrengthService(queries, settings, states, bodyLog, coach, clock, ZoneOffset.UTC, dev.opencoach.core.strength.FakeStrengthPins())
     private val bodyService = BodyService(bodyLog, clock, ZoneOffset.UTC, journal)
-    private val journalService = JournalService(journal, journalQueries, FakeInsightsQueries(), clock, ZoneOffset.UTC)
+    private val journalService = JournalService(journal, journalQueries, FakeInsightsQueries(), FakeClosedQuestions(), clock, ZoneOffset.UTC)
     private val checkinService = CheckinService(checkins, clock, ZoneOffset.UTC, DashboardService(FakeDashboardInputs()))
     private val coachService = BodyCoachService(
         bodyLog, FakeLibrarySource(library, TEST_MAPPINGS), coach, done, dev.opencoach.core.journal.StretchingJournal(journal), strength, DirectTransactions, clock, ZoneOffset.UTC,

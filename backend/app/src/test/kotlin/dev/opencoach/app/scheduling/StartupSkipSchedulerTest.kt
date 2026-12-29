@@ -71,7 +71,7 @@ class StartupSkipSchedulerTest {
                 val run = this@StartupSkipSchedulerTest.runs.start(each, secondArg(), now)
                 SyncOutcome.Completed(run, null)
             }
-            every { syncService.failStaleRuns(each) } answers { this@StartupSkipSchedulerTest.runs.failStaleRuns(each, now, "interrupted (application stopped)") }
+            every { syncService.failStaleRuns(each) } answers { this@StartupSkipSchedulerTest.runs.failStaleRuns(each, now, now, "interrupted (application stopped)") }
         }
     }
 
@@ -269,10 +269,10 @@ private class FakeRuns : SyncRunRepository {
         .filter { (it.status == SyncRunStatus.SUCCEEDED || it.status == SyncRunStatus.PARTIAL) && it.finishedAt != null }
         .maxByOrNull { it.startedAt }
 
-    override fun failStaleRuns(userId: UserId, at: Instant, error: String): Int {
+    override fun failStaleRuns(userId: UserId, startedBefore: Instant, at: Instant, error: String): Int {
         val list = runs(userId)
         var n = 0
-        for (i in list.indices) if (list[i].status == SyncRunStatus.RUNNING) {
+        for (i in list.indices) if (list[i].status == SyncRunStatus.RUNNING && list[i].startedAt < startedBefore) {
             list[i] = list[i].copy(status = SyncRunStatus.FAILED, finishedAt = at, error = error)
             n++
         }

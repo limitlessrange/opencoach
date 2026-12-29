@@ -231,7 +231,7 @@ private fun Change(
                 if (stored.note.isNullOrBlank()) store.deleteFeel(id, onDone)
                 else confirmer.ask(w["feel.deleteConfirm"], w["feel.delete"]) { store.deleteFeel(id, onDone) }
             },
-            Modifier.testTag(FeelTags.DELETE), enabled = !busy,
+            Modifier.testTag(FeelTags.DELETE), enabled = !busy, destructive = true,
         )
     }
 }

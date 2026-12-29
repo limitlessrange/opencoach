@@ -177,8 +177,7 @@ struct Root: View {
                 MustChangeView()
             default:
                 // R12: a quiet checking state (spinner and one line), never a blank screen.
-                ComposeScreen(route: Route(key: "checking", arg: ""), onNavigate: { _ in }, onBack: {}, onSettings: {})
-                    .ignoresSafeArea()
+                CheckingView()
             }
         }
         .onAppear {
@@ -194,6 +193,43 @@ struct Root: View {
         .onDisappear {
             observation?.cancel()
             observation = nil
+        }
+    }
+}
+
+/// The title of a form's bar (design pass S5, #194.1): one headline line when it fits; else two centred lines at the subheadline size (HIG: a long
+/// title may wrap in an inline bar), shrinking a little more only when even that does not fit. It never truncates.
+struct BarTitle: View {
+    let text: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).font(.headline).lineLimit(1)
+            Text(text).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                .minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// R12: the checking state before a login. Its "server too old" screen has one link, which opens in the in-app Safari sheet as every
+/// other external link does (#172).
+struct CheckingView: View {
+    @State private var safari: SafariItem?
+
+    var body: some View {
+        ComposeScreen(route: Route(key: "checking", arg: ""), onNavigate: navigate, onBack: {}, onSettings: {})
+            .ignoresSafeArea()
+            .sheet(item: $safari) { item in SafariView(url: item.url).ignoresSafeArea() }
+    }
+
+    private func navigate(_ next: Route) {
+        switch next.key {
+        case "safari":
+            if let url = ExternalPages.url(next.arg) { safari = SafariItem(url: url) }
+        default:
+            break
         }
     }
 }
@@ -215,9 +251,7 @@ struct MustChangeView: View {
                 .toolbarBackground(Color(uiColor: shellBg(largeText: bus.largeText)), for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        Text(words["firstLoginTitle"] ?? "").font(.headline).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
-                    }
+                    ToolbarItem(placement: .principal) { BarTitle(text: words["firstLoginTitle"] ?? "") }
                     ToolbarItem(placement: .cancellationAction) {
                         Button(words["logOut"] ?? "") { ScreenViewControllerKt.AuthLogout() }.disabled(saving)
                     }
@@ -564,6 +598,8 @@ struct Shell: View {
         // C6: Vandaag counts a visit on tab selection (not on a pop: the check-in must not collapse, D5); its Eten readout is
         // read again whenever Vandaag is on top again; the Eten root re-reads on selection.
         .onChange(of: tab) { _, new in
+            // ADR 0035 section 11.12: choosing the Energie tab starts a new visit (the reminder question asks again); a sheet, the lock and Gisteren never end one.
+            if new == .energy { ScreenViewControllerKt.EnergyChosen() }
             if new == .today {
                 ScreenViewControllerKt.TodayAppeared()
                 if (paths[.today] ?? []).isEmpty { ScreenViewControllerKt.FoodRowAppeared() }
@@ -599,6 +635,8 @@ struct Shell: View {
         .onChange(of: domainSwitcherInPage, initial: true) { _, v in ScreenViewControllerKt.DomainSwitcherInPage(inPage: v) }
         // ADR 0034 section 11.2 (E11b): the Energie poll runs only while that screen is on show (a read at once when it comes back).
         .onChange(of: energyVisible, initial: true) { _, v in ScreenViewControllerKt.EnergyVisible(visible: v) }
+        .onChange(of: energyYesterdayVisible, initial: true) { _, v in ScreenViewControllerKt.EnergyYesterdayVisible(visible: v) }
+        .onChange(of: energyWeekVisible, initial: true) { _, v in ScreenViewControllerKt.EnergyWeekVisible(visible: v) }
         .sheet(item: $sheets.active, onDismiss: sheetDismissed) { s in sheetContent(s) }
         // ADR 0033 section 9 (D94): the first-run flow is a full-screen cover over the shell. The shared store decides whether it is open (a read
         // at start and on every foreground; Later, Klaar and a flow finished elsewhere close it); there is no close button.
@@ -707,6 +745,16 @@ struct Shell: View {
             perform(.settings)
         case .energy:
             if tabs.contains(.energy) {
+                setPath(.energy, [])
+                tab = .energy
+            } else {
+                showPushPage(.today)
+            }
+        case .energyCheck:
+            // ADR 0035 section 11.9 and 11.13: the tap is reported before the tab is chosen, and it starts the visit. A tab that changes reports its own choice right
+            // after; Kotlin knows that one is the tap's.
+            if tabs.contains(.energy) {
+                ScreenViewControllerKt.EnergyCheckTapped(choiceFollows: tab != .energy)
                 setPath(.energy, [])
                 tab = .energy
             } else {
@@ -1109,15 +1157,7 @@ struct Shell: View {
                 // Design pass S5: the title never truncates ("Wat de coach van j…" between the glass capsules of Annuleren /
                 // Opslaan). One headline line when it fits; else it wraps onto two centred lines at the subheadline size (HIG:
                 // a long title may wrap in an inline bar), shrinking a little more only when even that does not fit.
-                ToolbarItem(placement: .principal) {
-                    ViewThatFits(in: .horizontal) {
-                        Text(title(r)).font(.headline).lineLimit(1)
-                        Text(title(r)).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-                            .minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                }
+                ToolbarItem(placement: .principal) { BarTitle(text: title(r)) }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(words["cancel"] ?? "") {
                         if formDirty { askDiscard(r) } else { cancel() }
@@ -1505,6 +1545,20 @@ struct Shell: View {
         return tab == .energy && (paths[.energy] ?? []).isEmpty
     }
 
+    /// "Gisteren" (a page pushed over the Energie tab) is the screen on show: its tab selected, it on top of the stack, no sheet, no cover, the app active.
+    /// A tab change or the app going away hides it, so a question's line and its undo there go (ADR 0034 section 20.14 "The app going away").
+    private var energyYesterdayVisible: Bool {
+        guard sheets.active == nil, !bus.onboardingShow, scenePhase == .active else { return false }
+        return tab == .energy && (paths[.energy] ?? []).last?.key == "energy-yesterday"
+    }
+
+    /// "Terugkijken" (a page pushed over the Energie tab) is the screen on show: its tab selected, it on top of the stack, no sheet, no cover, the app active.
+    /// Its composition does not run behind another tab, so Kotlin gets this word straight at the store.
+    private var energyWeekVisible: Bool {
+        guard sheets.active == nil, !bus.onboardingShow, scenePhase == .active else { return false }
+        return tab == .energy && (paths[.energy] ?? []).last?.key == "energy-week"
+    }
+
     private var weekVisible: Bool {
         guard sheets.active == nil else { return false }
         let top = (paths[tab] ?? []).last
@@ -1539,7 +1593,7 @@ struct Shell: View {
     private func initialRoute(_ detail: String, tab t: AppTab, initialTab: String) -> Route {
         let key = String(detail.split(separator: ":", maxSplits: 1).first ?? "")
         let rest = detail.contains(":") ? String(detail.split(separator: ":", maxSplits: 1)[1]) : ""
-        let pages: Set<String> = ["journal", "insights", "insight", "workout", "workout-template", "day", "strength", "strength-exercise", "exercise", "food-target", "week", "days", "weight", "energy-yesterday", "energy-patterns"]
+        let pages: Set<String> = ["journal", "insights", "insight", "workout", "workout-template", "day", "strength", "strength-exercise", "exercise", "food-target", "week", "days", "weight", "energy-yesterday", "energy-patterns", "energy-week"]
         if pages.contains(key) || key.hasPrefix("settings-") { return Route(key: key, arg: rest) }
         // `-initialTab workouts -initialDetail <id>`: that workout, pushed on Verloop (ADR 0024 §4.2).
         if initialTab == "workouts", Int64(detail) != nil { return Route(key: "workout", arg: detail) }

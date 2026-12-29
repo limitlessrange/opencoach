@@ -81,18 +81,6 @@
       "fatKg" : 17.92,
       "muscleKg" : 34.89,
       "waterPct" : null
-    } ],
-    "fatLine" : {
-      "fromDate" : "2026-11-12",
-      "fromKg" : 17.96,
-      "toDate" : "2026-12-03",
-      "toKg" : 17.88
-    },
-    "muscleLine" : {
-      "fromDate" : "2026-11-12",
-      "fromKg" : 34.87,
-      "toDate" : "2026-12-03",
-      "toKg" : 34.9
-    }
+    } ]
   }
 }

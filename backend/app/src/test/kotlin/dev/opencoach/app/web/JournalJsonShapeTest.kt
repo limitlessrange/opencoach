@@ -122,7 +122,19 @@ class JournalJsonShapeTest {
               "id":"JOURNAL:ALCOHOL","item":"ALCOHOL","status":"OK","strength":"CLEAR","sampleSize":6,"alsoWorkoutDays":2,
               "headline":{"metric":"HRV","delta":-7.4,"effectSd":-1.1,"valence":"WORSE"},
               "groups":[{"key":"WITH","dayCount":6,"effects":${allEffects(6, "HRV")}},{"key":"WITHOUT","dayCount":30,"effects":${allEffects(30, "HRV")}}],
-              "days":["2026-11-15","2026-11-08"]}]}""",
+              "days":["2026-11-15","2026-11-08"],"fixedDays":false}]}""",
+        )
+    }
+
+    @Test
+    fun `a CLEAR card whose days are fixed weekdays says so with fixedDays true (ADR 0008 amendment 337)`() {
+        check(
+            "insights/fixed-days",
+            """{"minDays":5,"startedOn":"2026-10-20","cards":[{
+              "id":"JOURNAL:ALCOHOL","item":"ALCOHOL","status":"OK","strength":"CLEAR","sampleSize":6,"alsoWorkoutDays":2,
+              "headline":{"metric":"HRV","delta":-7.4,"effectSd":-1.1,"valence":"WORSE"},
+              "groups":[{"key":"WITH","dayCount":6,"effects":${allEffects(6, "HRV")}},{"key":"WITHOUT","dayCount":30,"effects":${allEffects(30, "HRV")}}],
+              "days":[],"fixedDays":true}]}""",
         )
     }
 
@@ -134,11 +146,11 @@ class JournalJsonShapeTest {
               {"id":"JOURNAL:STRETCHING","item":"STRETCHING","status":"OK","strength":"SMALL","sampleSize":5,"alsoWorkoutDays":0,
                "headline":{"metric":"SLEEP_SCORE","delta":1.0,"effectSd":0.2,"valence":null},
                "groups":[{"key":"WITH","dayCount":5,"effects":${allEffects(5, "SLEEP_SCORE")}},{"key":"WITHOUT","dayCount":30,"effects":${allEffects(30, "SLEEP_SCORE")}}],
-               "days":[]},
+               "days":[],"fixedDays":false},
               {"id":"JOURNAL:SAUNA","item":"SAUNA","status":"NOT_ENOUGH_DATA","strength":null,"sampleSize":2,"alsoWorkoutDays":0,
                "headline":null,
                "groups":[{"key":"WITH","dayCount":2,"effects":${allEffects(2, null)}},{"key":"WITHOUT","dayCount":30,"effects":${allEffects(2, null)}}],
-               "days":["2026-11-02","2026-10-30"]}]}""",
+               "days":["2026-11-02","2026-10-30"],"fixedDays":false}]}""",
         )
     }
 
@@ -150,11 +162,11 @@ class JournalJsonShapeTest {
               {"id":"JOURNAL:SAUNA","item":"SAUNA","status":"OK","strength":"CLEAR","sampleSize":5,"alsoWorkoutDays":1,
                "headline":{"metric":"DAY_STRESS","delta":-4.0,"effectSd":-1.3,"valence":"BETTER"},
                "groups":[{"key":"WITH","dayCount":5,"effects":${allEffects(5, "DAY_STRESS")}},{"key":"WITHOUT","dayCount":30,"effects":${allEffects(30, "DAY_STRESS")}}],
-               "days":[]},
+               "days":[],"fixedDays":false},
               {"id":"JOURNAL:PHYSIO","item":"PHYSIO","status":"OK","strength":"CLEAR","sampleSize":5,"alsoWorkoutDays":0,
                "headline":{"metric":"DAY_RECHARGE","delta":9.0,"effectSd":1.8,"valence":"BETTER"},
                "groups":[{"key":"WITH","dayCount":5,"effects":${allEffects(5, "DAY_RECHARGE")}},{"key":"WITHOUT","dayCount":30,"effects":${allEffects(30, "DAY_RECHARGE")}}],
-               "days":[]}]}""",
+               "days":[],"fixedDays":false}]}""",
         )
     }
 
@@ -217,10 +229,10 @@ class JournalJsonShapeTest {
 
         private fun card(
             item: JournalItem, status: CardStatus, strength: Strength?, size: Int, also: Int, headline: JournalHeadline?, metric: JournalMetric?,
-            withDays: Int, withoutDays: Int, withN: Int, withoutN: Int, days: List<LocalDate>,
+            withDays: Int, withoutDays: Int, withN: Int, withoutN: Int, days: List<LocalDate>, fixedDays: Boolean = false,
         ) = JournalCard(
             "JOURNAL:$item", item, status, strength, size, also, headline,
-            listOf(group(JournalGroupKey.WITH, withDays, withN, metric), group(JournalGroupKey.WITHOUT, withoutDays, withoutN, metric)), days,
+            listOf(group(JournalGroupKey.WITH, withDays, withN, metric), group(JournalGroupKey.WITHOUT, withoutDays, withoutN, metric)), days, fixedDays,
         )
 
         private val START = LocalDate.of(2026, 10, 20)
@@ -233,6 +245,15 @@ class JournalJsonShapeTest {
                     card(
                         JournalItem.ALCOHOL, CardStatus.OK, Strength.CLEAR, 6, 2, JournalHeadline(JournalMetric.HRV, -7.4, -1.1, Valence.WORSE),
                         JournalMetric.HRV, 6, 30, 6, 30, listOf(LocalDate.of(2026, 11, 15), LocalDate.of(2026, 11, 8)),
+                    ),
+                ),
+            ),
+            "fixed-days" to JournalInsights(
+                5, START,
+                listOf(
+                    card(
+                        JournalItem.ALCOHOL, CardStatus.OK, Strength.CLEAR, 6, 2, JournalHeadline(JournalMetric.HRV, -7.4, -1.1, Valence.WORSE),
+                        JournalMetric.HRV, 6, 30, 6, 30, emptyList(), fixedDays = true,
                     ),
                 ),
             ),

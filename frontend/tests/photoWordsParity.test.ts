@@ -22,8 +22,8 @@ function rows(): Record<string, { nl: string; en: string }> {
 
 describe("ADR 0029 words parity (web)", () => {
   const table = rows();
-  it("parses the fifteen rows", () => {
-    expect(Object.keys(table)).toHaveLength(15);
+  it("parses the sixteen rows", () => {
+    expect(Object.keys(table)).toHaveLength(16);
   });
   for (const lang of ["nl", "en"] as Lang[]) {
     it(`${lang}: every row is in the photo dictionary, verbatim, and nothing else`, () => {

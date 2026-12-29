@@ -45,9 +45,29 @@ class PlanStore(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     /** Minutes since local midnight, for the "now" mark on today's strip; the harnesses pin it. */
     private val minuteOfDay: () -> Int = ::deviceMinuteOfDay,
+    /** The weeks' clock for "answered on this local day" ([Loader]); tests pass their own. */
+    nowMs: () -> Long = Freshness::nowMs,
+    dayOf: (Long) -> Long = Freshness::dayOf,
 ) {
-    val thisWeek: Loader<WeekResponse> = Loader(scope) { api.week(null).also { schedulePollCheck() } }
-    val nextWeek: Loader<WeekResponse> = Loader(scope) { api.week(PlanText.nextWeekId(today())).also { schedulePollCheck() } }
+    private var stampN = 0L
+
+    /** A number that only rises: the weeks take one before a read leaves or a `set` lands, so "newer" is a comparison ([stampOf]). */
+    fun stamp(): Long = ++stampN
+
+    val thisWeek: Loader<WeekResponse> = Loader(scope, nowMs, dayOf, ::stamp) { api.week(null).also { schedulePollCheck() } }
+    val nextWeek: Loader<WeekResponse> = Loader(scope, nowMs, dayOf, ::stamp) { api.week(PlanText.nextWeekId(today())).also { schedulePollCheck() } }
+
+    /** The loader that holds this very document (not one with the same week id: right after midnight both can hold the same week, one of them old). */
+    fun loaderOf(week: WeekResponse): Loader<WeekResponse>? = when {
+        weekOf(nextWeek) === week -> nextWeek
+        weekOf(thisWeek) === week -> thisWeek
+        else -> null
+    }
+
+    /** The stamp of the read (or `set`) [week] came with; 0 = it is not on show any more. */
+    fun stampOf(week: WeekResponse): Long = loaderOf(week)?.startedAt ?: 0L
+
+    private fun weekOf(loader: Loader<WeekResponse>): WeekResponse? = (loader.state.value as? LoadState.Data)?.value
     val weight: Loader<WeightResponse> = Loader(scope) { api.weight() }
     val action = ActionStatus()
 
@@ -95,9 +115,23 @@ class PlanStore(
 
     /** The soft read of [reload] for a tab appearing or the foreground: what is fresh or already being read is left alone. */
     fun reloadIfStale() {
-        thisWeek.reloadIfStale()
-        nextWeek.reloadIfStale()
+        reloadWeeksIfStale()
         weight.reloadIfStale()
+    }
+
+    /** H22: both weeks soft; a failed read keeps what is shown only when it was answered on this local day (else the error shows, as before). */
+    fun reloadWeeksIfStale() {
+        thisWeek.reloadIfStale(keepOnError = true, sameDay = true)
+        nextWeek.reloadIfStale(keepOnError = true, sameDay = true)
+    }
+
+    /** The state machine of one visit's message card; it runs in this store's scope, so a call still goes on when the person leaves Vandaag. */
+    fun messageFlow(functions: () -> FunctionsStore?): WeekMessageFlow = WeekMessageFlow(scope, this, functions)
+
+    /** A refresh of Vandaag (H22): both weeks (the message is on either), a failed read keeps what stands, if it was answered on this local day. */
+    fun reloadWeeksKeeping() {
+        thisWeek.reload(keepOnError = true, sameDay = true)
+        nextWeek.reload(keepOnError = true, sameDay = true)
     }
 
     fun select(slot: WeekSlot) {
@@ -306,12 +340,55 @@ class PlanStore(
         }
     }
 
-    private fun apply(week: WeekResponse) {
+    /**
+     * A week an answer carried, stored as the week it NAMES (on a Sunday the proposal is next week's, whatever page is open): by what is loaded,
+     * else by today's date, else the selected week.
+     */
+    fun apply(week: WeekResponse) {
+        val base = CalendarDate.parse(today())
         val slot = if ((thisWeek.state.value as? LoadState.Data)?.value?.week == week.week) WeekSlot.THIS
         else if ((nextWeek.state.value as? LoadState.Data)?.value?.week == week.week) WeekSlot.NEXT
+        else if (base != null && PlanText.weekId(base) == week.week) WeekSlot.THIS
+        else if (base != null && PlanText.weekId(base.plusDays(7)) == week.week) WeekSlot.NEXT
         else _selected.value
         loader(slot).set(week)
         schedulePollCheck()
+    }
+
+    // ---- The week message (ADR 0051 step 2): its calls leave the page to the flow; the store only stores what the server answered ----
+
+    /** `POST /api/week/plans/{id}/accept` for the message: the 200 week is stored as the week it names; the other week is read again. Throws what the call throws. */
+    suspend fun takeFromMessage(planId: Long): WeekResponse {
+        val week = api.acceptPlan(planId)
+        apply(week)
+        _justAccepted.value = true
+        otherLoader(week.week).reload(keepOnError = true, sameDay = true)
+        return week
+    }
+
+    /** `POST /api/week/plans/{id}/skip` (204). The caller reads both weeks afterwards ([readWeeks]). */
+    suspend fun skipFromMessage(planId: Long) = api.skipPlan(planId)
+
+    /** `POST /api/week/plans/{id}/reopen` with the answer the tapped line showed: the 200 week is stored as the week it names. */
+    suspend fun reopenFromMessage(planId: Long, answer: String): WeekResponse = api.reopenPlan(planId, answer).also { apply(it) }
+
+    /** `PUT /api/week/plans/{id}/looked`: fire and forget, the message is read the same either way. */
+    fun looked(planId: Long) {
+        scope.launch {
+            try { api.lookedAtPlan(planId) } catch (_: ApiException) { /* a lost "looked" can cost one "ignored" week on the server's count, nothing the person sees now */ }
+        }
+    }
+
+    /** Both weeks again (the message may be on either), keeping what is shown when a read fails; true when BOTH landed. */
+    suspend fun readWeeks(): Boolean = readWeeksLanded().let { (a, b) -> a != null && b != null }
+
+    /** [readWeeks], with what each read brought: this week and next week, null = that read did not land (a kept week is no answer). */
+    suspend fun readWeeksLanded(): Pair<WeekResponse?, WeekResponse?> {
+        val before = thisWeek.landings to nextWeek.landings
+        reloadWeeksKeeping()
+        val a = thisWeek.awaitRead() && thisWeek.landings > before.first
+        val b = nextWeek.awaitRead() && nextWeek.landings > before.second
+        return (if (a) weekOf(thisWeek) else null) to (if (b) weekOf(nextWeek) else null)
     }
 
     private fun otherLoader(week: String): Loader<WeekResponse> =

@@ -33,6 +33,7 @@ val NlPhoto = PhotoDict(
         "estimate.pickProduct" to "Kies product",
         "estimate.unsure.one" to "1 mogelijk product gevonden",
         "estimate.unsure.other" to "Meerdere producten gevonden",
+        "estimate.lookupFailed" to "Open Food Facts gaf geen antwoord. Dit is de schatting van de coach.",
         "estimate.options" to "Welk product is het?",
     ),
 )
@@ -53,6 +54,7 @@ val EnPhoto = PhotoDict(
         "estimate.pickProduct" to "Choose product",
         "estimate.unsure.one" to "1 possible product found",
         "estimate.unsure.other" to "Several products found",
+        "estimate.lookupFailed" to "Open Food Facts didn't answer. This is the coach's estimate.",
         "estimate.options" to "Which product is it?",
     ),
 )

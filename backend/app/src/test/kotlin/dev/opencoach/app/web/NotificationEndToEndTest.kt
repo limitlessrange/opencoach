@@ -159,9 +159,9 @@ class NotificationEndToEndTest {
             status { isOk() }
             content {
                 json(
-                    """{"enabled":true,"types":{"workout":true,"weighIn":false,"bodyCheck":true,"garmin":true,"week":false,"energyLow":true},"weighCadence":"OFF",
+                    """{"enabled":true,"types":{"workout":true,"weighIn":false,"bodyCheck":true,"garmin":true,"week":false,"energyLow":true,"dayCheck":false},"weighCadence":"OFF",
                        "quietFrom":"21:30","quietTo":"07:00","dailyCap":2,"details":false,"pausedUntil":null,"language":"nl",
-                       "suggestedWeighCadence":"BIWEEKLY","weighDays":[],"hidden":["energyLow"]}""",
+                       "suggestedWeighCadence":"BIWEEKLY","weighDays":[],"hidden":["energyLow","dayCheck"],"dayCheckAt":"20:00","reachesDevice":false}""",
                     compareMode = JsonCompareMode.STRICT,
                 )
             }
@@ -170,9 +170,9 @@ class NotificationEndToEndTest {
             "quietFrom":"22:15","quietTo":"06:45","dailyCap":3,"details":true,"pausedUntil":"2026-12-03T06:00:00Z","language":"en"}"""
         // A3.5: the PUT's pausedUntil is ignored; only POST /pause changes a pause.
         // ADR 0034 section 7.1: an older client that does not send types.energyLow keeps the stored (here the default) value.
-        val expected = """{"enabled":true,"types":{"workout":false,"weighIn":true,"bodyCheck":true,"garmin":true,"week":true,"energyLow":true},"weighCadence":"BIWEEKLY",
+        val expected = """{"enabled":true,"types":{"workout":false,"weighIn":true,"bodyCheck":true,"garmin":true,"week":true,"energyLow":true,"dayCheck":false},"weighCadence":"BIWEEKLY",
             "quietFrom":"22:15","quietTo":"06:45","dailyCap":3,"details":true,"pausedUntil":null,"language":"en",
-            "suggestedWeighCadence":"BIWEEKLY","weighDays":[],"hidden":["energyLow"]}"""
+            "suggestedWeighCadence":"BIWEEKLY","weighDays":[],"hidden":["energyLow","dayCheck"],"dayCheckAt":"20:00","reachesDevice":false}"""
         send("PUT", "/api/notifications/settings", body).andExpect { status { isOk() }; content { json(expected, compareMode = JsonCompareMode.STRICT) } }
         mvc.get("/api/notifications/settings").andExpect { content { json(expected, compareMode = JsonCompareMode.STRICT) } }
     }
@@ -183,7 +183,7 @@ class NotificationEndToEndTest {
         modes.mode = dev.opencoach.core.garmin.GarminMode.PENDING
         try {
             val hidden = com.jayway.jsonpath.JsonPath.read<List<String>>(mvc.get("/api/notifications/settings").andReturn().response.contentAsString, "$.hidden")
-            assertThat(hidden).containsExactly("workout", "garmin", "energyLow")
+            assertThat(hidden).containsExactly("workout", "garmin", "energyLow", "dayCheck")
             subscribe("held")
             assertThat(runner.evaluate(UserId(owner))).describedAs("T1 is held without a key").isNull()
             assertThat(ledger()).isEmpty()
@@ -192,7 +192,7 @@ class NotificationEndToEndTest {
             modes.mode = dev.opencoach.core.garmin.GarminMode.CONNECTED
         }
         assertThat(com.jayway.jsonpath.JsonPath.read<List<String>>(mvc.get("/api/notifications/settings").andReturn().response.contentAsString, "$.hidden"))
-            .describedAs("only T6 is hidden, Energie is off").containsExactly("energyLow")
+            .describedAs("only T6 and T7 are hidden, Energie is off").containsExactly("energyLow", "dayCheck")
     }
 
     private fun hidden(): List<String> =
@@ -200,14 +200,14 @@ class NotificationEndToEndTest {
 
     @Test
     fun `energyLow is hidden while Energie is off or the consent is not current, and shown with both`() {
-        assertThat(hidden()).describedAs("Energie is off").containsExactly("energyLow")
+        assertThat(hidden()).describedAs("Energie is off").containsExactly("energyLow", "dayCheck")
 
         db.update("INSERT INTO energy_settings (user_id, consent_version, consent_at, threshold, updated_at) VALUES (?, 'energie-2', now(), 25, now())", owner)
         db.update("UPDATE user_functions SET energy_on = true WHERE user_id = ?", owner)
         try {
             assertThat(hidden()).describedAs("Energie on with the current consent").isEmpty()
             db.update("UPDATE energy_settings SET consent_version = 'energie-0' WHERE user_id = ?", owner)
-            assertThat(hidden()).describedAs("the consent is out of date").containsExactly("energyLow")
+            assertThat(hidden()).describedAs("the consent is out of date").containsExactly("energyLow", "dayCheck")
         } finally {
             db.update("DELETE FROM energy_settings WHERE user_id = ?", owner)
             db.update("UPDATE user_functions SET energy_on = false WHERE user_id = ?", owner)
@@ -230,6 +230,90 @@ class NotificationEndToEndTest {
         send("PUT", "/api/notifications/settings", body("")).andExpect { jsonPath("$.types.energyLow") { value(false) } }
         send("PUT", "/api/notifications/settings", body(""","energyLow":true""")).andExpect { jsonPath("$.types.energyLow") { value(true) } }
         mvc.get("/api/notifications/settings").andExpect { jsonPath("$.types.energyLow") { value(true) } }
+    }
+
+    private fun dayCheckColumn(): List<Boolean?> =
+        db.queryForList("SELECT type_day_check FROM notification_settings WHERE user_id = ?", Boolean::class.javaObjectType, owner)
+
+    private fun settingsBody(types: String) = """{"enabled":true,"types":{"workout":true,"weighIn":false,"bodyCheck":true,"garmin":true,"week":false$types},"weighCadence":"OFF",
+        "quietFrom":"21:30","quietTo":"07:00","dailyCap":2,"details":false,"language":"nl"}"""
+
+    @Test
+    fun `the day-check yes works without a settings row, writes only its column and shows dayCheckAt and reachesDevice`() {
+        assertThat(dayCheckColumn()).describedAs("no settings row yet").isEmpty()
+
+        send("PUT", "/api/notifications/day-check", """{"on":true}""").andExpect {
+            status { isOk() }
+            jsonPath("$.types.dayCheck") { value(true) }
+            jsonPath("$.dayCheckAt") { value("20:00") }
+            jsonPath("$.reachesDevice") { value(false) }
+            jsonPath("$.quietFrom") { value("21:30") }
+            jsonPath("$.dailyCap") { value(2) }
+        }
+        assertThat(dayCheckColumn()).containsExactly(true)
+        assertThat(db.queryForList("SELECT daily_cap FROM notification_settings WHERE user_id = ?", Int::class.javaObjectType, owner))
+            .describedAs("the other columns stay unset, the defaults show").singleElement().isNull()
+
+        subscribe("reach")
+        mvc.get("/api/notifications/settings").andExpect { jsonPath("$.reachesDevice") { value(true) } }
+
+        send("PUT", "/api/notifications/day-check", """{"on":false}""").andExpect { jsonPath("$.types.dayCheck") { value(false) } }
+        assertThat(dayCheckColumn()).describedAs("a no is stored as false, not NULL").containsExactly(false)
+    }
+
+    @Test
+    fun `the day-check PUT refuses a body that is not an object, and an on that is not a boolean, without a row written`() {
+        send("PUT", "/api/notifications/day-check", """[true]""").andExpect { status { isBadRequest() }; jsonPath("$.code") { value("INVALID_PARAMETER") } }
+        for (bad in listOf("{}", """{"on":null}""", """{"on":"true"}""", """{"on":1}""")) {
+            send("PUT", "/api/notifications/day-check", bad).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("INVALID_NOTIFICATION_SETTINGS") }
+                jsonPath("$.field") { value("on") }
+            }
+        }
+        assertThat(dayCheckColumn()).isEmpty()
+    }
+
+    @Test
+    fun `a settings PUT without dayCheck and one with dayCheck false on a question never answered both leave it NULL`() {
+        send("PUT", "/api/notifications/settings", settingsBody("")).andExpect { status { isOk() }; jsonPath("$.types.dayCheck") { value(false) } }
+        assertThat(dayCheckColumn()).describedAs("an old client's PUT leaves the question open").singleElement().isNull()
+
+        send("PUT", "/api/notifications/settings", settingsBody(""","dayCheck":false""")).andExpect { status { isOk() }; jsonPath("$.types.dayCheck") { value(false) } }
+        assertThat(dayCheckColumn()).describedAs("the Meldingen page sends the false it read, that is no answer").singleElement().isNull()
+
+        send("PUT", "/api/notifications/settings", settingsBody(""","dayCheck":true""")).andExpect { jsonPath("$.types.dayCheck") { value(true) } }
+        assertThat(dayCheckColumn()).containsExactly(true)
+        send("PUT", "/api/notifications/settings", settingsBody("")).andExpect { jsonPath("$.types.dayCheck") { value(true) } }
+        assertThat(dayCheckColumn()).describedAs("absent means unchanged").containsExactly(true)
+        send("PUT", "/api/notifications/settings", settingsBody(""","dayCheck":false""")).andExpect { jsonPath("$.types.dayCheck") { value(false) } }
+        assertThat(dayCheckColumn()).describedAs("a false on a stored true is a real no").containsExactly(false)
+    }
+
+    @Test
+    fun `a yes given in the same moment as a settings PUT that does not send dayCheck is never written over (the upsert decides)`() {
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            repeat(15) { round ->
+                db.update("DELETE FROM notification_settings")
+                val calls = listOf(
+                    Callable { send("PUT", "/api/notifications/settings", settingsBody("")).andReturn().response.status },
+                    Callable { send("PUT", "/api/notifications/day-check", """{"on":true}""").andReturn().response.status },
+                )
+                assertThat(pool.invokeAll(calls).map { it.get(30, TimeUnit.SECONDS) }).describedAs("round $round").containsOnly(200)
+                assertThat(dayCheckColumn()).describedAs("round $round: the yes survives whichever write came last").containsExactly(true)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `energyLow absent in a settings PUT keeps the stored switch, sent it is written`() {
+        send("PUT", "/api/notifications/settings", settingsBody(""","energyLow":false""")).andExpect { status { isOk() }; jsonPath("$.types.energyLow") { value(false) } }
+        send("PUT", "/api/notifications/settings", settingsBody("")).andExpect { status { isOk() }; jsonPath("$.types.energyLow") { value(false) } }
+        send("PUT", "/api/notifications/settings", settingsBody(""","energyLow":true""")).andExpect { status { isOk() }; jsonPath("$.types.energyLow") { value(true) } }
+        send("PUT", "/api/notifications/settings", settingsBody("")).andExpect { status { isOk() }; jsonPath("$.types.energyLow") { value(true) } }
     }
 
     @Test

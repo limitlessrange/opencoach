@@ -16,6 +16,8 @@
   .mrow-label { overflow-wrap: anywhere; hyphens: auto; }
   .mrow-value, .mrow > details > summary .mrow-value { grid-column: 1; margin-left: 0; text-align: left; white-space: normal; }
   .mrow > details > summary::after { grid-column: 2; grid-row: 1; }
+  /* #324: "28-daggemiddelden": the arrow follows the words, with the gap of the rows above */
+  .mrow-more > details > summary { justify-content: flex-start; gap: var(--sp-3); }
 }
 .mrow-more > details { border-top: 0; }
 .mrow-body { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-3); min-width: 0; }
@@ -24,6 +26,8 @@
 .mrow-body .spark { margin: 0; }
 .mrow-body .sparkSvg { max-width: 15rem; }
 .mrow-body .sparkAxis { max-width: 15rem; }
+/* #324: at a much bigger text the chart takes the row's full width, under the words (here, after the 15rem above, which it replaces) */
+@media (max-width: 18rem) { .mrow-body .sparkSvg, .mrow-body .sparkAxis { max-width: none; } }
 
 .metricFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-subhead); }
 .metricFacts dt { color: var(--ink2); }

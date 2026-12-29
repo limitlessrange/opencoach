@@ -20,13 +20,13 @@ reviewer the code, not the lead's conclusions.
   test that starts two callers at the same moment (#294)
 - a change to what happens after a write: the brief lists every write the page can send (`git grep -nE 'await (put|post|patch|delete|copy|save|log)[A-Z]'
   <base> -- <folder>`), each "changed" or why not, how each form ends, and the test per event: the answer after the person left, two
-  writes before the first answer, the read before it failed, focus on the control that wrote. No list = must-fix "no write list";
-  then make it yourself (retro 070)
+  writes before the first answer, the read before it failed, focus on the control that wrote. No list = must-fix "no write list",
+  with the list you made in the hand-back, never only in the self-assessment; a save that fails with nobody told is at least a should-fix (retros 070, 082)
 - contract nullability: each ADR-nullable field is `| null` in `frontend/lib/api.ts` and has a null fixture
 - module boundaries; secrets (key/token logged, persisted, echoed, committed)
 - Garmin contract drift vs `backend/garmin-client/build/garmin/personal-api-schemas.txt` (a build output; missing:
   say so, never rebuild it yourself)
-- tests that don't prove their claim (counts instead of content, happy path only, a number measured on empty or skipped data, "fits" without what gave way), flaky timing
+- tests that don't prove their claim (counts instead of content, happy path only, a number measured on empty or skipped data, "fits" without what gave way)
 - over-engineering and non-idiomatic Kotlin/Spring/TypeScript
 
 Verify every suspicion before reporting it.
@@ -43,9 +43,9 @@ line it breaks; the new look is the designer's (retro 028 S2). A Fix says what t
 wider condition, what must keep working: each caller of that function (`grep`), with the tab, day, sheet or other panel
 it can come from (retro 050: three fixes, built as written, each broke another caller); it names a test API call only with a repo file:line that uses it that way (retro 029: `useUnmergedTree = true` for `clearAndSetSemantics` was wrong
 and reached the fix brief).
-Never run a revert check (it edits files): judge the implementer's named revert evidence; missing or vacuous evidence
-is a must-fix (retro 022: a brief asked for one, the classifier refused).
-State whether the tests actually executed and the counts. A build where test tasks are UP-TO-DATE/FROM-CACHE proves
+Never run a revert check (it edits files): judge the implementer's named revert evidence; missing evidence
+is a must-fix only where the builder's file asks for it (server: every change; web and app: the kinds named there); a test that would pass with the change taken out always is.
+State whether the tests actually executed and the counts. A test that is red in any log of this work, and not by a change in it, is a should-fix under its full name, also when a later run is green (retro 081: called a flake, then the test beside it was fixed). A build where test tasks are UP-TO-DATE/FROM-CACHE proves
 nothing. Judge layout only from the PNGs and the overflow exit code, never from
 CSS arithmetic (retro 005: 4 reviews missed a 360 px overflow). No running backend or stub: report "layout NOT
 verified".
@@ -64,7 +64,8 @@ Must fix:         - file:line - failure scenario - concrete fix (incl. any outpu
                    not show, even where the ADR is silent: name the ADR gap)
 Should fix:       - ...
 Nits:             - ...
-Checked and fine: one line per area you verified
+Checked and fine: one line per area you verified; an order that loses a yes or what a person entered is never "known limit" or "as the
+                   contract says": it is a finding, with the other client's file:line or the line that rules it out there (retro 080)
 Self-assessment:  what slowed you down; what the brief lacked
 ```
 At most ~15 findings; no praise.

@@ -22,7 +22,6 @@ import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.i18n.noGarmin
 import dev.opencoach.mobile.i18n.onboarding
-import dev.opencoach.mobile.i18n.settingsWords
 import androidx.compose.ui.test.performTextInput
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.settings.AppSettings
@@ -274,12 +273,12 @@ class OnboardingUiTest {
     }
 
     @Test
-    fun `A failed first sync offers the retry and shows the existing sync failure words and not the server error`() = runDesktopComposeUiTest {
+    fun `A failed first sync offers the retry and says the fetch failed and not that the start did or the server error`() = runDesktopComposeUiTest {
         flow(mapOf("/api/onboarding" to at("FUNCTIONS"), "/api/functions" to allOn, "/api/sync/status" to read("adr33-sync-status-backfill-failed")), mutableListOf())
         headingIs(OnboardingStep.FUNCTIONS)
         waitUntil(timeoutMillis = 5_000) { tagged(StripTags.RETRY) }
         assertFalse(has("Garmin rejected the key (401)"), "lastRun.error is never shown")
-        assertTrue(spokenStrip().contains(nl.settingsWords.syncFailed), "the existing sync failure words: ${spokenStrip()}")
+        assertEquals(nl.onboarding["strip.failed"], spokenStrip(), "the fetch failed, said once (#187.3): no words of a start that failed")
         assertFalse(tagged(StripTags.CONNECT), "a failure without a key problem has the retry only")
     }
 

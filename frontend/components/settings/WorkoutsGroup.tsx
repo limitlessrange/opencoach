@@ -100,7 +100,7 @@ function WorkoutEditor({ workout, onSaved, onRemoved, onCancel }: { workout: Wor
                 <button type="button" className="ui-btn2" disabled={i === steps.length - 1} aria-label={`${b("workout.reorder")}: ${s.name} ↓`} onClick={() => setSteps(moved(steps, i, 1))}>
                   ↓
                 </button>
-                <button type="button" className="wk-textbtn" disabled={steps.length <= 1} aria-label={`${b("workout.removeStep")}: ${s.name}`} onClick={() => setSteps(steps.filter((_, j) => j !== i))}>
+                <button type="button" className="wk-textbtn wk-del" disabled={steps.length <= 1} aria-label={`${b("workout.removeStep")}: ${s.name}`} onClick={() => setSteps(steps.filter((_, j) => j !== i))}>
                   {b("workout.removeStep")}
                 </button>
               </div>
@@ -121,7 +121,7 @@ function WorkoutEditor({ workout, onSaved, onRemoved, onCancel }: { workout: Wor
           {x.save}
         </button>
       </div>
-      <button type="button" className="wk-textbtn wk-flush" disabled={busy} onClick={() => void run(async () => { await deleteWorkoutTemplate(workout.id); onRemoved(); announceRefresh(["profile"]); })}>
+      <button type="button" className="wk-textbtn wk-del wk-flush" disabled={busy} onClick={() => void run(async () => { await deleteWorkoutTemplate(workout.id); onRemoved(); announceRefresh(["profile"]); })}>
         {b("workout.remove")}
       </button>
       <p className="cs-hint">{b("workout.removeNote")}</p>

@@ -76,12 +76,15 @@ internal fun ColumnScope.GarminGroup(garmin: GarminStore, open: (String, String)
         GcListSection(header = v4.keyGroup) {
             when {
                 // No key: the state row itself pushes the form; there is no second row.
-                rows.stateOpensForm -> GcListItem(v4.key, value = keyState ?: "—", onClick = { open("garmin-key", "") })
+                rows.stateOpensForm -> GcListItem(
+                    v4.key, Modifier.savedFocus(FocusKeys.GARMIN_KEY, present = if (rows.replace) listOf(FocusKeys.GARMIN_LINKED) else emptyList()),
+                    value = keyState ?: "—", onClick = { open("garmin-key", "") },
+                )
                 // The state keeps its square (shape beside the word, v4 §2): the one settings row that draws one stays LabelValue.
                 else -> LabelValue(v4.key, keyState ?: "—", square = conn?.state == ConnectionState.CONNECTED)
             }
             if (rows.replace) {
-                GcListItem(v4.keyReplace, onClick = { open("garmin-key", "") })
+                GcListItem(v4.keyReplace, Modifier.savedFocus(FocusKeys.GARMIN_KEY), onClick = { open("garmin-key", "") })
                 if (notice == KeyNotice.SAVED) {
                     Hairline(Modifier.padding(start = Gc.spacing.s16))
                     androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current)) { GcButton(f["garmin.firstSync"], { garmin.firstSync() }, busy = syncing) }
@@ -103,7 +106,13 @@ internal fun GarminRemove(garmin: GarminStore) {
     if (!SettingsView.garmin((state as? LoadState.Data)?.value).remove) return
     val confirmer = rememberConfirmer()
     ConfirmCard(confirmer)
-    SetApartAction(lang.v4.keyRemove, lang.forms["garmin.removeNote"], { confirmer.ask(lang.forms["garmin.confirmText"], lang.v4.keyRemove) { garmin.remove() } })
+    SetApartAction(lang.v4.keyRemove, lang.forms["garmin.removeNote"], {
+        confirmer.ask(lang.forms["garmin.confirmText"], lang.v4.keyRemove) {
+            // #145: the key row that says "Instellen" takes the place of the removed one.
+            SavedFocus.wanted.value = FocusKeys.after(FocusKeys.GARMIN_LINKED, FocusKeys.GARMIN_KEY)
+            garmin.remove()
+        }
+    })
 }
 
 /**
@@ -129,7 +138,7 @@ internal fun GarminKeyPage(garmin: GarminStore, api: OpenCoachApi, onBack: () ->
     val lang = LocalLang.current
     val f = lang.forms
     val scope = rememberCoroutineScope()
-    val form = remember(garmin) { GarminKeyForm(scope, api, garmin) }
+    val form = remember(garmin) { GarminKeyForm(scope, api, garmin).apply { focusOnSaved { FocusKeys.GARMIN_KEY } } }
     LaunchedEffect(garmin) { if (garmin.connection.state.value is LoadState.Loading) garmin.connection.reload() }
     LaunchedEffect(debug) {
         when (debug) {

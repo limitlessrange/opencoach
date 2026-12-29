@@ -191,6 +191,7 @@ class JournalInsightsServiceTest {
         days.forEach { recharge(it, 10) }
         val c = card(JournalItem.SAUNA)
         assertThat(c.effect(JournalGroupKey.WITH, JournalMetric.DAY_RECHARGE).sampleSize).isEqualTo(4)
+        assertThat(c.effect(JournalGroupKey.WITHOUT, JournalMetric.DAY_RECHARGE).sampleSize).describedAs("the two confirmed days are no WITHOUT days either").isEqualTo(400 - 6)
         assertThat(c.effect(JournalGroupKey.WITH, JournalMetric.HRV).sampleSize).isEqualTo(6)
         assertThat(c.effect(JournalGroupKey.WITH, JournalMetric.DAY_STRESS).sampleSize).isEqualTo(0)
     }
@@ -254,15 +255,13 @@ class JournalInsightsServiceTest {
     // pattern below sum to 0 over a week, and the window is a whole number of weeks, so over the window
     // sum(z, WITH) + sum(z, WITHOUT) = 0 and  meanZ(WITHOUT) = -sumWithZ / (N - k).  N = days start..today-1, k = WITH days.
     //   pattern SD4  : deviations [6, 6, -3, -3, -3, -3, 0]            sum of squares 108 -> sd = sqrt(4*108/27) = 4
-    //   pattern SD8  : deviations [9, 9, 3, 0, 0, -6, -15]             sum of squares 432 -> sd = 8
-    //   pattern SD8s : deviations [3, -15, -6, 0, 0, 9, 9]             same multiset as SD8, +3 on day 0
+    //   pattern SD8s : deviations [3, -15, -6, 0, 0, 9, 9]             sum of squares 432 -> sd = 8
     //   pattern SD12 : deviations [5, -22, -11, 0, 2, 13, 13]          sum of squares 972 -> sd = 12
     //   pattern SD16 : deviations [7, -34, -10, 2, 9, 13, 13]          sum of squares 1728 -> sd = 16
     // Index 0 is the first day of the window (offset 0), so WITH days on offsets 0, 7, 14, ... have deviation devs[0].
 
     private val sd4 = listOf(6, 6, -3, -3, -3, -3, 0)
-    private val sd8 = listOf(9, 9, 3, 0, 0, -6, -15)
-    private val sd8Small = listOf(3, -15, -6, 0, 0, 9, 9) // the same multiset, deviation +3 on day 0
+    private val sd8Small = listOf(3, -15, -6, 0, 0, 9, 9)
     private val sd12 = listOf(5, -22, -11, 0, 2, 13, 13)
     private val sd16 = listOf(7, -34, -10, 2, 9, 13, 13)
 
@@ -289,8 +288,8 @@ class JournalInsightsServiceTest {
     private fun withOn(item: JournalItem, start: LocalDate, offsets: List<Int>) =
         offsets.forEach { entry(start.plusDays(it.toLong()), item) }
 
-    /** WITH on pattern day 0 of five consecutive weeks of a 35-day window ending yesterday. */
-    private fun fiveWeeklyDays(item: JournalItem, start: LocalDate) = withOn(item, start, listOf(0, 7, 14, 21, 28))
+    /** WITH on pattern day 0 of [weeks] consecutive weeks of a window of whole weeks ending yesterday. */
+    private fun weeklyDays(item: JournalItem, start: LocalDate, weeks: Int) = withOn(item, start, (0 until weeks).map { it * 7 })
 
     @Test
     fun `the headline is WITH minus WITHOUT when the WITHOUT days have a clearly non-zero mean z`() {
@@ -302,7 +301,7 @@ class JournalInsightsServiceTest {
         // WITH alone would give 1.5 / 6.0, WITHOUT alone -0.3 / -1.0.
         val start = today.minusDays(35)
         periodicStress(start, sd4, level = 30)
-        fiveWeeklyDays(JournalItem.STRESSFUL_DAY, start)
+        weeklyDays(JournalItem.STRESSFUL_DAY, start, 5)
         val c = card(JournalItem.STRESSFUL_DAY)
         val with = c.effect(JournalGroupKey.WITH, JournalMetric.DAY_STRESS)
         val without = c.effect(JournalGroupKey.WITHOUT, JournalMetric.DAY_STRESS)
@@ -313,15 +312,20 @@ class JournalInsightsServiceTest {
         assertThat(c.headline?.delta).isEqualTo(7.0)
         assertThat(c.headline?.valence).isEqualTo(Valence.WORSE) // positive stress difference, lower is better
         assertThat(c.sampleSize).isEqualTo(5)
+        assertThat(c.fixedDays).describedAs("always the same weekday, so it may also be that day").isTrue()
     }
+
+    // The two below need many weeks: a difference of 0.5 is only clear once chance is unlikely (ADR 0008 amendment #337). With k weekly WITH days in N = 7k
+    // days the difference is (7/6) d/sd, whatever k is.
+    private val manyWeeks = 80
+    private val manyWeeksStart = today.minusDays(7L * manyWeeks)
 
     @Test
     fun `CLEAR is judged on the rounded difference so 0 point 486 is CLEAR and 0 point 4375 is SMALL`() {
-        // N = 35, k = 5 on pattern day 0: meanZ(WITH) = d/sd, meanZ(WITHOUT) = -5d/(30 sd), difference = (7/6) d/sd.
+        // meanZ(WITH) = d/sd, meanZ(WITHOUT) = -d/(6 sd), difference = (7/6) d/sd.
         // SD12, d = 5: 35/72 = 0.48611 (< 0.5 unrounded) -> shown 0.5 -> CLEAR (ADR 0008 I10).
-        val start = today.minusDays(35)
-        periodicStress(start, sd12)
-        fiveWeeklyDays(JournalItem.STRESSFUL_DAY, start)
+        periodicStress(manyWeeksStart, sd12)
+        weeklyDays(JournalItem.STRESSFUL_DAY, manyWeeksStart, manyWeeks)
         val clear = card(JournalItem.STRESSFUL_DAY)
         assertThat(clear.headline?.effectSd).isEqualTo(0.5)
         assertThat(clear.strength).isEqualTo(Strength.CLEAR)
@@ -331,9 +335,8 @@ class JournalInsightsServiceTest {
     @Test
     fun `a difference that rounds to 0 point 4 is SMALL without a valence`() {
         // SD8, d = 3: 7/6 * 3/8 = 0.4375 -> shown 0.4 -> SMALL.
-        val start = today.minusDays(35)
-        periodicStress(start, sd8Small)
-        fiveWeeklyDays(JournalItem.STRESSFUL_DAY, start)
+        periodicStress(manyWeeksStart, sd8Small)
+        weeklyDays(JournalItem.STRESSFUL_DAY, manyWeeksStart, manyWeeks)
         val small = card(JournalItem.STRESSFUL_DAY)
         assertThat(small.headline?.effectSd).isEqualTo(0.4)
         assertThat(small.strength).isEqualTo(Strength.SMALL)
@@ -342,15 +345,14 @@ class JournalInsightsServiceTest {
 
     @Test
     fun `the headline metric is chosen on unrounded differences so a later metric with a larger unrounded one wins a rounded tie`() {
-        // N = 35, k = 5 on pattern day 0, difference = (7/6) d/sd.
+        // Weekly on pattern day 0, difference = (7/6) d/sd.
         // SLEEP_SCORE (earlier in JournalMetric): SD12, d = 5 -> 35/72  = 0.48611 -> rounds to 0.5
         // DAY_STRESS  (later):                     SD16, d = 7 -> 49/96 = 0.51042 -> rounds to 0.5
         // Both show 0.5; DAY_STRESS has the larger unrounded difference and must win (comparing the rounded values
         // would keep the first metric, SLEEP_SCORE). Other metrics are flat (difference 0).
-        val start = today.minusDays(35)
-        periodicSleepScore(start, sd12)
-        periodicStress(start, sd16)
-        fiveWeeklyDays(JournalItem.STRESSFUL_DAY, start)
+        periodicSleepScore(manyWeeksStart, sd12)
+        periodicStress(manyWeeksStart, sd16)
+        weeklyDays(JournalItem.STRESSFUL_DAY, manyWeeksStart, manyWeeks)
         val c = card(JournalItem.STRESSFUL_DAY)
         assertThat(c.effect(JournalGroupKey.WITH, JournalMetric.SLEEP_SCORE).effectSd).isEqualTo(0.4) // 5/12 = 0.41667
         assertThat(c.headline?.metric).isEqualTo(JournalMetric.DAY_STRESS)
@@ -360,25 +362,29 @@ class JournalInsightsServiceTest {
 
     @Test
     fun `OK CLEAR cards rank by absolute effectSd then sample size then catalogue order`() {
-        // N = 42 (SD8, pattern day 0 = deviation 9), difference = sumDev/8 * 42 / (k (42 - k)). Every set includes offset 0
-        // so the window starts there. Deviations by offset mod 7: 0 -> 9, 1 -> 9, 2 -> 3, 3 -> 0.
-        //   LATE_MEAL  k=5 offsets 0,1,7,8,14   sum 45: 45/8 * 42/185 = 1.2770 -> 1.3, sample 5   (latest catalogue, largest effect)
-        //   ALCOHOL    k=6 offsets 0,1,7,8,14,3 sum 45: 45/8 * 42/216 = 1.09375 -> 1.1, sample 6
-        //   SAUNA      k=5 offsets 0,1,7,8,2    sum 39: 39/8 * 42/185 = 1.1068  -> 1.1, sample 5
-        //   STRETCHING k=5 offsets as SAUNA                                          -> 1.1, sample 5
-        // Order: LATE_MEAL (|effectSd| 1.3 beats sample size and catalogue), ALCOHOL (ties SAUNA on 1.1 and has the larger
-        // sample although a smaller unrounded value), SAUNA before STRETCHING (all equal: catalogue order).
-        val start = today.minusDays(42)
-        periodicStress(start, sd8)
-        withOn(JournalItem.LATE_MEAL, start, listOf(0, 1, 7, 8, 14))
-        withOn(JournalItem.ALCOHOL, start, listOf(0, 1, 7, 8, 14, 3))
-        withOn(JournalItem.SAUNA, start, listOf(0, 1, 7, 8, 2))
-        withOn(JournalItem.STRETCHING, start, listOf(0, 1, 7, 8, 2))
+        // A flat history with one spiked morning every 30 days (margin 3): 12 of +10 (z 3.33), one of +9 (z 3) and 6 of +20 (z 6.67), over all weekdays.
+        //   LATE_MEAL  the 6 days of +20: the largest effect, although the latest in the catalogue
+        //   ALCOHOL    the 7 days of +10 with the one of +9: the same shown effect as SAUNA, but a little smaller unrounded; it wins on the larger sample
+        //   SAUNA and STRETCHING share the other 6 days of +10: all equal, so catalogue order
+        val start = today.minusDays(600)
+        for (i in 0 until 19) {
+            val day = start.plusDays(i * 30L)
+            when (i % 3) {
+                0 -> entry(day, JournalItem.ALCOHOL)
+                1 -> listOf(JournalItem.STRETCHING, JournalItem.SAUNA).forEach { entry(day, it) }
+                else -> entry(day, JournalItem.LATE_MEAL)
+            }
+            world.spike(day.plusDays(1), hrv = if (i % 3 == 2) 20 else if (i == 3) 9 else 10)
+        }
         val cards = service().insights(TEST_USER).cards
         assertThat(cards.map { it.item }).containsExactly(JournalItem.LATE_MEAL, JournalItem.ALCOHOL, JournalItem.SAUNA, JournalItem.STRETCHING)
-        assertThat(cards.map { it.headline?.effectSd }).containsExactly(1.3, 1.1, 1.1, 1.1)
-        assertThat(cards.map { it.sampleSize }).containsExactly(5, 6, 5, 5)
+        val effects = cards.map { it.headline?.effectSd.orFail() }
+        assertThat(effects[0]).isGreaterThan(effects[1])
+        assertThat(effects.drop(1).distinct()).describedAs("a tie on what is shown").hasSize(1)
+        assertThat(cards[1].headline?.delta.orFail()).describedAs("ALCOHOL is the smaller one before rounding").isLessThan(cards[2].headline?.delta.orFail())
+        assertThat(cards.map { it.sampleSize }).containsExactly(6, 7, 6, 6)
         assertThat(cards.map { it.strength }).containsOnly(Strength.CLEAR)
+        assertThat(cards.map { it.fixedDays }).describedAs("their days move through the week").containsOnly(false)
     }
 
     // ---- gaps closed in the Level 7 test pass ---------------------------------------------------------------------
@@ -459,6 +465,36 @@ class JournalInsightsServiceTest {
         assertThat(c.headline?.metric).isEqualTo(JournalMetric.RESTING_HR)
         assertThat(c.strength).isEqualTo(Strength.CLEAR)
         assertThat(c.headline?.effectSd).isLessThan(-0.5)
+        assertThat(c.headline?.valence).isEqualTo(Valence.BETTER)
+    }
+
+    // ---- the chance bar (ADR 0008 amendment #337) ----------------------------------------------------------------
+
+    @Test
+    fun `one week of an item is one stretch and no clear effect, however large the difference`() {
+        for (k in 0L until 7L) {
+            entry(base.plusDays(k), JournalItem.SAUNA)
+            world.spike(base.plusDays(k + 1), hrv = 6 + (k * 4).toInt())
+        }
+        val c = card(JournalItem.SAUNA)
+        assertThat(c.status).isEqualTo(CardStatus.OK)
+        assertThat(c.sampleSize).isEqualTo(7)
+        assertThat(c.headline?.metric).isEqualTo(JournalMetric.HRV)
+        assertThat(c.headline?.effectSd).describedAs("clear on the old bar").isGreaterThan(0.5)
+        assertThat(c.strength).isEqualTo(Strength.SMALL)
+        assertThat(c.headline?.valence).isNull()
+        assertThat(c.fixedDays).isFalse()
+    }
+
+    @Test
+    fun `the largest difference that chance explains loses the headline to a smaller one that is proven`() {
+        // resting HR: one morning of +60 and nothing on the other five; HRV: about +9 every time
+        val days = log(JournalItem.SAUNA, base)
+        days.forEachIndexed { i, d -> world.spike(d.plusDays(1), hrv = 8 + i % 3, rhr = if (i == 2) 60 else 0) }
+        val c = card(JournalItem.SAUNA)
+        assertThat(c.effect(JournalGroupKey.WITH, JournalMetric.RESTING_HR).effectSd.orFail()).isGreaterThan(c.effect(JournalGroupKey.WITH, JournalMetric.HRV).effectSd.orFail())
+        assertThat(c.strength).isEqualTo(Strength.CLEAR)
+        assertThat(c.headline?.metric).isEqualTo(JournalMetric.HRV)
         assertThat(c.headline?.valence).isEqualTo(Valence.BETTER)
     }
 

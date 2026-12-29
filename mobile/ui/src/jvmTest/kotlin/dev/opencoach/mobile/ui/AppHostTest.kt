@@ -6,8 +6,10 @@ import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.ui.snapshot.Snapshots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
@@ -47,6 +49,23 @@ class AppHostTest {
         h.auth.onUnauthenticated()
         kotlinx.coroutines.withTimeout(10_000) { while (synchronized(seen) { seen.lastOrNull() } != dev.opencoach.mobile.state.ActiveFunctions.ALL_ON) kotlinx.coroutines.delay(10) }
         job.cancel()
+    }
+
+    // ADR 0033 E65 (#328): the first list of tabs of a next start is the one of the last answer; a login that ends takes it away.
+    @Test
+    fun `the first tabs of a next start are those of the last answer until the login ends`() = kotlinx.coroutines.runBlocking {
+        val prefs = InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures"))
+        val off = java.io.File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures", "adr33-functions-off.json").readText()
+        fun start() = AppHost(AppSettings(prefs), { OpenCoachApi(it, Snapshots.fixtureClient("adr-t4-morning-healing", routes = mapOf("/api/functions" to off))) }, CoroutineScope(Dispatchers.Unconfined))
+        val one = start()
+        assertEquals(listOf("today", "coach", "food", "week", "days"), one.shellTabKeys.first())
+        one.stores.functions.onForeground()
+        kotlinx.coroutines.withTimeout(10_000) { one.stores.functions.known.first { it != null } }
+        val two = start()
+        assertEquals(listOf("today", "coach", "days"), two.shellTabKeys.first(), "before anything answered")
+        two.auth.onUnauthenticated()
+        assertEquals(listOf("today", "coach", "food", "week", "days"), two.shellTabKeys.first(), "the next person does not get this person's tabs")
+        assertEquals(listOf("today", "coach", "food", "week", "days"), start().shellTabKeys.first())
     }
 
     @Test

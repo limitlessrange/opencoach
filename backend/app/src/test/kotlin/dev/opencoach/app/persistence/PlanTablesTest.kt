@@ -252,6 +252,22 @@ class PlanTablesTest @Autowired constructor(
     }
 
     @Test
+    fun `discardDraft takes a DRAFT of this person only, never an accepted plan`() {
+        val id = draft(a)
+        UserScope.run(b) { assertThat(plans.discardDraft(UserId(b), id, now)).describedAs("somebody else's").isFalse() }
+        UserScope.run(a) {
+            assertThat(plans.discardDraft(UserId(a), id, now)).isTrue()
+            assertThat(plans.plan(UserId(a), id)?.status).isEqualTo(PlanStatus.DISCARDED)
+        }
+        val taken = draft(a)
+        UserScope.run(a) {
+            checkNotNull(plans.accept(UserId(a), taken, now))
+            assertThat(plans.discardDraft(UserId(a), taken, now)).isFalse()
+            assertThat(plans.plan(UserId(a), taken)?.status).isEqualTo(PlanStatus.ACCEPTED)
+        }
+    }
+
+    @Test
     fun `discarding an accepted plan returns the Mealie entries OpenCoach created`() {
         val id = draft(a)
         UserScope.run(a) {
@@ -276,9 +292,13 @@ class PlanTablesTest @Autowired constructor(
                 it.kind == PlannedKind.RUN && it.intensity == Intensity.HARD && it.start == LocalTime.of(18, 0) && it.minutes == 45 && it.why == "omdat" &&
                     it.adjustedBy == listOf("G2") && it.fixed && it.status == WorkoutStatus.PLANNED && !it.statusManual && it.activityId == null
             }
-            plans.setWorkoutStatus(UserId(a), w.id, WorkoutStatus.DONE)
+            assertThat(plans.setWorkoutStatus(UserId(a), w.id, WorkoutStatus.DONE)).describedAs("ADR 0051 H25: only in a plan that was taken").isFalse()
+            assertThat(plans.matchWorkout(UserId(a), w.id, WorkoutStatus.DONE, 5)).describedAs("an activity too").isFalse()
+            assertThat(plans.workout(UserId(a), w.id)).isEqualTo(dev.opencoach.core.planner.port.StoredWorkout(w, id, PlanStatus.DRAFT))
+            plans.accept(UserId(a), id, now)
+            assertThat(plans.setWorkoutStatus(UserId(a), w.id, WorkoutStatus.DONE)).isTrue()
             assertThat(plans.workout(UserId(a), w.id)).isEqualTo(
-                dev.opencoach.core.planner.port.StoredWorkout(w.copy(status = WorkoutStatus.DONE, statusManual = true), id, PlanStatus.DRAFT),
+                dev.opencoach.core.planner.port.StoredWorkout(w.copy(status = WorkoutStatus.DONE, statusManual = true), id, PlanStatus.ACCEPTED),
             )
         }
         val withMeal = draft(b)
@@ -348,6 +368,7 @@ class PlanTablesTest @Autowired constructor(
     fun `the automatic match never writes an item the user set by hand, a manual PLANNED clears the activity`() {
         val id = draft(a)
         UserScope.run(a) {
+            plans.accept(UserId(a), id, now)
             val item = plans.workouts(UserId(a), id).first().id
             assertThat(plans.matchWorkout(UserId(a), item, WorkoutStatus.DONE, 77)).isTrue()
             assertThat(plans.workouts(UserId(a), id).first()).matches { it.status == WorkoutStatus.DONE && it.activityId == 77L && !it.statusManual }
@@ -367,6 +388,7 @@ class PlanTablesTest @Autowired constructor(
         val planA = draft(a)
         val proposalId = seedProposal(a, planA)
         UserScope.run(a) {
+            plans.accept(UserId(a), planA, now)
             val w = plans.workouts(UserId(a), planA).first()
             plans.setWorkoutStatus(UserId(a), w.id, WorkoutStatus.DONE)
             assertThat(plans.acceptProposal(UserId(a), proposalId, w.copy(intensity = Intensity.EASY), now)).isTrue()
@@ -491,12 +513,25 @@ class PlanTablesTest @Autowired constructor(
     fun `the repositories name their user on the owner connection too`() {
         val planA = draft(a)
         draft(b)
-        val onOwner = JdbcWeekPlanRepository(org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(checkNotNull(postgres.owner.dataSource)))
+        val ownerSource = checkNotNull(postgres.owner.dataSource)
+        val onOwner = JdbcWeekPlanRepository(
+            org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(ownerSource), org.springframework.jdbc.datasource.DataSourceTransactionManager(ownerSource),
+        )
         assertThat(onOwner.plansOfWeek(UserId(a), week).map { it.id }).containsExactly(planA)
         assertThat(onOwner.workouts(UserId(b), planA)).describedAs("A's plan id asked for B").isEmpty()
         assertThat(onOwner.plan(UserId(b), planA)).isNull()
         assertThat(onOwner.accept(UserId(b), planA, now)).isNull()
         assertThat(onOwner.discard(UserId(b), planA, now)).isFalse()
+        assertThat(onOwner.discardGenerating(UserId(b), planA, now)).isFalse()
+        val item = onOwner.workouts(UserId(a), planA).first().id
+        assertThat(onOwner.reopen(UserId(b), planA, dev.opencoach.core.planner.port.ProposalAnswer.TAKEN, now.minusSeconds(60), now.plusSeconds(60), now))
+            .isEqualTo(dev.opencoach.core.planner.port.ReopenResult.NOT_FOUND)
         assertThat(onOwner.plan(UserId(a), planA)?.status).isEqualTo(PlanStatus.DRAFT)
+        assertThat(onOwner.markMealsPending(UserId(b), planA)).isFalse()
+        assertThat(onOwner.meals(UserId(a), planA)).isNotEmpty().allMatch { it.mealieStatus == MealieSync.NONE }
+        checkNotNull(onOwner.accept(UserId(a), planA, now))
+        assertThat(onOwner.setWorkoutStatus(UserId(b), item, WorkoutStatus.DONE)).isFalse()
+        assertThat(onOwner.matchWorkout(UserId(b), item, WorkoutStatus.DONE, 1)).isFalse()
+        assertThat(onOwner.workouts(UserId(a), planA).first().status).isEqualTo(WorkoutStatus.PLANNED)
     }
 }

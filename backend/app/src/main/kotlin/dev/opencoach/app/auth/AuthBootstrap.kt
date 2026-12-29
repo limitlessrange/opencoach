@@ -36,6 +36,8 @@ class AuthBootstrap(
         if (properties.reset) log.warn("OPENCOACH_AUTH_RESET is set: remove it after this start, it resets the password and takes the second step off on every start.")
         val users = repository.countUsers()
         val owner = repository.findOwner()
+        // Every start: a server that stopped between making this user and readying it left the owner without its rows (issue 279).
+        if (users > 0L) owner?.takeIf { !it.isPlaceholder && it.role == Role.ADMIN }?.let { onUserReady(it.id) }
         if (users == 0L) {
             val (username, password) = credentials("Authentication is enabled and there is no user yet")
             val id = repository.createFirstUserIfEmpty(username, service.hash(password), Role.ADMIN, clock.instant())

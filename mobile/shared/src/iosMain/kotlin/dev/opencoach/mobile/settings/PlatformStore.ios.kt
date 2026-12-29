@@ -11,3 +11,6 @@ private class UserDefaultsStore : KeyValueStore {
 }
 
 actual fun platformStore(): KeyValueStore = UserDefaultsStore()
+
+@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+actual val platformDebugArguments: Boolean = kotlin.native.Platform.isDebugBinary

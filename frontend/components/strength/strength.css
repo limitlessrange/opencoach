@@ -24,6 +24,14 @@
 .kr-advice-why { font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
 .kr-saved { margin-top: 4px; }
 .kr-advice-actions { display: flex; gap: var(--sp-2); align-items: center; }
+/* ADR 0015 (2026-12-26): the decided suggestions, closed by default; one column, the put back under the lines at the edge. */
+.kr-decided { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
+.kr-decided-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: var(--tap-min); padding: 0 2px; border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: var(--fs-subhead); text-align: left; cursor: pointer; }
+.kr-decided-toggle > span { min-width: 0; overflow-wrap: anywhere; }
+.kr-decided-toggle .ui-chev { flex: none; width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
+.kr-decided-toggle[aria-expanded="true"] .ui-chev { transform: rotate(90deg); }
+.kr-advice.kr-decided-list > li { grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-1); }
+.ui-shell .kr-putback { margin-left: -10px; font-size: var(--fs-subhead); }
 /* kr-done / kr-save / kr-reset are Secondary capsules and kr-dismiss the Plain verb (app/ui.css "Buttons"). */
 .ui-shell .kr-done, .ui-shell .kr-save, .ui-shell .kr-reset { min-width: 96px; font-size: var(--fs-subhead); }
 .ui-shell .kr-dismiss { padding: 0 var(--sp-3); font-size: var(--fs-subhead); }

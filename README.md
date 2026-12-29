@@ -9,7 +9,7 @@ its reasons), your last workout with its route (drawn locally from the FIT file,
 workouts go with a part getting better or worse. The full daily dashboard (Level 2, ADR 0004: readiness score with
 factor contributions, key numbers against your 7-day and 28-day baselines) is one click deeper at `/day`. Sync status and the Garmin key live under `/settings`.
 
-- Backend: Kotlin 2.4, Spring Boot 4.1, JDK 25, Gradle 9 (`backend/`)
+- Backend: Kotlin 2.4, Spring Boot 4.2, JDK 25, Gradle 9 (`backend/`)
 - Frontend: Next.js 16, React 19, TypeScript (`frontend/`)
 - Database: PostgreSQL 18 with Flyway migrations
 - Architecture: [`docs/adr/0001-architecture.md`](docs/adr/0001-architecture.md). What comes next:
@@ -139,6 +139,8 @@ open http://127.0.0.1:13001          # dashboard on about 90 days of obviously s
 
 - It runs next to the real stack and never touches its database. Host ports: `STUB_GARMIN_PORT` (18090),
   `STUB_BACKEND_PORT` (18081) and `STUB_FRONTEND_PORT` (13001).
+- With a login: put `STUB_AUTH=true` before the command, then sign in as `tester` with the password in
+  `docker-compose.yml` (`backend-stub`). Without it the stub has no login.
 - The scenarios are relative to today (onboarding, a gap week, no Body Battery, a basketball streak, a yoga week,
   today's partial totals).
 - Re-seed (stored days shift as time passes): stop the stub services, then remove **only** the stub volume:
@@ -194,7 +196,9 @@ and are never shown again.
   `garmincoach.coach.image-hosts` (hosts of the model's base URL whose models all read photos, ADR 0029; default
   `generativelanguage.googleapis.com`; Gemini models behind Perplexity read photos too; any other model gets 422
   `PHOTO_UNSUPPORTED` for a photo),
-  `garmincoach.coach.sunday-cron` (Sunday 18:00 drafts, sync zone).
+  `garmincoach.coach.sunday-cron` (Sunday 18:00, sync zone: a proposal for who turned on "Hulp bij plannen", ADR 0051;
+  the app and the web always say 18:00, so leave it), `garmincoach.coach.monday-cron` (default `0 0 7 * * MON`, sync
+  zone: once more for who got nothing on Sunday, for example because the server was down).
 - The synthetic stub stack uses a fake model, a stub Mealie and a stub calendar (`docker-compose.yml`, `backend-stub`).
 
 ## Configuration (`backend/app/src/main/resources/application.yml`)

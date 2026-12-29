@@ -286,6 +286,40 @@ class StatusStoreTest {
         assertNull(store.fetchFailure.value, "and it worked")
     }
 
+    // ADR 0051 H22: a fetch asked for on Vandaag opens a front read when it has ended, whatever came of it.
+    @Test
+    fun `every outcome of a fetch asked for on Vandaag raises frontFetches once when it has ended`() = runTest {
+        fun ran(word: String, conflict: Boolean = false) = api(mutableListOf(), markBody = running, beatBody = { if (it == 0) running else runJson(5, word) }, syncConflict = conflict)
+        val outcomes = mapOf(
+            "ended" to ran("SUCCEEDED"),
+            "ended with a failure" to ran("FAILED"),
+            "409 and followed to its end" to ran("SUCCEEDED", conflict = true),
+            "did not start" to api(mutableListOf(), failSync = { true }),
+            "switched off" to api(mutableListOf(), syncResult = { "DISABLED" }),
+            "409 of someone else's run" to api(mutableListOf(), markBody = ranBefore, beatBody = { ranBefore }, syncConflict = true),
+        )
+        for ((outcome, api) in outcomes) {
+            val store = TodayStore(this, api) {}
+            store.fetchNow(front = true)
+            assertEquals(0, store.frontFetches.value, "$outcome: not at the start")
+            advanceUntilIdle()
+            assertEquals(1, store.frontFetches.value, outcome)
+            assertFalse(store.syncing.value, outcome)
+            assertEquals(outcome in setOf("ended with a failure", "did not start", "switched off"), store.fetchFailure.value != null, "$outcome: the failure said")
+        }
+    }
+
+    @Test
+    fun `a fetch asked for elsewhere leaves frontFetches alone`() = runTest {
+        for (fails in listOf(false, true)) {
+            val store = TodayStore(this, api(mutableListOf(), failSync = { fails })) {}
+            store.fetchNow()
+            advanceUntilIdle()
+            assertEquals(0, store.frontFetches.value, "failed $fails")
+            assertFalse(store.syncing.value)
+        }
+    }
+
     @Test
     fun `the failure shows only while the status carries the sync time it failed on`() {
         val failure = FetchFailure("2026-11-22T06:12:00Z")

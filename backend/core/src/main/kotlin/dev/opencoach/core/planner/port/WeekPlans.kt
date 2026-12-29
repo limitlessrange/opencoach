@@ -20,6 +20,15 @@ data class StoredWorkout(val workout: PlanWorkout, val planId: Long, val planSta
 /** What accepting a plan leaves to do: the Mealie entries of the plan it replaced, which OpenCoach created itself. */
 data class AcceptResult(val staleMealieEntryIds: List<String>, val archivedPlanIds: List<Long> = emptyList())
 
+/** The answer an undo takes back (ADR 0051 H25): the plan was taken, or skipped (also thrown away in Week). */
+enum class ProposalAnswer { TAKEN, SKIPPED }
+
+/**
+ * How an undo of the answer to the Sunday proposal ended (ADR 0051 H25), in the order it is judged. [ANSWERED_AGAIN]: the plan has the OTHER answer by now,
+ * given on another device.
+ */
+enum class ReopenResult { REOPENED, NOT_FOUND, ALREADY_OPEN, ANSWERED_AGAIN, UNDO_OVER, DRAFT_EXISTS, PLAN_IN_USE }
+
 /** The reads other features take: the week plans without the right to change them (ADR 0045 section 7). */
 interface WeekPlanQueries {
     fun plan(userId: UserId, id: Long): WeekPlan?
@@ -70,13 +79,41 @@ interface WeekPlanRepository : WeekPlanQueries {
      */
     fun discard(userId: UserId, planId: Long, now: Instant): Boolean
 
-    /** The user's own status (ADR 0021 R9): writes only `status` and `status_manual = true`; PLANNED also clears `activity_id`. */
-    fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus)
+    /** A DRAFT to DISCARDED; false, and nothing changes, when the plan is anything else by then (ADR 0051 H13: the person may have just accepted it). */
+    fun discardDraft(userId: UserId, planId: Long, now: Instant): Boolean
 
-    /** The automatic DONE matching: writes only `status` and `activity_id`, and only while the item is not manual. False when it is. */
+    /** A GENERATING plan to DISCARDED (ADR 0051 H17.9): it never was a draft and keeps no `source`. False, and nothing changes, when it is anything else by then. */
+    fun discardGenerating(userId: UserId, planId: Long, now: Instant): Boolean
+
+    /**
+     * ADR 0051 H25, in one transaction: an ACCEPTED plan (accepted in [[answeredFrom], [answeredTo])) or a DISCARDED one (discarded then) back to DRAFT, with no
+     * `accepted_at` and `mealieSync` NONE; its OPEN proposals are EXPIRED, a FAILED plan of that week is DISCARDED and the week's message row is stamped as
+     * tapped. Only while [answer] is still the plan's last answer: an old line on another device never undoes a newer one. It waits for a status or a proposal
+     * that is being written at this moment, and every refusal leaves everything as it was.
+     */
+    fun reopen(userId: UserId, planId: Long, answer: ProposalAnswer, answeredFrom: Instant, answeredTo: Instant, now: Instant): ReopenResult
+
+    /**
+     * The user's own status (ADR 0021 R9): writes only `status` and `status_manual = true`; PLANNED also clears `activity_id`. Only while the plan is ACCEPTED,
+     * and an undo ([reopen]) at the same moment waits for it (ADR 0051 H25). False, and nothing changes, when the plan is anything else by then.
+     */
+    fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus): Boolean
+
+    /**
+     * The automatic DONE matching: writes only `status` and `activity_id`, and only while the item is not manual and its plan is ACCEPTED (held against an
+     * undo like [setWorkoutStatus]). False when it wrote nothing.
+     */
     fun matchWorkout(userId: UserId, workoutId: Long, status: WorkoutStatus, activityId: Long?): Boolean
 
     fun saveMeal(userId: UserId, meal: PlanMeal)
+
+    /**
+     * The plan's meals that are not DONE become PENDING; true when there was one. It never writes an entry id, so an id that a sync stores at this moment
+     * stays (ADR 0051 H25: no meal twice).
+     */
+    fun markMealsPending(userId: UserId, planId: Long): Boolean
+
+    /** Only while the plan is ACCEPTED: a sync that was still writing when the plan was reopened or discarded leaves that plan alone (ADR 0051 H25). */
     fun setMealieSync(userId: UserId, planId: Long, state: MealieSync)
 
     /** The new id, or null when the workout already has an OPEN proposal. */

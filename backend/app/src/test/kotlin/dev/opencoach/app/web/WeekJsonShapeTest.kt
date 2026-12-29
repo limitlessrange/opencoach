@@ -31,7 +31,7 @@ import org.mockito.BDDMockito.given
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.test.json.JsonAssert
+import org.springframework.test.json.JsonComparator
 import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
@@ -51,7 +51,7 @@ class WeekJsonShapeTest {
     @Autowired lateinit var json: JsonMapper
     @MockitoBean lateinit var service: HomeService
 
-    private fun strict(expected: String, actual: String) = JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(expected, actual)
+    private fun strict(expected: String, actual: String) = JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(expected, actual)
 
     private fun row(
         signal: WeekSignal, now: Double?, then: Double?, of: Int? = null, direction: TrendDirection? = null, valence: Valence? = null,
@@ -127,7 +127,7 @@ class WeekJsonShapeTest {
         )
         val day = LocalDate.of(2026, 11, 24)
         val home = Home(
-            day, null, null as CheckIn?, Body(emptyList(), emptyList(), emptyList(), emptyList()), call, null, PainPatterns(5, emptyList()),
+            day, null, null as CheckIn?, Body(emptyList(), emptyList(), emptyList(), emptyList()), call, PainPatterns(5, emptyList()),
             Journal(JournalDay(day, emptyList()), JournalDay(day.minusDays(1), emptyList()), emptyList()), emptyList(),
         )
         given(service.home(TEST_USER)).willReturn(home)

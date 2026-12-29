@@ -13,13 +13,13 @@ export const insights: Dict["insights"] = {
   guardrail: "Patterns in your own data, not proof of cause and not medical advice.",
   effect: {
     CLEAR: "Clear effect",
-    SMALL: "Small effect",
-    NONE: "No effect",
+    NOT_CLEAR: "No clear effect",
     nRule: (min) => `We show a result from ${min} sessions.`,
   },
+  fixedDays: "This nearly always falls on fixed days of the week. It may also be those days.",
   explain: [
-    "We compare the morning after a session with your usual mornings of the past weeks.",
-    "Clear means the difference is larger than your normal swing and mostly went the same way. Small or no effect is an answer too.",
+    "We compare the morning after a session with your usual values of the week before, and with your other mornings.",
+    "Clear means: larger than your usual swing, and seen often enough that chance is unlikely. Not clear is an answer too.",
     "It stays a pattern in your data, not proof that the session caused it.",
   ],
   kindHeadings: {
@@ -65,12 +65,14 @@ export const insights: Dict["insights"] = {
     notEnough: (subject, n, min) => `${subject}: not enough data yet (${n} of ${min})`,
     typeClear: (type, change) => `After ${type}: ${change} the next morning`,
     typeUnclear: (type, metric) => `After ${type}: ${metric} not clearly different the next morning`,
-    recovery1: (type) => `After ${type}: no dip the day after`,
+    recovery1: (type) => `After ${type}: no clear dip the day after`,
     recovery2: (type, metric) => `After ${type}: ${metric} back to your normal after 2 days`,
     recovery3: (type) => `After ${type}: some measures still below your normal two days after`,
     timeOfDay: (type, change) =>
       `${type} in the evening: ${change} the next morning compared with morning sessions`,
+    timeOfDayUnclear: (type, metric) => `${type} in the evening or the morning: ${metric} not clearly different the next morning`,
     backToBack: (type, change) => `Two ${type} days in a row: ${change} the next morning`,
+    backToBackUnclear: (type, metric) => `Two ${type} days in a row: ${metric} not clearly different the next morning`,
   },
   meta: {
     timeOfDayN: (evening, morning) => `evening ${evening}, morning ${morning} sessions`,

@@ -62,6 +62,8 @@ export class CheckinSaver {
   private stored: Record<string, SaverValue>;
   /** Per track: the moment of the newest knowledge (an answer stored, or a read that started after the one before). */
   private at: Record<string, number> = {};
+  /** When this queue's own last request for a track left: a read that started before it knows nothing of a save that may have landed since, also when the request then failed (#164). */
+  private sentAt: Record<string, number> = {};
   private tracks: Record<string, TrackState> = {};
   private inflight: Record<string, SaverValue> = {};
   private waiting: Record<string, SaverValue> = {};
@@ -140,7 +142,7 @@ export class CheckinSaver {
     const tracks = { ...this.tracks };
     for (const [id, value] of Object.entries(served)) {
       if (this.inflight[id] !== undefined || this.waiting[id] !== undefined) continue;
-      if (readAt <= (this.at[id] ?? 0)) continue;
+      if (readAt <= Math.max(this.at[id] ?? 0, this.sentAt[id] ?? 0)) continue;
       this.at[id] = readAt;
       if (stored[id] === value && picked[id] === value) continue;
       picked[id] = value;
@@ -164,6 +166,7 @@ export class CheckinSaver {
     this.picked = {};
     this.stored = {};
     this.at = {};
+    this.sentAt = {};
     this.tracks = {};
     this.inflight = {};
     this.waiting = {};
@@ -217,6 +220,7 @@ export class CheckinSaver {
   private start(id: string, value: SaverValue): void {
     const g = this.generation;
     this.inflight[id] = value;
+    this.sentAt[id] = ++clock;
     this.send(id, value).then(
       () => this.settle(id, value, true, g),
       (e: unknown) => this.settle(id, value, false, g, e),

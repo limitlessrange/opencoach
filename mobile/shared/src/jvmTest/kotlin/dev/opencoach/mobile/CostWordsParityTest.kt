@@ -33,9 +33,9 @@ class CostWordsParityTest {
     }
 
     @Test
-    fun `the words table of ADR 0043 section 6 is found and has its 21 rows`() {
+    fun `the words table of ADR 0043 section 6 is found and has its 24 rows`() {
         val rows = adrRows()
-        assertEquals(21, rows.size, "rows read: ${rows.keys}")
+        assertEquals(24, rows.size, "rows read: ${rows.keys}")
         assertTrue(rows.containsKey("model.cost.title") && rows.containsKey("model.price.invalid"), "the first and the last row must be read")
     }
 

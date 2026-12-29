@@ -174,7 +174,11 @@ class ReadEndpointQueriesTest {
             """{"category":"VISIT","ownCategory":null,"at":"2026-11-21T19:00:00Z","minutes":60}""",
         )
         moments.forEachIndexed { i, json -> send("PUT", "/api/energy/moments/00000000-0000-0000-0000-00000000010$i", json) }
-        send("PUT", "/api/energy/batteries/2026-11-22", """{"answers":{"BODY_STRENGTH":3,"BODY_AFTER_BREAK":2,"FEELING_CALM":1,"MIND_CLEAR":3}}""")
+        // a COMPLETE day (group B: nine statements) with Lichaam at 0: the save offers something small, and the read of today serves it (ADR 0035 section 12)
+        send(
+            "PUT", "/api/energy/batteries/2026-11-22",
+            """{"answers":{"BODY_STRENGTH":0,"BODY_AFTER_BREAK":0,"BODY_PAIN":0,"FEELING_CALM":3,"FEELING_COPE":3,"FEELING_NEEDS":3,"MIND_CLEAR":3,"MIND_FOCUS":3,"MIND_CONVERSATION":3}}""",
+        )
         send("PUT", "/api/energy/batteries/2026-11-21", """{"answers":{"BODY_STRENGTH":1}}""")
         for ((date, level) in listOf("2026-11-20" to 2, "2026-11-19" to 3, "2026-11-18" to 4)) {
             postgres.owner.update(
@@ -246,6 +250,11 @@ class ReadEndpointQueriesTest {
         assertThat(JsonPath.read<String>(day, "$.state")).describedAs("Energie day: any other state skips most of its reads").isEqualTo("OK")
         assertThat(JsonPath.read<List<Any>>(day, "$.moments")).describedAs("moments of today").hasSizeGreaterThanOrEqualTo(3)
         assertThat(JsonPath.read<Any?>(day, "$.batteries")).describedAs("battery answers of today").isNotNull()
+        val week = body("/api/energy/week")
+        assertThat(JsonPath.read<String>(week, "$.state")).describedAs("Energie week: any other state skips its reads").isEqualTo("OK")
+        assertThat(JsonPath.read<List<Any>>(week, "$.days[?(@.measured == 'FULL')]")).describedAs("a FULL day of the week").isNotEmpty()
+        assertThat(JsonPath.read<List<Any>>(week, "$.days[*].moments[*]")).describedAs("a moment in the week").isNotEmpty()
+        assertThat(JsonPath.read<String?>(day, "$.batteries.exercise.part")).describedAs("something small is served today: the day read then reads the row and the switch").isEqualTo("BODY")
         assertThat(JsonPath.read<String?>(body("/api/energy/consent"), "$.acceptedVersion")).describedAs("accepted consent").isEqualTo("energie-2")
         assertThat(JsonPath.read<List<Any>>(body("/api/energy/categories"), "$.own")).describedAs("own categories").hasSizeGreaterThanOrEqualTo(3)
         assertThat(JsonPath.read<Number>(body("/api/energy/settings"), "$.threshold").toInt()).describedAs("Energie settings").isEqualTo(40)

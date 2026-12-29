@@ -21,6 +21,31 @@ function Lead({ text }: { text: string }) {
 }
 
 /**
+ * The sentence that looks ahead (ADR 0034 section 22): "rond 16:30" or "binnen een uur" never breaks over two lines (`la-time`).
+ * Ordinary text: not a live region, no label.
+ */
+export function AheadSentence({ at }: { at: string | null }) {
+  const { energy } = useT();
+  const e = energy.words as Words;
+  const text = at === null ? e["energy.ahead.soon"] : fill(e["energy.ahead.at"], { time: at });
+  // the phrase that holds the time, in both languages of the words (the sentence itself stays one word-table row)
+  const m = /(?:rond|around) \d{2}:\d{2}|binnen een uur|within an hour/.exec(text);
+  return (
+    <p className="en-p la-ahead">
+      {m ? (
+        <>
+          {text.slice(0, m.index)}
+          <span className="la-time">{m[0]}</span>
+          {text.slice(m.index + m[0].length)}
+        </>
+      ) : (
+        text
+      )}
+    </p>
+  );
+}
+
+/**
  * The outlook line in block 1 (design 9.1): READY is a 56 px row that opens the detail; WAITING and LEARNING are the same row in
  * ink2, no chevron, not a button. No number, no ring, no colour: the words carry it.
  */
@@ -43,7 +68,7 @@ export function OutlookLine({ outlook, onOpen }: { outlook: EnergyOutlook; onOpe
 }
 
 /** The outlook detail (design 9.1): the level sentence, the four signals in words, the medication note, the days like today, the basis. */
-export function OutlookSheet({ outlook, onClose }: { outlook: EnergyOutlook; onClose: () => void }) {
+export function OutlookSheet({ outlook, ahead = false, onClose }: { outlook: EnergyOutlook; ahead?: boolean; onClose: () => void }) {
   const { energy } = useT();
   const e = energy.words as Words;
   const like = outlook.likeToday;
@@ -72,7 +97,7 @@ export function OutlookSheet({ outlook, onClose }: { outlook: EnergyOutlook; onC
         ))}
       </div>
       {outlook.signals.some((s) => s.excluded) && <p className="ed-note">{e["energy.outlook.excluded"]}</p>}
-      <p className="en-p">{like ? fill(e["energy.outlook.likeToday"], { level: like.lowestMedian, time: like.lowestAtMedian }) : e["energy.outlook.likeToday.none"]}</p>
+      {!ahead && <p className="en-p">{like ? fill(e["energy.outlook.likeToday"], { level: like.lowestMedian, time: like.lowestAtMedian }) : e["energy.outlook.likeToday.none"]}</p>}
       <p className="en-p2">{e["energy.outlook.basis"]}</p>
     </Sheet>
   );

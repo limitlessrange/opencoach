@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import dev.opencoach.mobile.i18n.energy
 import dev.opencoach.mobile.i18n.food
+import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.ui.screens.plan.CoachChatScreen
 import dev.opencoach.mobile.ui.screens.plan.PlanNav
@@ -66,7 +67,7 @@ import dev.opencoach.mobile.ui.components.Text
 
 /**
  * The five tabs, fixed and never disabled (ADR 0024 §4.2: Vandaag · Coach · Eten · Week · Verloop; five, so the iPhone never
- * shows "Meer"; ⌘1–5 follow this order). The coach is the heart of the app: its chat is the Coach tab's root, and every coach
+ * shows "Meer"; ⌘1-n follow the tabs on show). The coach is the heart of the app: its chat is the Coach tab's root, and every coach
  * door switches to it. Trainingen is a segment of Verloop. Dagboek, Wat werkt and Instellingen are never tabs: they are pushed
  * (or, Instellingen, a sheet). The keys are the shell's route keys.
  */
@@ -182,6 +183,8 @@ fun App(
     var todayDetail by rememberSaveable { mutableStateOf<String?>(null) }
     /** Wat werkt is a pushed page (D33); under the Compose chrome it is a state of the content area. The coach chat is the Coach tab (ADR 0024 §4.2). */
     var insightsOpen by rememberSaveable { mutableStateOf(settings.initialTab == "insights") }
+    val insightOpen = rememberSaveable { mutableStateOf(settings.initialDetail?.takeIf { settings.initialTab == "insights" }) }
+    LaunchedEffect(insightsOpen) { if (!insightsOpen) insightOpen.value = null }
     /** Redesign R16: the Gewicht page, pushed from Vandaag's readout (start tab `weight` for the snapshots). */
     var weightOpen by rememberSaveable { mutableStateOf(settings.initialTab == "weight") }
     /** ADR 0033 D92: the manual workout sheet (`manual-workout:<new|plan|id>`) and the startdoel form (`food-body`); under the Compose chrome pages of the content area. */
@@ -238,7 +241,7 @@ fun App(
     val visibleTabs = Tab.visible(active, startEnergy = display.startsOnEnergy && active.energy, compact = !wide)
     var weekPushed by rememberSaveable { mutableStateOf(false) }
     // ADR 0034 E11b: a page pushed on the Energie tab: "yesterday:<date>" or "patterns" (the SwiftUI shell uses its own stack).
-    var energyPage by rememberSaveable { mutableStateOf(settings.initialDetail?.takeIf { settings.initialTab == "energy" && (it == "patterns" || it.startsWith("yesterday:")) }) }
+    var energyPage by rememberSaveable { mutableStateOf(settings.initialDetail?.takeIf { settings.initialTab == "energy" && (it == "patterns" || it == "week" || it.startsWith("yesterday:")) }) }
     // The display setting is read once the app runs (no call on the login screens); the launch tab comes with that first answer.
     LaunchedEffect(stores, authState) { if (authState is AuthState.Ready) stores.display.read() }
     val launch by stores.display.launchTab.collectAsState()
@@ -283,10 +286,15 @@ fun App(
         }
     }
     val shownTab = if (tab in visibleTabs) tab else Tab.TODAY
+    // #145: the person has left the settings (the Compose chrome's; the native sheet says it in `settingsClosed`).
+    LaunchedEffect(overlay) { if (overlay != Overlay.SETTINGS) dev.opencoach.mobile.ui.screens.settings.SavedFocus.drop() }
     // ADR 0034 section 11.2: the Energie poll runs only while that screen is on show (the same rule the SwiftUI shell hands over as a flag).
-    val energyVisible = authState is AuthState.Ready && shownTab == Tab.ENERGY && energyPage == null && overlay == Overlay.NONE &&
+    val energyOnShow = authState is AuthState.Ready && shownTab == Tab.ENERGY && overlay == Overlay.NONE &&
         !insightsOpen && !journalOpen && !weightOpen && !weekPushed
+    val energyVisible = energyOnShow && energyPage == null
     LaunchedEffect(stores, energyVisible) { stores.energyDay.setVisible(energyVisible) }
+    // "Gisteren" is on show on the same terms (a tab change, a sheet or the settings over it hide it: its question's line and its undo go)
+    val yesterdayVisible = energyOnShow && energyPage?.startsWith("yesterday:") == true
     val openSettingsPage: (String) -> Unit = { page -> settingsStart = page; overlay = Overlay.SETTINGS }
     /**
      * The doors: a tab key, a pushed page ("insights", "strength", "journal", "weight"), "coach[:focus]" (the Coach tab; "focus" also
@@ -322,6 +330,7 @@ fun App(
             // D82 (notifications.md 3.1): the same page Vandaag opens, over the current tab; Back returns to where the door was tapped.
             "spot" -> if (arg.isNotEmpty()) { spotOpen = arg; spotExercise = null }
             "food" -> { tab = Tab.FOOD; foodPage = "food"; weightOpen = false }
+            "food-day" -> { stores.food.showDay(arg); tab = Tab.FOOD; foodPage = "food"; weightOpen = false }
             "food-edit", "food-add", "food-target" -> { tab = Tab.FOOD; foodPage = token; weightOpen = false }
             "workout" -> arg.toLongOrNull()?.let { id -> stores.workouts.open(id); tab = Tab.DAYS; verloopDay = null; strengthSub = null; h.pages.verloop.segment = VerloopSegment.WORKOUTS }
             "workouts" -> { tab = Tab.DAYS; verloopDay = null; strengthSub = null; h.pages.verloop.segment = VerloopSegment.WORKOUTS }
@@ -329,6 +338,7 @@ fun App(
             // ADR 0034 E11b: Gisteren and the patterns page are pages pushed on the Energie tab.
             "energy-yesterday" -> { tab = Tab.ENERGY; energyPage = "yesterday:$arg"; weekPushed = false; insightsOpen = false; journalOpen = false; weightOpen = false }
             "energy-patterns" -> { tab = Tab.ENERGY; energyPage = "patterns"; weekPushed = false; insightsOpen = false; journalOpen = false; weightOpen = false }
+            "energy-week" -> { tab = Tab.ENERGY; energyPage = "week"; weekPushed = false; insightsOpen = false; journalOpen = false; weightOpen = false }
             // ADR 0034 section 1.2: Week is not in the bar when Energie makes six tabs: the door pushes it over the current tab.
             "week" -> if (Tab.WEEK !in visibleTabs) { weekPushed = true; insightsOpen = false; journalOpen = false; weightOpen = false } else { tab = Tab.WEEK; weekPushed = false; insightsOpen = false; journalOpen = false; weightOpen = false }
             else -> Tab.parse(key)?.let { tab = it; weekPushed = false; energyPage = null; insightsOpen = false; journalOpen = false; weightOpen = false }
@@ -431,8 +441,12 @@ fun App(
                                 WeightPage(stores.plan, stores.food, stores.coach, onOpen = ::openKey)
                             }
                         } else if (insightsOpen) {
-                            PushedPage(Tab.TODAY.label(lang), d.common.nav.insights, onBack = { insightsOpen = false }) {
-                                InsightsScreen(stores.insights, stores.today, onSettings = { overlay = Overlay.SETTINGS })
+                            // One bar with one title and one back link (14f): from a card's evidence it goes to Wat werkt, from there to Vandaag.
+                            PushedPage(
+                                if (insightOpen.value != null) d.common.nav.insights else Tab.TODAY.label(lang), d.common.nav.insights,
+                                onBack = { if (insightOpen.value != null) insightOpen.value = null else insightsOpen = false },
+                            ) {
+                                InsightsScreen(stores.insights, stores.today, onSettings = { overlay = Overlay.SETTINGS }, opened = insightOpen)
                             }
                         } else if (journalOpen) {
                             JournalScreen(
@@ -479,11 +493,15 @@ fun App(
                                     val date = page.removePrefix("yesterday:")
                                     PushedPage(Tab.ENERGY.label(lang), lang.energy["energy.yesterday"], onBack = { energyPage = null }) {
                                         val yesterdayStore = remember(stores, date) { stores.energyDayOf(date) }
-                                        dev.opencoach.mobile.ui.screens.energy.EnergyDayScreen(yesterdayStore, stores.energy, true, ::openKey, yesterday = true)
+                                        dev.opencoach.mobile.ui.screens.energy.EnergyDayScreen(yesterdayStore, stores.energy, yesterdayVisible, ::openKey, yesterday = true)
                                     }
                                 } else if (page == "patterns") {
                                     PushedPage(Tab.ENERGY.label(lang), lang.energy["energy.patterns.title"], onBack = { energyPage = null }) {
                                         dev.opencoach.mobile.ui.screens.energy.EnergyPatternsScreen(stores.energyPatterns, stores.energy, ::openKey)
+                                    }
+                                } else if (page == "week") {
+                                    PushedPage(Tab.ENERGY.label(lang), lang.energy["energy.week.title"], onBack = { energyPage = null }) {
+                                        dev.opencoach.mobile.ui.screens.energy.EnergyWeekScreen(stores.energyWeek, stores.energy, ::openKey, onShow = energyOnShow)
                                     }
                                 } else dev.opencoach.mobile.ui.screens.energy.EnergyDayScreen(stores.energyDay, stores.energy, energyVisible, ::openKey, startSheet = dev.opencoach.mobile.ui.screens.energy.EnergyStart.sheet, startFlow = dev.opencoach.mobile.ui.screens.energy.EnergyStart.flow)
                             }

@@ -41,6 +41,8 @@ data class InsightCard(
     val groups: List<EffectGroup>,
     /** Eligible sessions behind the card, newest first. */
     val sessions: List<CardSession>,
+    /** ADR 0008 amendment #337 point 5: only on a CLEAR card, when its headline metric falls on fixed weekdays, so it may also be those days. */
+    val fixedDays: Boolean,
 )
 
 /**

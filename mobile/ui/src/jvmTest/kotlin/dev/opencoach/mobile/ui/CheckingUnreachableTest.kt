@@ -211,14 +211,14 @@ class CheckingUnreachableTest {
     }
 
     @Test
-    fun `the link of the update screen uses the system handler even when a native nav is provided because the pre-login shell drops safari routes`() = runDesktopComposeUiTest(393, 852) {
+    fun `under the native shell the link of the update screen opens the in-app Safari sheet and not the system handler`() = runDesktopComposeUiTest(393, 852) {
         val opened = Opened()
         val routes = mutableListOf<Pair<String, String>>()
         tooOldFrame(AuthState.ServerTooOld("0.2.0", "0.3.0"), opened, native = NativeNav({ k, a -> routes += k to a }, {}))
         waitForIdle()
         onNodeWithTag(SERVER_OLD_LINK_TAG, useUnmergedTree = true).performTouchInput { click(Offset(10f, centerY)) }
-        assertEquals(listOf("https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md#day-to-day"), opened.uris)
-        assertTrue(routes.isEmpty(), "no safari route: the shell's checking screen would drop it")
+        assertEquals(listOf("safari" to "https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md#day-to-day"), routes)
+        assertTrue(opened.uris.isEmpty(), "one way, not both")
     }
 
     @Test

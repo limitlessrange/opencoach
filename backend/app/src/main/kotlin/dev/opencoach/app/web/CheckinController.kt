@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
@@ -34,7 +35,7 @@ class CheckinController(private val service: CheckinService, private val json: J
     private fun parse(body: String?): JsonNode {
         val node = try {
             if (body.isNullOrBlank()) null else json.readTree(body)
-        } catch (_: RuntimeException) {
+        } catch (_: JacksonException) {
             null
         }
         if (node == null || !node.isObject) throw InvalidCheckinException("Request body must be a JSON object")

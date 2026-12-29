@@ -145,6 +145,15 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     fun handleInvalidBattery(e: dev.opencoach.core.energy.InvalidBatteryException): ProblemDetail =
         problem(HttpStatus.BAD_REQUEST, "The batteries have a value that is out of range", "BATTERY_INVALID").also { it.setProperty("field", e.field) }
 
+    /** ADR 0035 section 12.6: `field` is date | state | part | number; fixed text, never the value. */
+    @ExceptionHandler(dev.opencoach.core.energy.InvalidExerciseException::class)
+    fun handleInvalidExercise(e: dev.opencoach.core.energy.InvalidExerciseException): ProblemDetail =
+        problem(HttpStatus.BAD_REQUEST, "The exercise has a value that is out of range", "EXERCISE_INVALID").also { it.setProperty("field", e.field) }
+
+    /** ADR 0035 section 12.6: nothing is served now, or its part is another; no `field`. */
+    @ExceptionHandler(dev.opencoach.core.energy.ExerciseGoneException::class)
+    fun handleExerciseGone(): ProblemDetail = problem(HttpStatus.CONFLICT, "That is no longer offered", "EXERCISE_GONE")
+
     /** ADR 0035 section 5.4: the old check endpoints are retired; no `field`. */
     @ExceptionHandler(CheckRetiredException::class)
     fun handleCheckRetired(): ProblemDetail = problem(HttpStatus.GONE, "The daily check has been replaced", "CHECK_RETIRED")
@@ -167,9 +176,11 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(PlannerException::class)
     fun handlePlanner(e: PlannerException): ProblemDetail {
         val status = when (e.error) {
-            PlannerError.DRAFT_EXISTS, PlannerError.NOT_A_DRAFT, PlannerError.NOT_ACCEPTED, PlannerError.PROPOSAL_CLOSED, PlannerError.PROPOSAL_OPEN -> HttpStatus.CONFLICT
+            PlannerError.DRAFT_EXISTS, PlannerError.NOT_A_DRAFT, PlannerError.NOT_ACCEPTED, PlannerError.PROPOSAL_CLOSED, PlannerError.PROPOSAL_OPEN,
+            PlannerError.UNDO_OVER, PlannerError.PLAN_IN_USE -> HttpStatus.CONFLICT
             PlannerError.MOVE_NOT_VALID -> HttpStatus.UNPROCESSABLE_CONTENT
-            PlannerError.PAST_WEEK, PlannerError.INVALID_STATUS, PlannerError.INVALID_WEEK, PlannerError.INVALID_LANGUAGE -> HttpStatus.BAD_REQUEST
+            PlannerError.PAST_WEEK, PlannerError.INVALID_STATUS, PlannerError.INVALID_ANSWER, PlannerError.INVALID_WEEK, PlannerError.INVALID_LANGUAGE ->
+                HttpStatus.BAD_REQUEST
             PlannerError.PLAN_NOT_FOUND, PlannerError.PLANNED_WORKOUT_NOT_FOUND, PlannerError.PROPOSAL_NOT_FOUND -> HttpStatus.NOT_FOUND
         }
         return problem(status, e.message.orEmpty(), e.error.name)

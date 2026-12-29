@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedIconButton
 import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,6 +41,7 @@ import dev.opencoach.mobile.ui.components.SegmentStyle
 import dev.opencoach.mobile.ui.components.SetApartAction
 import dev.opencoach.mobile.ui.components.ToggleKind
 import dev.opencoach.mobile.ui.icons.GcIcons
+import dev.opencoach.mobile.ui.screens.food.OutlineIconButton
 import dev.opencoach.mobile.ui.theme.Gc
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -83,7 +80,11 @@ fun ComponentGallery() {
         PromptCard("Je Garmin-sleutel ontbreekt", "Zonder sleutel haalt de app geen gegevens op.", "Instellen", {}, secondary = "Later", onSecondary = {})
 
         Group("Readouts")
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        // One per row at an accessibility size (14f): beside each other "Gewicht" broke inside the word.
+        if (Gc.a11y.accessibilitySize) Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Readout("Eten", "820", "kcal", "nog te eten", {}, Modifier.fillMaxWidth())
+            Readout("Gewicht", "84,2", "kg", "-0,4 kg per week", {}, Modifier.fillMaxWidth())
+        } else Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Readout("Eten", "820", "kcal", "nog te eten", {}, Modifier.weight(1f))
             Readout("Gewicht", "84,2", "kg", "-0,4 kg per week", {}, Modifier.weight(1f))
         }
@@ -110,7 +111,7 @@ fun ComponentGallery() {
         var method by remember { mutableStateOf(1) }
         GcSegmented(
             listOf("Gepland", "Zoeken", "Beschrijven", "Snel"), method, { method = it }, a11yLabel = "Toevoegen", compact = true,
-            trailing = { OutlinedIconButton({}, Modifier.size(44.dp).semantics { contentDescription = "Scan" }) { Icon(GcIcons.Scan, null, Modifier.size(22.dp)) } },
+            trailing = { OutlineIconButton(GcIcons.Scan, "Scan") {} },
         )
 
         Group("Choices")
@@ -138,7 +139,7 @@ fun ComponentGallery() {
         val query = remember { MutableStateFlow("") }
         GcSearchField(
             query, { query.value = it }, {}, "Zoek een product",
-            trailing = { OutlinedIconButton({}, Modifier.size(44.dp).semantics { contentDescription = "Scan" }) { Icon(GcIcons.Scan, null, Modifier.size(22.dp)) } },
+            trailing = { OutlineIconButton(GcIcons.Scan, "Scan") {} },
         )
 
         Group("Set apart")

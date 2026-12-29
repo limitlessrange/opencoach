@@ -26,6 +26,9 @@ interface NotificationSettingsRepository {
     /** Only the language (a subscribe writes the client's language); the other values stay as they are, or default. */
     fun saveLanguage(userId: UserId, language: String, now: Instant)
 
+    /** Only `type_day_check` (ADR 0035 section 11.7), creating the row when there is none; every other value stays as it is, or default. */
+    fun saveDayCheck(userId: UserId, on: Boolean, now: Instant)
+
     /** Only the pause; null ends it. */
     fun savePause(userId: UserId, pausedUntil: Instant?, now: Instant)
 }

@@ -8,7 +8,7 @@ import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
 
 /**
- * ADR 0034 section 2: the consent and the person's Energie settings (medication answer, threshold). Acts as the user it is given (RLS).
+ * ADR 0034 section 2: the consent and the person's Energie settings (medication answer, threshold, the questions switch). Acts as the user it is given (RLS).
  * Check order of the writes (ADR 0034 section 9): consent 409, then field 400. Nothing here logs a value.
  */
 class EnergySettingsService(
@@ -30,7 +30,7 @@ class EnergySettingsService(
 
     fun settings(userId: UserId): EnergySettingsView {
         val stored = settings.find(userId)
-        return EnergySettingsView(stored?.heartRateMedication, stored?.threshold ?: EnergyDefaults.THRESHOLD)
+        return EnergySettingsView(stored?.heartRateMedication, stored?.threshold ?: EnergyDefaults.THRESHOLD, stored?.questions ?: true, stored?.exercises ?: true)
     }
 
     /** The write gate of ADR 0034 section 8 EB5: the stored row, or [EnergyConsentRequiredException] unless the current consent is stored. */
@@ -54,8 +54,20 @@ class EnergySettingsService(
             Patch.Malformed -> throw InvalidEnergySettingsException("threshold")
             is Patch.Value -> field.value.also { if (!EnergyDefaults.validThreshold(it)) throw InvalidEnergySettingsException("threshold") }
         }
-        check(settings.saveSettings(userId, medication, threshold, clock.instant())) { "no energy_settings row after the consent check" }
-        EnergySettingsView(medication, threshold)
+        val questions = when (val field = patch.questions) {
+            Patch.Absent -> stored.questions
+            Patch.Malformed -> throw InvalidEnergySettingsException("questions")
+            is Patch.Value -> field.value
+        }
+        val exercises = when (val field = patch.exercises) {
+            Patch.Absent -> stored.exercises
+            Patch.Malformed -> throw InvalidEnergySettingsException("exercises")
+            is Patch.Value -> field.value
+        }
+        val now = clock.instant()
+        check(settings.saveSettings(userId, medication, threshold, questions, now)) { "no energy_settings row after the consent check" }
+        if (exercises != stored.exercises) check(settings.setExercises(userId, exercises, now)) { "no energy_settings row after the consent check" }
+        EnergySettingsView(medication, threshold, questions, exercises)
     }
 }
 

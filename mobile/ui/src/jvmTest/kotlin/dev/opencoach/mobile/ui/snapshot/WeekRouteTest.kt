@@ -88,9 +88,9 @@ class WeekRouteTest {
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr20-status-watch"))
         setContent { App(settingsTab("days"), apiFor = { api }, darkOverride = false) }
-        // The sub is part of the label, joined with " · " (never "Per weekdezelfde ...").
+        // The sub is part of the label, joined with " · " (never "Per weekantwoorden ...").
         waitUntil(timeoutMillis = 10_000) {
-            onAllNodesWithText("Per week${Char(0xA0)}· dezelfde drie antwoorden en je weekoordeel", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            onAllNodesWithText("Per week${Char(0xA0)}· antwoorden en oordeel", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

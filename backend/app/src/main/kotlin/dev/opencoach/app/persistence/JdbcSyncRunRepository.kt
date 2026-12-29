@@ -81,13 +81,14 @@ class JdbcSyncRunRepository(private val jdbc: NamedParameterJdbcTemplate) : Sync
         mapper,
     ).firstOrNull()
 
-    override fun failStaleRuns(userId: UserId, at: Instant, error: String): Int = jdbc.update(
+    override fun failStaleRuns(userId: UserId, startedBefore: Instant, at: Instant, error: String): Int = jdbc.update(
         """
         UPDATE sync_run SET status = 'FAILED', finished_at = :finishedAt, error = :error
-        WHERE user_id = :userId AND status = 'RUNNING'
+        WHERE user_id = :userId AND status = 'RUNNING' AND started_at < :startedBefore
         """.trimIndent(),
         MapSqlParameterSource()
             .addValue("userId", userId.value)
+            .addValue("startedBefore", startedBefore.toUtc())
             .addValue("finishedAt", at.toUtc())
             .addValue("error", error),
     )

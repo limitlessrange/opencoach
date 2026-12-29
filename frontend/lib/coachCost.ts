@@ -39,6 +39,9 @@ export function costView(cost: CoachCost, words: Words, hint: boolean): CostView
   if (cost.priceSource === "ENV") notes.push(w("model.cost.envPrice"));
   notes.push(w("model.cost.prices", { date: longDate(cost.pricesAsOf), rate: money(cost.usdToEur) }));
   const eur = cost.eurPerMonth ?? 0;
+  // #225: only a higher later amount is said (the sentence says "duurder"); equal to "below a cent" now and then is not higher.
+  const next = cost.nextPrice;
+  if (next && next.eurPerMonth > eur) notes.push(w("model.cost.nextPrice", { date: longDate(next.from), amount: money(next.eurPerMonth) }));
   if (eur === 0) return { amount: w("model.cost.belowCent"), spoken: null, notes };
   return { amount: w("model.cost.amount", { amount: money(eur) }), spoken: w("model.cost.spoken", { amount: money(eur) }), notes };
 }

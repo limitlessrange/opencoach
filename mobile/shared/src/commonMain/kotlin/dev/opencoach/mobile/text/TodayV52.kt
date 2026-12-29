@@ -19,7 +19,7 @@ import kotlin.math.round
  * The blocks of Vandaag below the date line, by job (§13.1). [CHECKIN] is the Even checken card and, unless the order has a [NEXT], the
  * next-step card under it; [NEXT] (the next-step card alone) is in the order only at large text, where the card has left for the hero.
  */
-enum class TodayBlock { HERO, TILES, PLAN, CHECKIN, NEXT, NOTE, WHY, BODY, DOORS }
+enum class TodayBlock { HERO, TILES, PLAN, CHECKIN, NEXT, MESSAGE, NOTE, WHY, BODY, DOORS }
 
 /** The width tiers of Vandaag (§14), by the CONTENT column, not the window. */
 enum class TodayTier { PHONE, COLUMN, WIDE }
@@ -47,10 +47,12 @@ object TodayLayout {
      * too, in every state of it; its own flag, because [checkinFirst] also keeps the next-step card with the check-in: that card stays after
      * the tiles and the plan ([TodayBlock.NEXT]). Without a Garmin ([checkinFirst]) the order is that one already and [large] changes nothing.
      */
-    fun column(goalOrder: Boolean, checkinFirst: Boolean, large: Boolean = false): List<TodayBlock> = buildList {
+    fun column(goalOrder: Boolean, checkinFirst: Boolean, large: Boolean = false, message: Boolean = false): List<TodayBlock> = buildList {
         val moved = large && !checkinFirst
         add(TodayBlock.HERO)
         if (checkinFirst || moved) add(TodayBlock.CHECKIN)
+        // ADR 0051 H22 and look (c): Sunday's message directly under the verdict, before "Gepland"; with the check-in first (or at large text): verdict, check-in, message, rest.
+        if (message) add(TodayBlock.MESSAGE)
         if (goalOrder) add(TodayBlock.TILES)
         add(TodayBlock.PLAN)
         if (!goalOrder) add(TodayBlock.TILES)
@@ -66,18 +68,19 @@ object TodayLayout {
      * Two columns (§14): left hero, why, plan, Even checken (check-in first right after the hero); right note, tiles, Je lijf, doors. At
      * large text ([large]) left is hero, Even checken, why, plan, the next-step card; the right column does not change.
      */
-    fun wide(checkinFirst: Boolean, large: Boolean = false): Pair<List<TodayBlock>, List<TodayBlock>> {
+    fun wide(checkinFirst: Boolean, large: Boolean = false, message: Boolean = false): Pair<List<TodayBlock>, List<TodayBlock>> {
         val left = when {
             checkinFirst -> listOf(TodayBlock.HERO, TodayBlock.CHECKIN, TodayBlock.WHY, TodayBlock.PLAN)
             large -> listOf(TodayBlock.HERO, TodayBlock.CHECKIN, TodayBlock.WHY, TodayBlock.PLAN, TodayBlock.NEXT)
             else -> listOf(TodayBlock.HERO, TodayBlock.WHY, TodayBlock.PLAN, TodayBlock.CHECKIN)
         }
-        return left to listOf(TodayBlock.NOTE, TodayBlock.TILES, TodayBlock.BODY, TodayBlock.DOORS)
+        // Sunday's message takes the coach note's place, the top of the right column; the left column does not move (look (c)).
+        return left to (if (message) listOf(TodayBlock.MESSAGE) else emptyList()) + listOf(TodayBlock.NOTE, TodayBlock.TILES, TodayBlock.BODY, TodayBlock.DOORS)
     }
 
     /** The spoken order is the visual one; on wide the whole left column is read before the right (§13.3 lead ruling). */
-    fun spoken(tier: TodayTier, goalOrder: Boolean, checkinFirst: Boolean, large: Boolean = false): List<TodayBlock> =
-        if (tier == TodayTier.WIDE) wide(checkinFirst, large).let { it.first + it.second } else column(goalOrder, checkinFirst, large)
+    fun spoken(tier: TodayTier, goalOrder: Boolean, checkinFirst: Boolean, large: Boolean = false, message: Boolean = false): List<TodayBlock> =
+        if (tier == TodayTier.WIDE) wide(checkinFirst, large, message).let { it.first + it.second } else column(goalOrder, checkinFirst, large, message)
 
     /** Whether the check-in card draws the next-step card under itself: always, except where the order has the card of its own ([TodayBlock.NEXT]). */
     fun nextInCheckin(order: List<TodayBlock>): Boolean = TodayBlock.NEXT !in order

@@ -78,6 +78,7 @@ import dev.opencoach.mobile.ui.LocalBottomClearance
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalNativeNav
 import dev.opencoach.mobile.ui.dismissKeyboardOnTapOrDrag
+import dev.opencoach.mobile.ui.textFocus
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcBarRow
 import dev.opencoach.mobile.ui.components.GcButton
@@ -464,7 +465,7 @@ private fun Composer(typing: Boolean, focusRequest: MutableStateFlow<Boolean>?, 
             cursorBrush = SolidColor(c.ink),
             maxLines = 6,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences).withGcIme(),
-            modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = lang.plan["chat.placeholder"] },
+            modifier = Modifier.weight(1f).focusRequester(focus).textFocus().semantics { contentDescription = lang.plan["chat.placeholder"] },
             decorationBox = { field ->
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
                     // Below 480 pt the Stuur slot leaves little room: the short placeholder (one line).

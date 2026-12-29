@@ -1,16 +1,35 @@
 package dev.opencoach.mobile.ui.snapshot
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.ImageComposeScene
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.GcListItem
+import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.screens.gallery.ComponentGallery
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcTheme
 import dev.opencoach.mobile.ui.theme.PlatformA11y
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
 import java.io.File
 import kotlin.test.Test
@@ -37,8 +56,10 @@ class ComponentGallerySnapshotTest {
     @Test
     fun `the component gallery renders in light dark and AX5 on iPhone and iPad`() {
         val out = File(System.getProperty("gc.out") ?: "build/snapshots")
+        Snapshots.fresh(File(out, "component-gallery"))
+        Snapshots.fresh(File(out, "component-gallery/slices"))
         val files = looks.map { v ->
-            val scene = ImageComposeScene(v.width * 2, v.height * 2, Density(2f)) {
+            val scene = SnapshotScene(v.width * 2, v.height * 2, Density(2f)) {
                 GcTheme(regular = v.width >= 700, darkOverride = v.dark, a11yOverride = v.a11y) {
                     Box(Modifier.fillMaxSize().background(Gc.colors.bg)) { ComponentGallery() }
                 }
@@ -62,5 +83,45 @@ class ComponentGallerySnapshotTest {
             }
         }
         assertTrue(files.all { it.length() > 10_000 }, "every look has content: ${files.map { "${it.name}=${it.length()}" }}")
+    }
+
+    /** #208: the pressed state with the finger down and not lifted, on a Primary, an outline button and a list row, at once, light and dark. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `a pressed Primary outline button and list row`() {
+        val out = File(System.getProperty("gc.out") ?: "build/snapshots")
+        Snapshots.fresh(File(out, "pressed"))
+        for (dark in listOf(false, true)) runDesktopComposeUiTest(786, 560) {
+            setContent {
+                // A finger, not a keyboard: in the desktop test's keyboard mode the press drew the focus ring, which a phone does not.
+                val touch = object : androidx.compose.ui.input.InputModeManager {
+                    override val inputMode = androidx.compose.ui.input.InputMode.Touch
+                    override fun requestInputMode(inputMode: androidx.compose.ui.input.InputMode): Boolean = false
+                }
+                CompositionLocalProvider(LocalDensity provides Density(2f), androidx.compose.ui.platform.LocalInputModeManager provides touch) {
+                    GcTheme(regular = false, darkOverride = dark) {
+                        Column(Modifier.fillMaxSize().background(Gc.colors.bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            GcButton("Nu ophalen", {}, Modifier.testTag("primary"), kind = ActionKind.Primary, fill = true)
+                            GcButton("Instellen", {}, Modifier.testTag("outline"), kind = ActionKind.Secondary, fill = true)
+                            GcListSection { GcListItem("Serveradres", Modifier.testTag("row"), onClick = {}) }
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            val tags = listOf("primary", "outline", "row")
+            fun shot(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap().buffer.toList()
+            val before = tags.map { shot(it) }
+            val centres = tags.map { onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center }
+            onRoot().performTouchInput { centres.forEachIndexed { i, at -> down(i, at) } }
+            mainClock.advanceTimeBy(500)
+            waitForIdle()
+            // Only the Primary is asserted: an outline button and a list row have no pressed look of their own in this app (no ripple, `GcTheme`),
+            // so their part of the picture is what a finger sees, not a promise. The light Primary changes its fill, the dark one only scales.
+            println("pressed ${if (dark) "dark" else "light"}: " + tags.indices.joinToString { "${tags[it]} changes=${shot(tags[it]) != before[it]}" })
+            if (!dark) assertTrue(shot("primary") != before[0], "the light Primary looks pressed")
+            val png = Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes ?: error("PNG encoding failed")
+            File(out, "pressed/${if (dark) "dark" else "light"}.png").apply { parentFile.mkdirs(); writeBytes(png) }
+        }
     }
 }

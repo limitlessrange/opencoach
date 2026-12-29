@@ -23,6 +23,7 @@ import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.ui.components.placeholderTag
+import dev.opencoach.mobile.ui.components.prefixTag
 import dev.opencoach.mobile.ui.screens.settings.CoachSettingsPage
 import dev.opencoach.mobile.ui.screens.settings.CostTags
 import dev.opencoach.mobile.ui.screens.settings.ModelFormPage
@@ -258,6 +259,19 @@ class CostUiTest {
         fields[n - 1].performTextInput("2")
         waitForIdle()
         assertEquals("0,3", host.stores.coach.modelForm.value?.inPrice?.value)
+        assertEquals("2", host.stores.coach.modelForm.value?.outPrice?.value)
+    }
+
+    /** #173: a "$" stands before both prices, not part of the value; a screen reader hears the field's longer name. */
+    @Test
+    fun `a dollar sign stands before both prices and each field has its spoken name`() = form(answer) { host ->
+        assertEquals(2, onAllNodesWithTag(prefixTag("\$"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        for (key in listOf("model.price.input.spoken", "model.price.output.spoken")) {
+            assertEquals(1, onAllNodes(hasSetTextAction() and hasContentDescription(nl.cost[key])).fetchSemanticsNodes().size, key)
+        }
+        val fields = onAllNodes(hasSetTextAction())
+        fields[fields.fetchSemanticsNodes().size - 1].performTextInput("2")
+        waitForIdle()
         assertEquals("2", host.stores.coach.modelForm.value?.outPrice?.value)
     }
 }

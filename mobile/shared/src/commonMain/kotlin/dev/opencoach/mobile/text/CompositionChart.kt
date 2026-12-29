@@ -60,6 +60,8 @@ data class ChartKey(val dateFrom: String, val dateTo: String, val line: String, 
 /** ADR 0038 geometry, running average and words, a pure function of the response; the drawing only paints these numbers. */
 object CompositionChart {
     const val WIDTH = 320.0
+    /** On a wide window (#182.3): the width of the web's mini and charts, so all four are as wide and start at one edge. */
+    const val WIDTH_WIDE = 360.0
     const val HEIGHT = 48.0
     const val INSET_X = 6.0
     const val INSET_Y = 6.0 // D11

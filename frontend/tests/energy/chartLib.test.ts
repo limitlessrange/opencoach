@@ -9,7 +9,7 @@ process.env.TZ = "Europe/Amsterdam";
 
 const HIT_PX = 56; // a marker's tap area (36 px circle + 10 px each side, day.css .ed-marker::after)
 const at = (hhmm: string) => `2026-12-07T${hhmm}:00Z`;
-const moment = (id: string, hhmm: string): EnergyMoment => ({ id, category: "NAP", ownCategory: null, at: at(hhmm), minutes: null });
+const moment = (id: string, hhmm: string): EnergyMoment => ({ id, category: "NAP", ownCategory: null, at: at(hhmm), minutes: null, asked: false });
 const flat = (level: number): Pt[][] => [[{ x: 0, level }, { x: 1440, level }]];
 const H = 168; // the plot's height in px (the phone's --en-chart-h)
 

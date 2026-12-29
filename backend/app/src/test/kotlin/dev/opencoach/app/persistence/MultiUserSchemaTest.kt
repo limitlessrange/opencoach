@@ -140,6 +140,8 @@ class MultiUserSchemaTest {
             "energy_moment FOREIGN KEY (user_id, own_category) REFERENCES energy_category(user_id, id)",
             // ADR 0050 P5 (V66): the iPhone app's device ends with its login, and can only point at the same person's session.
             "push_subscription FOREIGN KEY (user_id, session_id) REFERENCES auth_session(user_id, id) ON DELETE CASCADE",
+            // V71 (ADR 0051 H16): a Sunday message is about a plan of its own user and goes with it.
+            "week_message FOREIGN KEY (user_id, plan_id) REFERENCES week_plan(user_id, id) ON DELETE CASCADE",
         )
         val toUsers = strings(
             "SELECT conrelid::regclass::text FROM pg_constraint WHERE contype = 'f' AND confrelid = 'app_user'::regclass " +

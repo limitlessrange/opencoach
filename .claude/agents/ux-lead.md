@@ -47,7 +47,7 @@ design doc of the flow, `.claude/skills/ux-principles/SKILL.md` (not preloaded w
      `tools/screenshot.mjs` at 390 light and dark, 1440 light. Commands and traps: `ui-ux-designer.md` "Always look at your work".
    - App: snapshots or simulator shots from the lead. None there: ask for them in the hand-back; don't judge the app from
      web pictures.
-   - This is the only heavy work you do. First the machine check in CLAUDE.md "Machine resources"; stop your servers after.
+   - Pictures need no machine check, also beside a build: one run at a time; stop your servers after.
 3. **Three evaluators, one after another**, each a fresh `ux-evaluator` with another lens (`first`, `daily`, `hard-day`).
    Brief: the flow, the task, the PNG folder, the lens, the exact ADR and design doc sections, your name for the fallback
    message. Never your own suspicions, never an

@@ -62,7 +62,7 @@ struct PushKeyMaterial {
 /// ADR 0050 A6: the urls that may reach a tap. The extension puts a payload's `url` in the notification only when it is listed; the app maps the list to its
 /// pages in Kotlin (`PushTaps`), with the same list. `PushUrlsTests` and `PushUrlsDriftTest` compare both lists with what `PushWords.kt` can produce.
 enum PushUrls {
-    static let plain: [String] = ["/gewicht", "/body", "/settings", "/energie", "/workouts", "/verloop"]
+    static let plain: [String] = ["/gewicht", "/body", "/settings", "/energie", "/energie?check=1", "/workouts", "/verloop"]
     private static let workout = "/workouts/"
     private static let feel = "?feel=1"
     private static let maxDigits = 18

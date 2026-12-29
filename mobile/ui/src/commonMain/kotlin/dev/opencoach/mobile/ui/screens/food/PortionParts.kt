@@ -54,6 +54,7 @@ import dev.opencoach.mobile.text.FoodField
 import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.text.Portions
 import dev.opencoach.mobile.ui.LocalLang
+import dev.opencoach.mobile.ui.textFocus
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.components.stepper
@@ -121,7 +122,7 @@ internal fun CountStepper(
                     textStyle = numStyle,
                     cursorBrush = SolidColor(c.ink),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done).withGcIme(),
-                    modifier = Modifier.width(fieldWidth).focusRequester(field),
+                    modifier = Modifier.width(fieldWidth).focusRequester(field).textFocus(),
                     decorationBox = { inner ->
                         Box(
                             Modifier.width(fieldWidth).heightIn(min = 44.dp).clip(Gc.shapes.control).background(c.surface2)

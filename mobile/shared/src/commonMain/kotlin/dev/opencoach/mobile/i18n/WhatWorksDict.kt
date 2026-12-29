@@ -22,7 +22,7 @@ interface WhatWorksDict {
     val howCount: String
     val guardrail: String
     fun clearHeading(n: Int): String
-    val smallHeading: String
+    val notClearHeading: String
     val waitingHeading: String
     val rankingHeading: String
     fun evidenceHeading(name: String): String
@@ -30,10 +30,12 @@ interface WhatWorksDict {
     val nextMorning: String
     val sameDay: String
     val sizeClear: String
-    val sizeSmall: String
+    /** Size and valence of a card that is not clear: one phrase, not two (ADR 0008 amendment 2026-12-28 point 6). */
+    val notClearYet: String
+    /** The headline of a card that is not clear: the metric, no change in numbers. */
+    fun notClearHeadline(metric: String): String
     val valenceBetter: String
     val valenceWorse: String
-    val valenceNone: String
     fun times(n: Int): String
     fun timesTwo(evening: Int, morning: Int): String
     fun consistency(k: Int, n: Int, word: String): String
@@ -46,6 +48,9 @@ interface WhatWorksDict {
     fun leftOut(k: Int): String
     /** "Wat zie je?" under the strip in the detail: what the rule and band are, then why it is clear or small. */
     fun stripExplain(clear: Boolean): String
+
+    /** "Wat zie je?" of a not clear card whose mean lies outside the band, so the evidence draws no strip: one sentence instead of the explanation of a strip that is not there (ADR 0008 amendment #337 point 6). */
+    val noStripExplain: String
     val tableTitle: String
     val tableNote: String
     fun tableCount(n: Int): String
@@ -79,11 +84,11 @@ object NlWhatWorks : WhatWorksDict {
     override val collapse = "Inklappen"
     override val expand = "Uitklappen"
     override val howMean = "De dikke streep is het gemiddelde verschil, vergeleken met je 7-daggemiddelde."
-    override val howBand = "De baan is je normale schommeling. Valt het gemiddelde erbuiten, dan heet het duidelijk."
+    override val howBand = "De baan is je normale schommeling. Duidelijk is een verschil dat erbuiten valt én zo vaak gezien is dat toeval onwaarschijnlijk is."
     override val howCount = "\"8 van 9 lager\": zo vaak ging het dezelfde kant op."
     override val guardrail = "Een verband, geen bewijs: andere dingen kunnen meespelen. We tonen een verband pas vanaf 5 keer."
     override fun clearHeading(n: Int) = if (n == 1) "1 duidelijk verband" else "$n duidelijke verbanden"
-    override val smallHeading = "Klein of nog onduidelijk"
+    override val notClearHeading = "Niet duidelijk"
     override val waitingHeading = "Nog niet genoeg gegevens"
     override val rankingHeading = "Ranglijst · groot effect eerst"
     override fun evidenceHeading(name: String) = "$name · het bewijs"
@@ -98,10 +103,10 @@ object NlWhatWorks : WhatWorksDict {
     override val nextMorning = "de ochtend erna"
     override val sameDay = "die dag"
     override val sizeClear = "duidelijk"
-    override val sizeSmall = "klein"
+    override val notClearYet = "nog geen duidelijk effect"
+    override fun notClearHeadline(metric: String) = "${cap(metric)} niet duidelijk anders"
     override val valenceBetter = "goed teken"
     override val valenceWorse = "teken van belasting"
-    override val valenceNone = "nog geen duidelijk effect"
     override fun times(n: Int) = "$n keer"
     override fun timesTwo(evening: Int, morning: Int) = "$evening en $morning keer"
     override fun consistency(k: Int, n: Int, word: String) = "$k van $n $word"
@@ -111,7 +116,7 @@ object NlWhatWorks : WhatWorksDict {
     override fun recovery(type: String) = "Herstel na ${type.lowercase()}"
     override fun after(what: String) = "Na $what"
     override fun recovered(by: RecoveredBy, metric: String) = when (by) {
-        RecoveredBy.MORNING_1 -> "Geen dip de dag erna."
+        RecoveredBy.MORNING_1 -> "Geen duidelijke dip de dag erna."
         RecoveredBy.MORNING_2 -> "${cap(metric)} is na 2 dagen weer normaal."
         RecoveredBy.NOT_WITHIN_2 -> "Twee dagen later nog niet terug op je normaal."
         RecoveredBy.UNKNOWN -> null
@@ -119,7 +124,9 @@ object NlWhatWorks : WhatWorksDict {
     override fun leftOut(k: Int) = if (k == 1) "1 sessie weggelaten: er volgde een andere training voor de ochtend erna." else "$k sessies weggelaten: er volgde een andere training voor de ochtend erna."
     override fun stripExplain(clear: Boolean) =
         "De dikke streep is het gemiddelde verschil. De grijze baan is je normale schommeling. " +
-            if (clear) "Het gemiddelde valt buiten die baan: daarom duidelijk." else "Het gemiddelde valt binnen die baan: daarom nog geen duidelijk effect."
+            if (clear) "Het gemiddelde valt buiten die baan, en zo vaak dat toeval onwaarschijnlijk is: daarom duidelijk."
+            else "Het verschil valt binnen die baan, of is nog niet vaak genoeg gezien om toeval uit te sluiten."
+    override val noStripExplain = "Dit verschil kan ook toeval zijn, of aan de dag van de week liggen."
     override val tableTitle = "Alle metingen"
     override val tableNote = "Verschil met je 7-daggemiddelde, gemiddeld over de keren met gegevens."
     override fun tableCount(n: Int) = "$n×"
@@ -152,11 +159,11 @@ object EnWhatWorks : WhatWorksDict {
     override val collapse = "Collapse"
     override val expand = "Expand"
     override val howMean = "The thick rule is the average difference, compared with your 7-day average."
-    override val howBand = "The band is your normal swing. When the average falls outside it, we call it clear."
+    override val howBand = "The band is your normal swing. Clear is a difference that falls outside it and was seen often enough that chance is unlikely."
     override val howCount = "\"8 of 9 lower\": how often it went the same way."
     override val guardrail = "A link, not proof: other things can play a part. We only show a link from 5 times on."
     override fun clearHeading(n: Int) = if (n == 1) "1 clear link" else "$n clear links"
-    override val smallHeading = "Small or not clear yet"
+    override val notClearHeading = "Not clear"
     override val waitingHeading = "Not enough data yet"
     override val rankingHeading = "Ranking · biggest effect first"
     override fun evidenceHeading(name: String) = "$name · the evidence"
@@ -171,10 +178,10 @@ object EnWhatWorks : WhatWorksDict {
     override val nextMorning = "the morning after"
     override val sameDay = "that day"
     override val sizeClear = "clear"
-    override val sizeSmall = "small"
+    override val notClearYet = "no clear effect yet"
+    override fun notClearHeadline(metric: String) = "${cap(metric)} not clearly different"
     override val valenceBetter = "good sign"
     override val valenceWorse = "sign of strain"
-    override val valenceNone = "no clear effect yet"
     override fun times(n: Int) = if (n == 1) "1 time" else "$n times"
     override fun timesTwo(evening: Int, morning: Int) = "$evening and $morning times"
     override fun consistency(k: Int, n: Int, word: String) = "$k of $n $word"
@@ -184,7 +191,7 @@ object EnWhatWorks : WhatWorksDict {
     override fun recovery(type: String) = "Recovery after ${type.lowercase()}"
     override fun after(what: String) = "After $what"
     override fun recovered(by: RecoveredBy, metric: String) = when (by) {
-        RecoveredBy.MORNING_1 -> "No dip the day after."
+        RecoveredBy.MORNING_1 -> "No clear dip the day after."
         RecoveredBy.MORNING_2 -> "${cap(metric)} is back to normal after 2 days."
         RecoveredBy.NOT_WITHIN_2 -> "Not back to your normal two days later."
         RecoveredBy.UNKNOWN -> null
@@ -192,7 +199,9 @@ object EnWhatWorks : WhatWorksDict {
     override fun leftOut(k: Int) = if (k == 1) "1 session left out: another workout followed before the next morning." else "$k sessions left out: another workout followed before the next morning."
     override fun stripExplain(clear: Boolean) =
         "The thick rule is the average difference. The grey band is your normal swing. " +
-            if (clear) "The average falls outside that band: that is why it is clear." else "The average falls inside that band: so no clear effect yet."
+            if (clear) "The average falls outside that band, and so often that chance is unlikely: that is why it is clear."
+            else "The difference falls inside that band, or has not been seen often enough to rule out chance."
+    override val noStripExplain = "This difference may also be chance, or the day of the week."
     override val tableTitle = "All measurements"
     override val tableNote = "Difference from your 7-day average, averaged over the times with data."
     override fun tableCount(n: Int) = "$n×"

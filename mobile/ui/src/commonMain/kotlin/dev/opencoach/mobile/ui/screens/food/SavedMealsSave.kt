@@ -58,6 +58,8 @@ import dev.opencoach.mobile.text.TickRow
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalNativeNav
 import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcTextField
 import dev.opencoach.mobile.ui.components.gcFocusRing
@@ -180,8 +182,8 @@ fun SavedMealSaveForm(food: FoodStore, form: MealSaveForm, inline: Boolean, onCl
         }
     }
     val focus = st.focus
-    val firstCheck = remember { FocusRequester() }
-    LaunchedEffect(focus?.seq) { if (focus?.target == SaveFocusTarget.FIRST_CHECK) runCatching { firstCheck.requestFocus() } }
+    val firstCheck = remember { ClickFocus() }
+    LaunchedEffect(focus?.seq) { if (focus?.target == SaveFocusTarget.FIRST_CHECK) runCatching { firstCheck.request() } }
     val ticked = remember(view) { view.rows.count { it.ticked } }
     // Inline (the day page's own form) it has air above and below, so the name field does not touch the slot's entries or the page's edge (D97 S5).
     Column(
@@ -206,7 +208,7 @@ fun SavedMealSaveForm(food: FoodStore, form: MealSaveForm, inline: Boolean, onCl
         Column {
             view.rows.forEachIndexed { i, row ->
                 if (i > 0) dev.opencoach.mobile.ui.components.Hairline()
-                TickRowView(row, words, enabled = !st.saving, modifier = if (i == 0) Modifier.focusRequester(firstCheck) else Modifier) { form.toggle(row.entry.id) }
+                TickRowView(row, words, enabled = !st.saving, modifier = if (i == 0) Modifier.clickFocus(firstCheck) else Modifier) { form.toggle(row.entry.id) }
             }
         }
         // Under the rows these lines start at the form's edge (0), like the "Onderdelen" head; only the field above has an inset of its own (D97 N3).

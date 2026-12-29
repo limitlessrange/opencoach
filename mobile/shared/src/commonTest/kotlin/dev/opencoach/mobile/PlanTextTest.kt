@@ -65,6 +65,15 @@ class PlanTextTest {
     // ---- eyebrow and lede per state (week-coach.md 5.1) ----
 
     @Test
+    fun `Gepland names the missing plan until the last day of the week and then only says that today has none`() {
+        val none = accepted.none() // 30 nov - 6 dec
+        for (day in listOf("2026-11-30", "2026-12-05")) assertEquals("Nog geen plan voor deze week.", PlanText.noPlanToday(none, day, nl), day)
+        assertEquals("Geen training", PlanText.noPlanToday(none, "2026-12-06", nl))
+        assertEquals("No workout", PlanText.noPlanToday(none, "2026-12-06", en))
+        assertEquals("Nog geen plan voor deze week.", PlanText.noPlanToday(none, "2026-12-07", nl)) // last week still on show
+    }
+
+    @Test
     fun `a week without a plan says so and offers the coach or the rules`() {
         val none = accepted.none()
         assertEquals("Week 49 · 30 nov – 6 dec", PlanText.eyebrow(none, nl))

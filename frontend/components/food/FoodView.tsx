@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LogBlock } from "@/components/weight/LogBlock";
+import { useDayLog, type LogDay } from "@/components/weight/useDayLog";
+import { logLine } from "@/lib/burned";
+import { ifLeft } from "@/lib/leftFocus";
 import { DomainBand, EmptyFrame } from "@/components/status/DomainBand";
 import { CameraIcon } from "@/components/ui/CameraIcon";
 import { Chevron } from "@/components/ui/Chevron";
@@ -155,7 +159,7 @@ function IncompleteToggle({ day, onSaved }: { day: FoodDay; onSaved: () => void 
   return (
     <div className="fd-incomplete">
       <label className="fd-check">
-        <input type="checkbox" checked={checked} aria-describedby="fd-incomplete-note" onChange={(e) => void save(e.target.checked)} />
+        <input id="fd-incomplete-box" type="checkbox" checked={checked} aria-describedby="fd-incomplete-note" onChange={(e) => void save(e.target.checked)} />
         <span>{f("food.incomplete")}</span>
       </label>
       <p className="fa-foot2" id="fd-incomplete-note">
@@ -247,11 +251,23 @@ function useYesterday(want: boolean, today: string | null): FoodDay | null {
   return yesterday;
 }
 
+/** The day's own answer as `useDayLog` reads it (ADR 0022 F40). */
+const foodLogDay = (day: FoodDay, date: string): LogDay | null => (day.date === date ? { logStatus: day.logStatus, isToday: day.date >= localToday() } : null);
+
 /** Eten, the day page (food.md 3): lede, meter, macro line, the target door, the log by slot, Garmin groups, the incomplete toggle. */
 function FoodDayPage({ date, keepDay }: { date: string | null; keepDay: (day: string) => void }) {
   const { f, w, t } = useF();
   const router = useRouter();
-  const { state, refreshFailed, reread, rereadDay, retry } = useFoodDay(date);
+  const { state, refreshFailed, reread, rereadDay, rereadStored, retry } = useFoodDay(date);
+  const dayLog = useDayLog<FoodDay>(rereadStored, state.kind === "ready" ? state.day : null, false, foodLogDay);
+  // the line goes (a day that reads "not everything logged" has none): focus on its button goes to the tick, never to the page top
+  const logFocused = useRef(false);
+  useLayoutEffect(() => {
+    if (logFocused.current && !document.querySelector(".be-logbtn")) {
+      logFocused.current = false;
+      document.getElementById("fd-incomplete-box")?.focus();
+    }
+  });
   const [rootRef, width] = useWidth();
   const docked = useSidebar() && width >= DOCK_MIN;
   const [openId, setOpenId] = useState<number | null>(null);
@@ -334,6 +350,7 @@ function FoodDayPage({ date, keepDay }: { date: string | null; keepDay: (day: st
   }
 
   const { day } = state;
+  const logKind = logLine(day, false);
   const lede = dayLede(f, day, isToday);
   const macros = macroLine(f, day);
   const unknownLine = unknownMacrosLine(f, day);
@@ -630,7 +647,25 @@ function FoodDayPage({ date, keepDay }: { date: string | null; keepDay: (day: st
           onToggle={toggleGarmin}
         />
       )}
-      {day.intakeSource !== "NONE" && <IncompleteToggle key={day.date} day={day} onSaved={stayed} />}
+      {/* ADR 0022 F40: the day's log state, only on a day before today, right above the tick (MARKED: the tick says it) */}
+      {!isToday && logKind !== null && logKind !== "marked" && (
+        <LogBlock
+          date={day.date}
+          kind={logKind}
+          intakeKcal={day.totals.kcal}
+          log={dayLog}
+          onFocus={() => {
+            logFocused.current = true;
+          }}
+          onBlur={(e) =>
+            ifLeft(e.currentTarget, () => {
+              logFocused.current = false;
+            })
+          }
+        />
+      )}
+      {/* a tap on the tick reads the day again, so the line above follows it */}
+      {day.intakeSource !== "NONE" && <IncompleteToggle key={day.date} day={day} onSaved={() => (isToday ? void stayed() : void rereadSaved())} />}
       {/* ADR 0041 section 8: vitamins and minerals after the meals (the meter, "Je dagdoel" and the add row stay the first read), before the OFF credit */}
       {/* ADR 0042 section 8: the ultra-processed share goes directly before the vitamins and minerals */}
       <NovaDay day={day} />
@@ -641,7 +676,8 @@ function FoodDayPage({ date, keepDay }: { date: string | null; keepDay: (day: st
 
   return (
     <main className="fd-page" data-state="ready" data-wide={docked || undefined} ref={rootRef}>
-      {refreshFailed && (
+      {/* a failed read after "Ik heb alles ingevuld" is said at that button (as on Gewicht), not a second time up here */}
+      {refreshFailed && dayLog.saving?.phase !== "READ_FAILED" && (
         <p className="ui-sub" role="status">
           {t.status.refreshFailed}
         </p>

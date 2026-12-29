@@ -11,7 +11,7 @@ struct Route: Hashable {
 
 /// ADR 0024 §4.2 (the coach is the heart of the app): Vandaag · Coach · Eten · Week · Verloop. The Coach root is the chat;
 /// Trainingen is a segment of the Verloop root. Dagboek, Wat werkt and Instellingen are never tabs: they are pushed
-/// (Instellingen: a sheet). ⌘1–5 follow this order. The raw values are the Compose route keys.
+/// (Instellingen: a sheet). ⌘1-n follow the tabs on show. The raw values are the Compose route keys.
 enum AppTab: String, CaseIterable, Identifiable {
     /// ADR 0034: `energy` is the sixth case but never sixth in the bar: Kotlin lists the order (`VisibleTabKeys`: second, or first as the start screen).
     case today, coach, food, week, days, energy
@@ -290,6 +290,8 @@ enum LaunchTabRules {
 /// The page of a tap: Kotlin's answer to `PushTapTarget(url)` (`PushTaps.target`). A token this app does not know is Vandaag.
 enum PushTapPage: Equatable {
     case today, weight, dagboekBody, settings, energy, workouts, verloop
+    /// `/energie?check=1` (ADR 0035 section 11.9): Energie, and the check at the first statement when nothing is answered yet.
+    case energyCheck
     case workout(Int64)
     /// The functions are not read yet.
     case wait
@@ -300,6 +302,7 @@ enum PushTapPage: Equatable {
         case "journal:body": self = .dagboekBody
         case "settings": self = .settings
         case "energy": self = .energy
+        case "energy:check": self = .energyCheck
         case "workouts": self = .workouts
         case "days": self = .verloop
         case "wait": self = .wait
@@ -350,7 +353,7 @@ struct SheetCoordinator {
         return false
     }
 
-    /// A menu command (⌘N, ⌘,, ⌘J, ⌘1–5). Returns the command when it runs now (no sheet), nil when it was ignored (the sheet
+    /// A menu command (⌘N, ⌘,, ⌘J, ⌘1-n). Returns the command when it runs now (no sheet), nil when it was ignored (the sheet
     /// has unsaved edits, [dirty]) or waits for the sheet to go. [same] = the command would show the sheet that is already up
     /// (⌘N over the add sheet): nothing happens.
     mutating func command(_ c: ShellCommand, dirty: Bool, same: Bool = false) -> ShellCommand? {

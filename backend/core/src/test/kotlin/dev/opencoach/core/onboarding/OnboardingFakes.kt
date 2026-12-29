@@ -53,6 +53,30 @@ class FakeFunctionsRepository : FunctionsRepository {
         )
         return true
     }
+
+    override fun setPlanning(userId: UserId, on: Boolean, at: Instant): Boolean {
+        val row = rows[userId] ?: return false
+        rows[userId] = row.copy(planningOn = on, planningChosenAt = at, planningPausedAt = if (on) null else row.planningPausedAt, updatedAt = at)
+        return true
+    }
+
+    /** What happens between the job's read and its pause (an answer on another device). */
+    var beforePause: () -> Unit = {}
+
+    override fun pausePlanning(userId: UserId, answeredAt: Instant, at: Instant): Boolean {
+        beforePause()
+        val row = rows[userId] ?: return false
+        if (!row.planningOn || row.planningChosenAt != answeredAt || row.planningPausedAt != null) return false
+        rows[userId] = row.copy(planningPausedAt = at, updatedAt = at)
+        return true
+    }
+
+    override fun reportAsked(userId: UserId, friday: LocalDate): Boolean {
+        val row = rows[userId] ?: return false
+        if (row.planningAskedOn != null || row.planningChosenAt != null) return false
+        rows[userId] = row.copy(planningAskedOn = friday)
+        return true
+    }
 }
 
 class FakeEnergySettingsRepository : EnergySettingsRepository {
@@ -65,12 +89,18 @@ class FakeEnergySettingsRepository : EnergySettingsRepository {
     override fun acceptConsent(userId: UserId, version: String, at: Instant) {
         val row = rows[userId]
         val consentAt = if (row != null && row.consentVersion == version) row.consentAt else at
-        rows[userId] = StoredEnergySettings(version, consentAt, row?.heartRateMedication, row?.threshold ?: EnergyDefaults.THRESHOLD, at)
+        rows[userId] = StoredEnergySettings(version, consentAt, row?.heartRateMedication, row?.threshold ?: EnergyDefaults.THRESHOLD, at, row?.questions ?: true, row?.exercises ?: true)
     }
 
-    override fun saveSettings(userId: UserId, heartRateMedication: Boolean?, threshold: Int, at: Instant): Boolean {
+    override fun saveSettings(userId: UserId, heartRateMedication: Boolean?, threshold: Int, questions: Boolean, at: Instant): Boolean {
         val row = rows[userId] ?: return false
-        rows[userId] = StoredEnergySettings(row.consentVersion, row.consentAt, heartRateMedication, threshold, at)
+        rows[userId] = StoredEnergySettings(row.consentVersion, row.consentAt, heartRateMedication, threshold, at, questions, row.exercises)
+        return true
+    }
+
+    override fun setExercises(userId: UserId, on: Boolean, at: Instant): Boolean {
+        val row = rows[userId] ?: return false
+        rows[userId] = StoredEnergySettings(row.consentVersion, row.consentAt, row.heartRateMedication, row.threshold, at, row.questions, on)
         return true
     }
 }

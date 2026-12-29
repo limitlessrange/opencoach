@@ -55,6 +55,70 @@ class NotificationStore(
     private var confirmed: NotificationSettings? = null
     private var debounce: Job? = null
 
+    /**
+     * What the settings say now (ADR 0035 section 11.12, point 16): called with the whole settings whenever they change under the page (an edit, a save's answer, a read,
+     * a pause, the 200 of the question in the Energie card); not called while a server sends no `types.dayCheck`. The Energie day's line follows: the switch off or no device
+     * that gets it ends it, another time changes it.
+     */
+    var onDayCheck: (NotificationSettings) -> Unit = {}
+
+    init {
+        settings.onLanded = { announce(it) }
+    }
+
+    private fun announce(s: NotificationSettings) {
+        if (s.types.dayCheck != null) onDayCheck(s)
+    }
+
+    /**
+     * True from the person's tap on "Vragen over je dag" here until a save that carried it is stored (ADR 0035 section 11.12, point 16): only then does a save send
+     * `types.dayCheck`. Absent = unchanged on the server, so no save of something else can undo a yes given in the Energie card, in whatever order they land.
+     */
+    private var dayCheckMoved = false
+
+    /** Counts the taps on that switch: a save clears [dayCheckMoved] only when no tap came after it was sent. */
+    private var moveSeq = 0
+
+    /** An answer of the question landed while a save was on its way or an edit was not saved: the settings are read once when that is over. */
+    private var rereadDue = false
+
+    private fun NotificationSettings.withAnswer(answer: NotificationSettings, keepSwitch: Boolean) =
+        copy(types = if (keepSwitch) types else types.copy(dayCheck = answer.types.dayCheck), dayCheckAt = answer.dayCheckAt, reachesDevice = answer.reachesDevice)
+
+    /** What the person edits here: the three fields the server owns (and the switch, when it is the person's own) are left out. */
+    private fun NotificationSettings.own(withSwitch: Boolean) =
+        copy(types = if (withSwitch) types else types.copy(dayCheck = null), dayCheckAt = null, reachesDevice = null)
+
+    /**
+     * The 200 of `PUT /api/notifications/day-check` (the question in the Energie card), also when that visit is over. With the settings loaded only `types.dayCheck`,
+     * `dayCheckAt` and `reachesDevice` are taken over (the rest of what shows may be an edit that is not saved yet); the whole answer only when nothing was loaded.
+     * A switch the person moved here and that is not stored yet keeps its own value. With a save running or an edit unsaved the settings are read when that is over;
+     * otherwise now (the server has the last word on the time and the device).
+     */
+    fun adopt(answer: NotificationSettings) {
+        val shown = current()
+        if (shown == null) {
+            confirmed = answer
+            settings.set(answer)
+            announce(answer)
+            return
+        }
+        confirmed = confirmed?.withAnswer(answer, keepSwitch = false)
+        val merged = shown.withAnswer(answer, keepSwitch = dayCheckMoved)
+        settings.set(merged)
+        announce(merged)
+        // a pause on its way counts as running too: its answer was made before this one (#359)
+        if (unsaved || lock.isLocked || pausing > 0) rereadDue = true else reread()
+    }
+
+    /** Pauses asked and not yet answered: from the tap, before the request takes the lock. */
+    private var pausing = 0
+
+    private fun reread() {
+        rereadDue = false
+        settings.reload(keepOnError = true)
+    }
+
     fun nowEpoch(): Long = now()
 
     /** The JVM snapshots start a section in its failed state (`!notsaved`); nothing else calls it. */
@@ -62,14 +126,29 @@ class NotificationStore(
 
     /** A visit to the page: both lists are read, softly (what is cached shows at once). */
     fun reloadIfStale() {
-        settings.reloadIfStale()
+        reloadSettingsIfStale()
         devices.reloadIfStale()
     }
 
     fun reload() {
-        settings.reload()
+        reloadSettings()
         devices.reload()
     }
+
+    /**
+     * The one way to read the settings from outside (the profile, the functions, the Energie pages): no read while an edit is unsaved or a pause runs, since an older answer
+     * would show and the next edit would write it back (#359). A read that would have started stays due and follows when that has ended, also when the edit failed alone.
+     */
+    fun reloadSettingsIfStale() {
+        if (editing) { if (settings.isStale()) rereadDue = true } else settings.reloadIfStale()
+    }
+
+    fun reloadSettings() {
+        if (editing) rereadDue = true else settings.reload()
+    }
+
+    /** An edit is unsaved or a pause is on its way: what the server says now may be older than what the person did. */
+    private val editing: Boolean get() = unsaved || pausing > 0
 
     private fun current(): NotificationSettings? = (settings.state.value as? LoadState.Data)?.value
 
@@ -84,6 +163,15 @@ class NotificationStore(
 
     /** T6, the low-energy notification (ADR 0034 section 7): the same stored value on Meldingen and on Instellingen › Energie. */
     fun setEnergyLow(on: Boolean) = edit(NotifySection.TYPES) { it.copy(types = it.types.copy(energyLow = on)) }
+
+    /** T7, the evening reminder of the daily check (ADR 0035 section 11): the same stored value as the question in the Energie card. */
+    fun setDayCheck(on: Boolean) {
+        val before = current() ?: return
+        onDayCheck(before.copy(types = before.types.copy(dayCheck = on)))
+        dayCheckMoved = true
+        moveSeq++
+        edit(NotifySection.TYPES) { it.copy(types = it.types.copy(dayCheck = on)) }
+    }
 
     /** T2's cadence; OFF turns the type off, any other turns it on (design D79 section 2.3). */
     fun setWeighCadence(c: WeighCadence) = edit(NotifySection.TYPES) { it.copy(weighCadence = c, types = it.types.copy(weighIn = c != WeighCadence.OFF)) }
@@ -109,6 +197,8 @@ class NotificationStore(
         if (!unsaved) confirmed = before
         unsaved = true
         _failed.value = null
+        // an edit counts as one for a read under way, as a pause does: setting the value cancels that read, so it is owed once, after the save
+        if (settings.reading) rereadDue = true
         settings.set(change(before))
         if (debounced) {
             debounce?.cancel()
@@ -128,21 +218,38 @@ class NotificationStore(
     private suspend fun save(section: NotifySection) {
         lock.withLock {
             val shown = current() ?: return
+            val sentSeq = moveSeq
+            val sentMoved = dayCheckMoved
+            // the switch goes only when the person moved it here (a null key is left out of the body)
+            val sent = shown.copy(language = language(), types = if (sentMoved) shown.types else shown.types.copy(dayCheck = null))
+            // nothing the person chose came after this save was sent (what the question's answer changed meanwhile, the server's three fields, is not a choice)
+            fun nothingNewer() = moveSeq == sentSeq && current()?.own(sentMoved) == shown.own(sentMoved)
             try {
-                val answer = api.putNotificationSettings(shown.copy(language = language()))
+                val answer = api.putNotificationSettings(sent)
                 confirmed = answer
-                // The response is what the server holds (ADR 0031 A1) and is what shows. A newer choice made while this save ran stays on
-                // screen instead; its own save follows and renders its response.
-                if (current() == shown) {
-                    settings.set(answer)
+                // The response is what shows. A newer choice made while this save ran stays on screen instead; its own save follows and renders its response.
+                // What the question's answer changed meanwhile (the three fields of the server) is not a newer choice.
+                if (nothingNewer()) {
                     unsaved = false
+                    dayCheckMoved = false
+                    if (rereadDue) {
+                        // the answer of the question landed meanwhile: this answer may be older than it, the read is not
+                        val now = current()
+                        settings.set(if (now == null) answer else answer.withAnswer(now, keepSwitch = false))
+                        reread()
+                    } else {
+                        settings.set(answer)
+                        announce(answer)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ApiException) {
-                if (current() == shown) {
+                if (nothingNewer()) {
                     confirmed?.let { settings.set(it) }
                     unsaved = false
+                    dayCheckMoved = false
+                    if (rereadDue) reread()
                 }
                 _failed.value = section
             }
@@ -152,18 +259,42 @@ class NotificationStore(
     /** `morning` (the next end of quiet hours) | `7d` | null (resume). The answer is the settings. */
     fun pause(until: String?) {
         _failed.value = null
+        pausing++
+        // a pause counts as an edit for a read under way: that read never lands over it, and one read follows the pause
+        if (settings.reading) current()?.let { settings.set(it); rereadDue = true }
         scope.launch {
-            lock.withLock {
-                try {
-                    val answer = api.pauseNotifications(until)
-                    confirmed = answer
-                    unsaved = false
-                    settings.set(answer)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: ApiException) {
-                    _failed.value = NotifySection.PAUSE
+            try {
+                lock.withLock {
+                    try {
+                        val answer = api.pauseNotifications(until)
+                        val now = current()
+                        if (unsaved) {
+                            // a switch moved while the pause ran stays as it is (its own save is waiting); only the pause is taken over
+                            confirmed = answer
+                            val shown = now?.copy(pausedUntil = answer.pausedUntil) ?: answer
+                            settings.set(shown)
+                            announce(shown)
+                        } else if (rereadDue && now != null) {
+                            // the answer of the question landed meanwhile and is newer than this one: the three fields stay, the settings are read once
+                            confirmed = confirmed?.let { answer.withAnswer(it, keepSwitch = false) } ?: answer.withAnswer(now, keepSwitch = false)
+                            val shown = answer.withAnswer(now, keepSwitch = false)
+                            settings.set(shown)
+                            announce(shown)
+                            reread()
+                        } else {
+                            confirmed = answer
+                            settings.set(answer)
+                            announce(answer)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: ApiException) {
+                        _failed.value = NotifySection.PAUSE
+                        if (rereadDue && !unsaved) reread()
+                    }
                 }
+            } finally {
+                pausing--
             }
         }
     }
@@ -173,10 +304,12 @@ class NotificationStore(
     fun setDeviceEnabled(id: String, enabled: Boolean) {
         val list = (devices.state.value as? LoadState.Data)?.value ?: return
         _failed.value = null
-        devices.set(list.map { if (it.id == id) it.copy(enabled = enabled) else it })
+        val changed = list.map { if (it.id == id) it.copy(enabled = enabled) else it }
+        devices.set(changed)
         scope.launch {
             try {
                 api.patchNotificationDevice(id, enabled = enabled)
+                devicesSaid(changed)
                 devices.reload()
             } catch (e: CancellationException) {
                 throw e
@@ -204,7 +337,21 @@ class NotificationStore(
     }
 
     private fun dropDevice(id: String) {
-        (devices.state.value as? LoadState.Data)?.value?.let { list -> devices.set(list.filter { it.id != id }) }
+        (devices.state.value as? LoadState.Data)?.value?.let { list ->
+            val left = list.filter { it.id != id }
+            devices.set(left)
+            devicesSaid(left)
+        }
+    }
+
+    /**
+     * A device was turned off, removed or dropped for good (the PATCH or DELETE was stored, or 404/410): with the server's own rule (`enabled` and a device that is on)
+     * the Energie line ends when none is left, with no request. One of two left, or a failed PATCH: the line stays.
+     */
+    private fun devicesSaid(list: List<NotificationDevice>) {
+        val s = current() ?: return
+        if (s.reachesDevice == null) return
+        if (!(s.enabled && list.any { it.enabled })) announce(s.copy(reachesDevice = false))
     }
 
     /** A test notification to one device; the outcome lands in [tests]. 404/410 (the device is gone) also takes it out of the list. */

@@ -16,6 +16,7 @@ import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.PlannerContexts
 import dev.opencoach.core.planner.PlannerPrompts
 import dev.opencoach.core.planner.PlannerSignalSource
+import dev.opencoach.core.planner.WeekMessageService
 import dev.opencoach.core.shared.BackgroundWork
 import dev.opencoach.core.chat.port.ChatRole
 import dev.opencoach.core.chat.port.CoachMessage
@@ -81,6 +82,8 @@ class DailyNoteService(
     private val firstSync: FirstSyncQueries? = null,
     /** ADR 0027 N6.5: the feel time of the note's asked activity (also yesterday's), which `latestChangeOn` of the note's own date does not see; null = not read. */
     private val feelStore: ActivityFeelQueries? = null,
+    /** ADR 0051 H21: on a Sunday the week's message takes the evening note's place; null = never. */
+    private val weekMessages: WeekMessageService? = null,
 ) {
     private val inFlight = ConcurrentHashMap.newKeySet<Triple<Long, LocalDate, PartOfDay>>()
 
@@ -92,6 +95,7 @@ class DailyNoteService(
         val profile = profiles.find(userId) ?: CoachProfile()
         if (!profile.enabled) return NoteView.NONE
         if (firstSync?.running(userId) == true) return NoteView.NONE // N5: the coach is still reading in; no model call, no stored note
+        if (weekMessages?.replacesNote(userId) == true) return NoteView.NONE // ADR 0051 H21: one message, not two; also a stored note stays away
         if (models.forUser(userId).status != ModelStatus.AVAILABLE) return NoteView.NONE
         val stored = notes.find(userId, date, part)
         if (stored != null && !stale(userId, stored)) {
@@ -140,6 +144,7 @@ class DailyNoteService(
 
     /** [seen] is the `written_at` of the stale row this is a rewrite of, null for a first write. */
     private fun generate(userId: UserId, date: LocalDate, part: PartOfDay, seen: Instant?) {
+        if (weekMessages?.replacesNote(userId) == true) return // ADR 0051 H21: the week's message came while this waited in the queue
         // When the task runs, not when it was queued. It is also the note's written_at (taken BEFORE the conversation is read): a message
         // sent during the model call is later than it and makes the new note stale again (ADR 0027 N3).
         val started = clock.instant()
@@ -270,7 +275,7 @@ object DailyNotePrompts {
         append(PlannerPrompts.CARB_CLAUSE).append(' ').append(PlannerPrompts.FEEL_RULE).append(' ').append(FEEL_ASK_RULE).append(' ').append(PlannerPrompts.COMPOSITION_RULE).append('\n')
         append(PlannerPrompts.PLAIN_WORDS_RULE).append('\n')
         PlannerPrompts.scopeRules(ctx).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
-        append("The context follows as JSON.\n").append(ctx.toJson())
+        append("The context follows as JSON.\n").append(ctx.toJson(CoachContext.TALK_RECIPES))
         if (conversation.isNotEmpty()) {
             append('\n').append(CONVERSATION_FRAME).append('\n')
             conversation.forEach { append(if (it.role == ChatRole.USER) "Person: " else "Coach: ").append(it.text.replace('\n', ' ')).append('\n') }

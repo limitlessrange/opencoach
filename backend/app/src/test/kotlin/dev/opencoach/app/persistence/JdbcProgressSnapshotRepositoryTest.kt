@@ -40,6 +40,40 @@ class JdbcProgressSnapshotRepositoryTest @Autowired constructor(
     }
 
     @Test
+    fun `V72 adds four nullable stress totals without a default or a check`() {
+        val columns = jdbc.queryForList(
+            "SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns " +
+                "WHERE table_name = 'daily_progress' AND column_name LIKE 'stress%seconds' ORDER BY ordinal_position",
+        )
+        assertThat(columns.map { it["column_name"] })
+            .containsExactly("stress_rest_seconds", "stress_low_seconds", "stress_medium_seconds", "stress_high_seconds")
+        assertThat(columns).allSatisfy {
+            assertThat(it["data_type"]).isEqualTo("integer")
+            assertThat(it["is_nullable"]).isEqualTo("YES")
+            assertThat(it["column_default"]).isNull()
+        }
+        // What Garmin says is stored as it is: a strange value never fails the stream.
+        val strange = snapshot(day, "2026-11-18T10:00:00Z").copy(stressRestSeconds = -1)
+        assertThat(repository.insert(testUser(), strange)).isTrue()
+        assertThat(repository.latest(testUser(), day)).isEqualTo(strange)
+    }
+
+    @Test
+    fun `the four stress totals round-trip each in its own column, and a total Garmin did not report reads null`() {
+        val full = snapshot(day, "2026-11-18T10:00:00Z")
+            .copy(stressRestSeconds = 30000, stressLowSeconds = 12000, stressMediumSeconds = 4000, stressHighSeconds = 900)
+        repository.insert(testUser(), full)
+        assertThat(repository.latest(testUser(), day)).isEqualTo(full)
+        assertThat(
+            jdbc.queryForMap("SELECT stress_rest_seconds r, stress_low_seconds l, stress_medium_seconds m, stress_high_seconds h FROM daily_progress"),
+        ).isEqualTo(mapOf("r" to 30000, "l" to 12000, "m" to 4000, "h" to 900))
+
+        val partial = snapshot(day, "2026-11-18T11:00:00Z").copy(stressRestSeconds = 31000, stressHighSeconds = 0)
+        repository.insert(testUser(), partial)
+        assertThat(repository.latest(testUser(), day)).isEqualTo(partial)
+    }
+
+    @Test
     fun `latest is null without snapshots`() {
         repository.insert(testUser(), snapshot(day.minusDays(1), "2026-11-17T10:00:00Z"))
         assertThat(repository.latest(testUser(), day)).isNull()

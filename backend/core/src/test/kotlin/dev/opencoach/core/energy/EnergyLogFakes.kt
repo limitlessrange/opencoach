@@ -2,10 +2,23 @@ package dev.opencoach.core.energy
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.bodycoach.DirectTransactions
+import dev.opencoach.core.dashboard.DashboardInputs
+import dev.opencoach.core.effect.port.InsightsQueries
 import dev.opencoach.core.energy.port.BatteryRepository
 import dev.opencoach.core.energy.port.EnergyCategoryRepository
 import dev.opencoach.core.energy.port.EnergyMomentRepository
+import dev.opencoach.core.energy.port.EnergyQueries
+import dev.opencoach.core.energy.port.EnergyQuestionRepository
+import dev.opencoach.core.energy.port.EnergySettingsRepository
+import dev.opencoach.core.energy.port.ExerciseRepository
 import dev.opencoach.core.energy.port.FatigueCheckRepository
+import dev.opencoach.core.insights.FakeInsightsQueries
+import dev.opencoach.core.journal.FakeJournalQueries
+import dev.opencoach.core.journal.FakeJournalRepository
+import dev.opencoach.core.journal.port.ClosedQuestionQueries
+import dev.opencoach.core.journal.port.ClosedSpan
+import dev.opencoach.core.journal.port.JournalEntryQueries
+import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.FakeEnergySettingsRepository
 import java.time.Clock
@@ -66,8 +79,72 @@ class FakeEnergyMomentRepository : EnergyMomentRepository {
         rows.remove(userId to id)
     }
 
+    override fun namesQuestion(userId: UserId, question: UUID): Boolean = all(userId).any { it.question == question }
+
     fun all(userId: UserId): List<EnergyMoment> = rows.filterKeys { it.first == userId }.values.toList()
+
+    fun wipe(userId: UserId) {
+        rows.keys.removeAll { it.first == userId }
+    }
 }
+
+/** The question rows in memory, with the adapter semantics of the port's KDoc; also what the diary sees of them. */
+class FakeEnergyQuestionRepository : EnergyQuestionRepository, ClosedQuestionQueries {
+    private val rows = mutableMapOf<Pair<UserId, UUID>, AnsweredQuestion>()
+    val locked = mutableListOf<UserId>()
+
+    /** Runs when the lock is taken: what another transaction committed while this one waited. */
+    var whileWaiting: () -> Unit = {}
+
+    /** When set, every insert throws it. */
+    var insertFails: RuntimeException? = null
+
+    override fun lockWrites(userId: UserId) {
+        locked += userId
+        whileWaiting()
+    }
+
+    override fun questionsOn(userId: UserId, date: LocalDate): List<StoredQuestion> = all(userId).map { it.question }.filter { it.date == date }.sortedBy { it.start }
+
+    override fun find(userId: UserId, id: UUID): AnsweredQuestion? = rows[userId to id]
+
+    override fun insert(userId: UserId, id: UUID, question: NewQuestion, at: Instant) {
+        insertFails?.let { throw it }
+        if (all(userId).any { it.question.kind == question.kind && it.question.start == question.start }) return
+        put(userId, StoredQuestion(id, question.date, question.kind, question.start, question.end, question.before, question.after, QuestionStatus.OPEN))
+    }
+
+    override fun setStatus(userId: UserId, id: UUID, status: QuestionStatus, nothingAt: Instant?, at: Instant) {
+        val row = rows[userId to id] ?: return
+        rows[userId to id] = AnsweredQuestion(row.question.copy(status = status), nothingAt)
+    }
+
+    override fun closedSpans(userId: UserId, from: LocalDate, to: LocalDate): List<ClosedSpan> =
+        all(userId).map { it.question }.filter { it.date in from..to && it.status != QuestionStatus.OPEN }.sortedBy { it.start }.map { ClosedSpan(it.start, it.end) }
+
+    fun put(userId: UserId, question: StoredQuestion, nothingAt: Instant? = null) {
+        rows[userId to question.id] = AnsweredQuestion(question, nothingAt)
+    }
+
+    fun all(userId: UserId): List<AnsweredQuestion> = rows.filterKeys { it.first == userId }.values.toList()
+
+    fun wipe(userId: UserId) {
+        rows.keys.removeAll { it.first == userId }
+    }
+}
+
+/** The finder of the day read over in-memory fakes; what is not given is empty. */
+@Suppress("LongParameterList")
+internal fun questionFinder(
+    settings: EnergySettingsRepository,
+    queries: EnergyQueries,
+    inputs: DashboardInputs,
+    zone: ZoneId = ZoneOffset.UTC,
+    questions: EnergyQuestionRepository = FakeEnergyQuestionRepository(),
+    diary: JournalEntryQueries = FakeJournalRepository(),
+    garmin: JournalQueries = FakeJournalQueries(),
+    sessions: InsightsQueries = FakeInsightsQueries(),
+) = EnergyQuestionFinder(settings, questions, queries, diary, garmin, sessions, inputs, DirectTransactions, zone)
 
 class FakeFatigueCheckRepository : FatigueCheckRepository {
     private val rows = mutableMapOf<Pair<UserId, LocalDate>, FatigueCheck>()
@@ -117,17 +194,40 @@ class FakeBatteryRepository : BatteryRepository {
     fun all(userId: UserId): Map<LocalDate, StoredBatteryDay> = days.filterKeys { it.first == userId }.mapKeys { it.key.second }
 }
 
+class FakeExerciseRepository(private val switchOf: (UserId) -> Boolean = { true }) : ExerciseRepository {
+    val rows = mutableMapOf<UserId, StoredExercise>()
+    var writes = 0
+        private set
+
+    override fun find(userId: UserId): StoredExercise? = rows[userId]
+
+    override fun findWithSwitch(userId: UserId): ExerciseAndSwitch? = rows[userId]?.let { ExerciseAndSwitch(it, switchOf(userId)) }
+
+    override fun save(userId: UserId, row: StoredExercise, at: Instant) {
+        writes++
+        rows[userId] = row
+    }
+}
+
 /** The Energie log services over in-memory fakes with a fixed clock and a sync zone; [consent] stores the current consent of [TEST_USER]. */
-class EnergyLogWorld(now: Instant = Instant.parse("2026-12-07T10:00:00Z"), val zone: ZoneId = ZoneOffset.UTC, consent: Boolean = true) {
-    val clock: Clock = Clock.fixed(now, ZoneOffset.UTC)
+class EnergyLogWorld(
+    now: Instant = Instant.parse("2026-12-07T10:00:00Z"),
+    val zone: ZoneId = ZoneOffset.UTC,
+    consent: Boolean = true,
+    val clock: Clock = Clock.fixed(now, ZoneOffset.UTC),
+) {
     val settingsRepo = FakeEnergySettingsRepository()
     val settings = EnergySettingsService(settingsRepo, DirectTransactions, clock)
     val momentRepo = FakeEnergyMomentRepository()
     val categoryRepo = FakeEnergyCategoryRepository(momentRepo)
     val categories = EnergyCategoryService(settings, categoryRepo, DirectTransactions, clock)
-    val moments = EnergyMomentService(settings, categoryRepo, momentRepo, DirectTransactions, clock, zone)
+    val questionRepo = FakeEnergyQuestionRepository()
+    val moments = EnergyMomentService(settings, categoryRepo, momentRepo, questionRepo, DirectTransactions, clock, zone)
+    val questions = EnergyQuestionService(settings, questionRepo, DirectTransactions, clock, zone)
     val batteryRepo = FakeBatteryRepository()
-    val batteries = BatteryService(settings, batteryRepo, DirectTransactions, clock, zone)
+    val exerciseRepo = FakeExerciseRepository { user -> settingsRepo.find(user)?.exercises ?: true }
+    val batteries = BatteryService(settings, batteryRepo, exerciseRepo, DirectTransactions, clock, zone)
+    val exercises = ExerciseService(settings, settingsRepo, batteryRepo, exerciseRepo, DirectTransactions, clock, zone)
 
     init {
         if (consent) settings.acceptConsent(TEST_USER, EnergyConsent.CURRENT_VERSION)
@@ -140,5 +240,6 @@ class EnergyLogWorld(now: Instant = Instant.parse("2026-12-07T10:00:00Z"), val z
         ownCategory: Any? = null,
         at: Any? = "2026-12-07T09:30:00Z",
         minutes: Any? = null,
-    ) = MomentInput(category, ownCategory, at, minutes)
+        question: Any? = null,
+    ) = MomentInput(category, ownCategory, at, minutes, question)
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useDayChange } from "@/components/useDayChange";
 import { getCoachNote, type FeelValue } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { onRefresh } from "@/lib/refresh";
 
 /** ADR 0027 section 3: WRITING means the server is generating the note; the client reads once more after 6 s. */
@@ -31,20 +33,27 @@ export type ShownNote = ReadNote & { answer: NoteAnswer | null; onAnswer: (answe
  * The coach note on Vandaag (ADR 0028 section 3, ADR 0027): the note when the server says READY, else null
  * (NONE, a failure, an unknown status: no card and no message). WRITING reads once more after 6 s, never a third time.
  * Re-reads on a visible tab and on the `note` refresh token. An answer is applied only while the page is at the top
- * (Vandaag never jumps while the person reads); when scrolled, it appears on the next read at the top. Only the newest
- * read may land; one that began after the answer and still asks means that the answer was taken back elsewhere: ask again.
+ * (Vandaag never jumps while the person reads); when scrolled, the newest one is kept and shown once the page is back at the
+ * top, without another read (#345; not on a later day). Only the newest read may land; one that began after the answer and still asks means that the answer was taken back elsewhere: ask again.
+ * A page left open over midnight reads once for the new day (ADR 0048 R27), so at the top of the page the evening note does not
+ * stand in the morning; a hidden one reads when it shows again, as always.
  * `timer` is injectable for tests.
  */
 export function useCoachNote(timer: NoteTimer = defaultTimer): ShownNote | null {
   const [note, setNote] = useState<ReadNote | null>(null);
   const [answered, setAnswered] = useState<NoteAnswer | null>(null);
   const changes = useRef(0);
+  const readNewDay = useRef<() => void>(() => undefined);
   const startTimer = useEffectEvent((fn: () => void, ms: number) => timer(fn, ms));
 
   useEffect(() => {
     let reads = 0;
+    let day = "";
     let cancel: (() => void) | null = null;
+    /** The newest answer that landed while the page was scrolled, and the day it was read on. */
+    let held: { day: string; show: () => void } | null = null;
     const read = (isRetry: boolean) => {
+      const readOn = (day = localToday());
       cancel?.();
       cancel = null;
       const mine = ++reads;
@@ -57,9 +66,12 @@ export function useCoachNote(timer: NoteTimer = defaultTimer): ShownNote | null 
             if (!isRetry) cancel = startTimer(() => read(true), NOTE_REREAD_MS);
             return;
           }
-          if (!atTop()) return;
-          if (before === changes.current) setAnswered((a) => (a?.feel ? null : a));
-          setNote(answer.status === "READY" ? { text: answer.text, writtenAt: answer.writtenAt ?? null, feelAsk: answer.feelAsk?.activityId ?? null } : null);
+          const show = () => {
+            if (before === changes.current) setAnswered((a) => (a?.feel ? null : a));
+            setNote(answer.status === "READY" ? { text: answer.text, writtenAt: answer.writtenAt ?? null, feelAsk: answer.feelAsk?.activityId ?? null } : null);
+          };
+          held = atTop() ? null : { day: readOn, show };
+          if (!held) show();
         },
         () => undefined, // failures are silent: no card, no banner
       );
@@ -69,14 +81,28 @@ export function useCoachNote(timer: NoteTimer = defaultTimer): ShownNote | null 
       if (document.visibilityState === "visible") read(false);
     };
     document.addEventListener("visibilitychange", onVisible);
+    const onScroll = () => {
+      if (!held || !atTop()) return;
+      const { day: readOn, show } = held;
+      held = null;
+      if (readOn === localToday()) show(); // yesterday's evening note is no news this morning
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
     const off = onRefresh("note", () => read(false));
+    // the tab that shows again on a new day has just read above: not a second time
+    readNewDay.current = () => {
+      if (day !== localToday()) read(false);
+    };
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("scroll", onScroll);
       off();
       cancel?.();
       reads++; // a late answer after unmount is dropped
     };
   }, []);
+  // after the effect above, so that its own reader of a visible tab goes first
+  useDayChange(() => readNewDay.current());
 
   const onAnswer = (answer: NoteAnswer | null) => {
     changes.current++;

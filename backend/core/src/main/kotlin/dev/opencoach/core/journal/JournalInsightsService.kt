@@ -4,9 +4,12 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.insights.CardStatus
+import dev.opencoach.core.effect.ChanceRule
+import dev.opencoach.core.effect.Counts
 import dev.opencoach.core.effect.EffectStats
 import dev.opencoach.core.effect.EffectSeries
 import dev.opencoach.core.effect.Observation
+import dev.opencoach.core.effect.PatternChance.Reading
 import dev.opencoach.core.effect.Strength
 import dev.opencoach.core.effect.port.EffectDayQueries
 import dev.opencoach.core.model.DateRange
@@ -16,7 +19,6 @@ import dev.opencoach.core.journal.port.JournalRepository
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.abs
 
 /**
  * The journal effect cards of ADR 0010 section 3: WITH vs WITHOUT days per item, over the metrics of ADR 0008 plus
@@ -81,7 +83,7 @@ class JournalInsightsService(
                     val present = dates
                         .filter { eligible(metric, it) }
                         .filter { !(key == JournalGroupKey.WITH && metric == JournalMetric.DAY_RECHARGE && entryByDate[it]?.source == EntrySource.AUTO_CONFIRMED) }
-                        .mapNotNull { observation(metric, it) }
+                        .mapNotNull { date -> observation(metric, date)?.let { date to it } }
                     aggregate(metric, present)
                 }
                 val dayCount = dates.count { d -> JournalMetric.entries.any { eligible(it, d) } }
@@ -108,7 +110,9 @@ class JournalInsightsService(
         return queries.bodyBatteryDays(userId, from, to).associateWith { sums[it] ?: 0 }
     }
 
-    private class Agg(val metric: JournalMetric, val sampleSize: Int, val delta: Double?, val effectSd: Double?, val sameDirection: Int?)
+    private class Agg(
+        val metric: JournalMetric, val sampleSize: Int, val delta: Double?, val effectSd: Double?, val sameDirection: Int?, val readings: List<Reading>,
+    )
 
     private class Group(val key: JournalGroupKey, val dayCount: Int, val aggs: List<Agg>) {
         fun agg(metric: JournalMetric) = aggs.first { it.metric == metric }
@@ -119,29 +123,32 @@ class JournalInsightsService(
         )
     }
 
-    private fun aggregate(metric: JournalMetric, present: List<Observation>): Agg {
-        val stats = EffectStats.aggregate(present)
-        return Agg(metric, stats.sampleSize, stats.delta, stats.meanZ, stats.sameDirection)
+    /** [present] by the date of the item, one per date. */
+    private fun aggregate(metric: JournalMetric, present: List<Pair<LocalDate, Observation>>): Agg {
+        val stats = EffectStats.aggregate(present.map { it.second })
+        return Agg(metric, stats.sampleSize, stats.delta, stats.meanZ, stats.sameDirection, present.map { (date, observation) -> Reading(date, observation.z) })
     }
 
     private fun card(item: JournalItem, with: Group, without: Group, alsoWorkoutDays: Int, days: List<LocalDate>): JournalCard {
         val groups = listOf(with.toGroup(), without.toGroup())
         val usable = JournalMetric.entries.filter { with.agg(it).effectSd != null && without.agg(it).effectSd != null }
         fun diff(m: JournalMetric) = (with.agg(m).effectSd ?: 0.0) - (without.agg(m).effectSd ?: 0.0)
-        val best = EffectStats.bestMetric(usable, ::diff) // JournalMetric order; strictly greater keeps the first on ties
+        // ADR 0008 amendment #337: CLEAR only when a metric comes through the chance bar and the weekday; that metric is then the headline.
+        val counting = ChanceRule.counting(usable, ::diff, { with.agg(it).readings }, { without.agg(it).readings })
+        val best = EffectStats.bestMetric(counting.keys.toList().ifEmpty { usable }, ::diff) // JournalMetric order; strictly greater keeps the first on ties
         val id = "JOURNAL:$item"
         if (best == null) {
             val size = JournalMetric.entries.maxOf { minOf(with.agg(it).sampleSize, without.agg(it).sampleSize) }
-            return JournalCard(id, item, CardStatus.NOT_ENOUGH_DATA, null, size, alsoWorkoutDays, null, groups, days)
+            return JournalCard(id, item, CardStatus.NOT_ENOUGH_DATA, null, size, alsoWorkoutDays, null, groups, days, fixedDays = false)
         }
         val sd = diff(best)
         val delta = (with.agg(best).delta ?: 0.0) - (without.agg(best).delta ?: 0.0)
-        val clear = EffectStats.isClear(sd)
-        val valence = EffectStats.valence(best.betterWhenUp, sd)
+        val clear = best in counting
+        val valence = if (clear) EffectStats.valence(best.betterWhenUp, sd) else null
         return JournalCard(
             id, item, CardStatus.OK, if (clear) Strength.CLEAR else Strength.SMALL,
             minOf(with.agg(best).sampleSize, without.agg(best).sampleSize), alsoWorkoutDays,
-            JournalHeadline(best, Rounding.round(delta, 1), Rounding.round(sd, 1), valence), groups, days,
+            JournalHeadline(best, Rounding.round(delta, 1), Rounding.round(sd, 1), valence), groups, days, counting[best] == Counts.ON_FIXED_DAYS,
         )
     }
 
@@ -157,7 +164,6 @@ class JournalInsightsService(
 
     companion object {
         const val MIN_DAYS = EffectStats.MIN_OBSERVATIONS
-        const val CLEAR_THRESHOLD = EffectStats.CLEAR_THRESHOLD
         private const val BASELINE_SPAN_DAYS = EffectStats.BASELINE_SPAN_DAYS
     }
 }

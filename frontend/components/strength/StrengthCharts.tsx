@@ -18,7 +18,7 @@ type Point = { t: number; value: number };
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).getTime();
 
-/** x over the REQUESTED range (`from`..`to`), as in the app: a 1 j range with 3 months of data shows that honestly. */
+/** x over the asked range, or from the first session when that comes later (`Sinds 26 sep`); as in the app. */
 function xScale(from: number, to: number, plot: number) {
   return (t: number) => 4 + ((Math.min(Math.max(t, from), to) - from) / Math.max(DAY_MS, to - from)) * (plot - 8);
 }
@@ -32,6 +32,7 @@ function TopLine({ points, planned, from, to, h, kg }: { points: Point[]; planne
   const lo = rawLo - pad;
   const hi = rawHi + pad;
   const last = points[points.length - 1];
+  const start = points.length >= 2 && points[0].value !== last.value ? points[0] : null; // #202: where the line begins, without the unit
   const lastPlanned = planned[planned.length - 1];
   return (
     <Measured fallback={320} max={2000}>
@@ -55,6 +56,11 @@ function TopLine({ points, planned, from, to, h, kg }: { points: Point[]; planne
               <circle cx={x(last.t)} cy={lastY} r="4.5" className="v4-inkdot" />
               <line x1="0" x2={plot} y1={h - 0.5} y2={h - 0.5} className="v3-axis" />
             </svg>
+            {start && (
+              <span className="kr-startlab num" style={{ left: x(start.t), top: y(start.value) - 4 }}>
+                {formatKg(start.value)}
+              </span>
+            )}
             <span className="v4-endlab num" style={{ left: x(last.t) + 10, top: lastY }}>
               {kg(formatKg(last.value))}
             </span>
@@ -106,7 +112,7 @@ function VolumeBars({ points, from, to, h, kg }: { points: Point[]; from: number
 /**
  * v4 section 6 for strength (ADR 0015 section 6): two cards, as in the app. Top weight (ink line, the planned weight of the
  * Garmin workout dashed) and volume per session (ink bars), each with a one-line takeaway and its end labelled; both on
- * the range the control asked for, so the small multiples share an x axis. Below 3 sessions: a sentence instead.
+ * the same range, so the small multiples share an x axis. Below 3 sessions: a sentence instead.
  */
 export function StrengthCharts({ exercise, span, busy = false }: { exercise: StrengthExercise; span: string; busy?: boolean }) {
   const { strength } = useT();
@@ -118,11 +124,14 @@ export function StrengthCharts({ exercise, span, busy = false }: { exercise: Str
   const planned: Point[] = sessions.flatMap((s) => (s.plannedKg === null ? [] : [{ t: day(s.date), value: s.plannedKg }]));
   const volume: Point[] = sessions.map((s) => ({ t: day(s.date), value: s.volumeKg }));
   const plannedSame = planned.length > 0 && sessions.every((s) => s.plannedKg === null || s.plannedKg === s.topKg);
+  // #202: sessions that start later than the asked range say since when, in place of the range, and the axis starts there too:
+  // the label stands under its left edge
+  const firstDate = sessions.map((s) => s.date).sort()[0];
+  const late = firstDate !== undefined && firstDate > exercise.from;
+  const axisFrom = late ? day(firstDate) : from;
   const caption = (
     <small className="v4-capt kr-capt">
-      <span>
-        {wholeRange(`${shortDate(exercise.from)} – ${shortDate(exercise.to)}`)}
-      </span>
+      <span>{late ? t.since(shortDate(firstDate)) : wholeRange(`${shortDate(exercise.from)} – ${shortDate(exercise.to)}`)}</span>
     </small>
   );
   const first = top[0];
@@ -141,7 +150,7 @@ export function StrengthCharts({ exercise, span, busy = false }: { exercise: Str
                 {first.value === last.value ? t.topSteady(formatKg(last.value)) : t.topTakeaway(formatKg(first.value), formatKg(last.value))}
               </p>
               <div className="v4-chart" role="img" aria-label={t.topSpoken(formatKg(first.value), formatKg(last.value), top.length)}>
-                <TopLine points={top} planned={planned} from={from} to={to} h={96} kg={strength.kg} />
+                <TopLine points={top} planned={planned} from={axisFrom} to={to} h={96} kg={strength.kg} />
               </div>
               <div className="kr-capt-row">
                 {caption}
@@ -163,7 +172,7 @@ export function StrengthCharts({ exercise, span, busy = false }: { exercise: Str
           <>
             <p className="v4-take">{t.volumeTakeaway(formatNumber(lastVolume.value))}</p>
             <div className="v4-chart" role="img" aria-label={t.volumeSpoken(formatNumber(lastVolume.value), volume.length)}>
-              <VolumeBars points={volume} from={from} to={to} h={72} kg={strength.kg} />
+              <VolumeBars points={volume} from={axisFrom} to={to} h={72} kg={strength.kg} />
             </div>
             <div className="kr-capt-row">{caption}</div>
           </>

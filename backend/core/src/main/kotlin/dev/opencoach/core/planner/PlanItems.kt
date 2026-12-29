@@ -2,6 +2,7 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlannerException
 import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.planner.port.WeekPlanRepository
 import dev.opencoach.core.workout.PlanItemMarker
@@ -17,9 +18,13 @@ class PlanItems(
     override fun markDone(userId: UserId, item: Long, date: LocalDate): Boolean {
         if (item > 0) {
             val stored = plans.workout(userId, item)
-            val ok = stored != null && stored.planStatus == PlanStatus.ACCEPTED && stored.workout.date == date && stored.workout.status.open()
-            if (ok) planner.setWorkoutStatus(userId, item, WorkoutStatus.DONE)
-            return ok
+            if (stored == null || stored.planStatus != PlanStatus.ACCEPTED || stored.workout.date != date || !stored.workout.status.open()) return false
+            return try {
+                planner.setWorkoutStatus(userId, item, WorkoutStatus.DONE)
+                true
+            } catch (_: PlannerException) {
+                false // the plan was put back at this very moment (ADR 0051 H25): the typed workout is kept, no item is marked
+            }
         }
         val occurrence = PlanSessions.occurrenceIdOf(item) ?: return false
         val current = occurrences.find(userId, occurrence)

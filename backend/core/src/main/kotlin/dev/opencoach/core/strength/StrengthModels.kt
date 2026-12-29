@@ -108,7 +108,11 @@ data class RecentSet(val date: LocalDate, val activityId: Long, val kg: Double?,
 /** A pinned exercise key in pin order (ADR 0015 K15). */
 data class Pin(val exerciseKey: String, val pinnedAt: Instant)
 
-data class StrengthOverview(val advice: List<Advice>, val exercises: List<ExerciseSummary>)
+/** ADR 0015 (2026-12-26): a suggestion that is still a candidate and that the person marked done or dismissed. */
+data class DecidedAdvice(val advice: Advice, val decision: AdviceDecision)
+
+/** [decided] is in the order of the candidates, at most [StrengthService.MAX_DECIDED]. */
+data class StrengthOverview(val advice: List<Advice>, val exercises: List<ExerciseSummary>, val decided: List<DecidedAdvice>)
 
 data class ExerciseSession(
     val date: LocalDate,

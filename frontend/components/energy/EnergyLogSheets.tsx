@@ -17,8 +17,9 @@ import {
   type EnergyMoment,
   type EnergyMomentEffect,
   type EnergyOwnCategory,
+  type EnergyQuestion,
 } from "@/lib/api";
-import { composeAt, DURATIONS, durationText, hhmm, type Words } from "@/lib/energy";
+import { composeAt, DURATIONS, durationText, hhmm, questionSentence, questionWhen, type Words } from "@/lib/energy";
 import { fill } from "@/lib/planWords";
 import { EnergyIcon } from "./EnergyIcons";
 import { Sheet } from "./EnergySheet";
@@ -45,8 +46,6 @@ export function LogGridSheet({
 }) {
   const { energy } = useT();
   const e = energy.words as Words;
-  const own = cats?.own ?? [];
-  const full = cats !== null && own.length >= cats.ownMax;
   return (
     <Sheet
       title={e[yesterday ? "energy.log.askYesterday" : "energy.log.ask"]}
@@ -58,33 +57,100 @@ export function LogGridSheet({
         </button>
       }
     >
-      <div className="ed-grid">
-        {ENERGY_CATEGORIES.map((c) => (
-          <button key={c} type="button" className="ed-tile" onClick={() => onPick({ category: c, ownCategory: null })}>
-            <EnergyIcon name={c} />
-            <b>{e[`energy.cat.${c}`]}</b>
-          </button>
-        ))}
-        {own.map((c) => (
-          <button key={c.id} type="button" className="ed-tile" lang="nl" onClick={() => onPick({ category: null, ownCategory: c.id, own: c })}>
-            <EnergyIcon name={c.icon} />
-            <b>{c.name}</b>
-          </button>
-        ))}
-        {full ? (
+      <Tiles cats={cats} onPick={onPick} onAdd={onAdd} />
+      <p className="en-p2">{e["energy.log.hint"]}</p>
+    </Sheet>
+  );
+}
+
+/** The grid of "Wat deed je?": six fixed tiles, the own ones (oldest first), then the add tile or, at the limit, the line that says so. */
+function Tiles({ cats, onPick, onAdd, quiet = false }: { cats: EnergyCategories | null; onPick: (target: LogTarget) => void; onAdd: () => void; quiet?: boolean }) {
+  const { energy } = useT();
+  const e = energy.words as Words;
+  const own = cats?.own ?? [];
+  const full = cats !== null && own.length >= cats.ownMax;
+  return (
+    <div className="ed-grid">
+      {ENERGY_CATEGORIES.map((c) => (
+        <button key={c} type="button" className="ed-tile" onClick={() => onPick({ category: c, ownCategory: null })}>
+          <EnergyIcon name={c} />
+          <b>{e[`energy.cat.${c}`]}</b>
+        </button>
+      ))}
+      {own.map((c) => (
+        <button key={c.id} type="button" className="ed-tile" lang="nl" onClick={() => onPick({ category: null, ownCategory: c.id, own: c })}>
+          <EnergyIcon name={c.icon} />
+          <b>{c.name}</b>
+        </button>
+      ))}
+      {full ? (
+        // the question's sheet leaves the line out: it does not help to answer, and the way out below it would cut it
+        !quiet && (
           <p className="en-p2 ed-limit-line">
             <Link className="ed-link" href="/settings/energie#eigen">
               {e["energy.log.limit"]}
             </Link>
           </p>
-        ) : (
-          <button type="button" className={`ed-tile ed-add${(ENERGY_CATEGORIES.length + own.length) % 2 === 0 ? " ed-span" : ""}`} onClick={onAdd}>
-            <EnergyIcon name="plus" />
-            <b>{e["energy.cat.add"]}</b>
-          </button>
-        )}
+        )
+      ) : (
+        <button type="button" className={`ed-tile ed-add${(ENERGY_CATEGORIES.length + own.length) % 2 === 0 ? " ed-span" : ""}`} onClick={onAdd}>
+          <EnergyIcon name="plus" />
+          <b>{e["energy.cat.add"]}</b>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Wat deed je hier?" (ADR 0034 section 20; design section 4): the sheet a dot or a question row opens. The time and one sentence
+ * about what stood out, the same grid as "Wat deed je?" in the same order, "Niets bijzonders, of weet ik niet" full width under it
+ * (it stays at the bottom of the screen while the grid is longer than the screen), and where the answer goes. `question` is the
+ * sheet's own copy: a read that drops the question leaves it open.
+ */
+export function QuestionSheet({
+  question,
+  yesterday,
+  cats,
+  onPick,
+  onNothing,
+  onAdd,
+  onClose,
+}: {
+  question: EnergyQuestion;
+  yesterday: boolean;
+  cats: EnergyCategories | null;
+  onPick: (target: LogTarget) => void;
+  onNothing: () => void;
+  onAdd: () => void;
+  onClose: () => void;
+}) {
+  const { energy } = useT();
+  const e = energy.words as Words;
+  return (
+    <Sheet
+      title={e["energy.question.ask"]}
+      labelId="ed-question-title"
+      onEscape={onClose}
+      bar={
+        <button type="button" className="en-textbtn" onClick={onClose}>
+          {e["energy.close"]}
+        </button>
+      }
+    >
+      <div className="ed-qtext">
+        <p className="en-p2">{questionWhen(e, question, yesterday)}</p>
+        <p className="en-p ed-strong">{questionSentence(e, question)}</p>
       </div>
-      <p className="en-p2">{e["energy.log.hint"]}</p>
+      <Tiles cats={cats} onPick={onPick} onAdd={onAdd} quiet />
+      <div className="ed-nothing">
+        <button type="button" className="en-secondary" onClick={onNothing}>
+          {e["energy.question.nothing"]}
+        </button>
+      </div>
+      <p className="en-p2">
+        {e["energy.question.private"]} {e["energy.question.after"]}
+      </p>
     </Sheet>
   );
 }

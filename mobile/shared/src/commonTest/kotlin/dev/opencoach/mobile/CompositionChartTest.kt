@@ -272,7 +272,7 @@ class CompositionChartTest {
     @Test
     fun `an older server body without points draws no chart`() {
         val root = Json.parseToJsonElement(Fixtures.adr37WeightChartsDense).jsonObject
-        val old = JsonObject(root + ("composition" to JsonObject(root.getValue("composition").jsonObject - setOf("waterPct", "points", "fatLine", "muscleLine"))))
+        val old = JsonObject(root + ("composition" to JsonObject(root.getValue("composition").jsonObject - setOf("waterPct", "points"))))
         assertTrue(CompositionChart.charts(decode(old.toString()), Lang.NL).isEmpty())
     }
 

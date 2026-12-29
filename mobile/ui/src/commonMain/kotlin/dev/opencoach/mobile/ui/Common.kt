@@ -20,8 +20,15 @@ import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
@@ -112,6 +119,44 @@ fun NativeTitle(text: String?) {
 /** True under the SwiftUI shell, whose bar owns the title, the back button and (on tab roots) the toolbar (redesign R2, R3). */
 @Composable
 fun nativeChrome(): Boolean = LocalNativeNav.current != null
+
+/** Which text field of one screen has the focus; every text field reports through [textFocus]. */
+class TextFocus {
+    private val focused = mutableSetOf<Any>()
+    val typing: Boolean get() = focused.isNotEmpty()
+    fun set(field: Any, isFocused: Boolean) { if (isFocused) focused.add(field) else focused.remove(field) }
+}
+
+val LocalTextFocus = staticCompositionLocalOf<TextFocus?> { null }
+
+/** On every text field: tells the screen's [TextFocus] whether this field has the focus. */
+@Composable
+fun Modifier.textFocus(): Modifier {
+    val holder = LocalTextFocus.current ?: return this
+    val field = remember { Any() }
+    DisposableEffect(holder) { onDispose { holder.set(field, false) } }
+    return onFocusChanged { holder.set(field, it.isFocused) }
+}
+
+/**
+ * #233 (a): a turn of the screen puts the keyboard away. Turned with the keyboard up, the iPad kept the keyboard's room and left the
+ * lower half blank until a field was tapped again. Only while a text field has the focus: a button keeps it (keyboard, Full Keyboard Access).
+ */
+@Composable
+fun KeyboardAwayOnTurn(landscape: Boolean, text: TextFocus) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val last = remember { mutableStateOf(landscape) }
+    LaunchedEffect(landscape) {
+        if (last.value != landscape) {
+            last.value = landscape
+            if (text.typing) {
+                focus.clearFocus(force = true)
+                keyboard?.hide()
+            }
+        }
+    }
+}
 
 /**
  * Like Messages: a tap on something that is not itself tappable, and the start of a drag, put the keyboard away (the focus

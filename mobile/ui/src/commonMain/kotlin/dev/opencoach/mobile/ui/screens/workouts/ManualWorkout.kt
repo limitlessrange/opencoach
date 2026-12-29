@@ -224,7 +224,7 @@ internal fun ManualWorkoutGroup(env: NoGarminEnv, mode: GarminMode, modifier: Mo
                 trailing = if (!connected) null else ({
                     GcButton(
                         t["nog.workout.delete"], { confirmer.ask(t["nog.workout.deleteConfirm"], t["nog.workout.delete"]) { manual.deleteWorkout(w.id) } },
-                        Modifier.testTag(ManualWorkoutTags.DELETE), spoken = "${t["nog.workout.delete"]}, ${row.name}",
+                        Modifier.testTag(ManualWorkoutTags.DELETE), spoken = "${t["nog.workout.delete"]}, ${row.name}", destructive = true,
                     )
                 }),
             )

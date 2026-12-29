@@ -97,6 +97,10 @@ import dev.opencoach.mobile.text.LogSaving
 import dev.opencoach.mobile.text.LogSend
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.text.FoodText
+import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
+import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.LocalGcFocusRing
 import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
 import dev.opencoach.mobile.ui.components.spokenAs
@@ -149,6 +153,7 @@ internal object BurnedTags {
     fun log(date: String) = "burned.log.$date"
     fun logLine(date: String, i: Int) = "burned.log.line.$i.$date"
     fun logButton(date: String) = "burned.log.button.$date"
+    fun toFood(date: String) = "burned.toFood.$date"
     /** Label or number of the [i]th pair (resting, active) of an open day. */
     fun pair(date: String, i: Int, label: Boolean) = "burned.open.${if (label) "label" else "number"}.$i.$date"
 }
@@ -216,7 +221,7 @@ internal class BurnedHolder(private val state: MutableState<BurnedState>, val he
 
 /** The hoisted state of the section, with the effects that must outlive the section's own composition (weight error page): see [BurnedHolder]. */
 @Composable
-internal fun rememberBurned(food: FoodStore, noGarmin: Boolean?): BurnedHolder {
+internal fun rememberBurned(food: FoodStore, noGarmin: Boolean?, foodOn: Boolean = true): BurnedHolder {
     // Keyed by the store: another login's store starts empty, never with the saved week of the one before.
     val state = rememberSaveable(food, stateSaver = StateSaver) { mutableStateOf(BurnedSeed.start) }
     // A holder that starts with a week in its state (restored after the system dropped the composition, or a picture's seed) counts as
@@ -225,9 +230,9 @@ internal fun rememberBurned(food: FoodStore, noGarmin: Boolean?): BurnedHolder {
         BurnedHolder(state, FocusRequester(), (food.history.state.value as? LoadState.Data)?.value).also { it.touched = state.value.week != null }
     }
     val history by food.history.state.collectAsState()
-    LaunchedEffect(history) {
+    LaunchedEffect(history, foodOn) {
         when (val h = history) {
-            is LoadState.Data -> { holder.kept = h.value; holder.failed = false; holder.st = holder.st.landed(h.value).pruned(h.value) }
+            is LoadState.Data -> { holder.kept = h.value; holder.failed = false; holder.st = holder.st.landed(h.value).pruned(h.value, foodOn) }
             // Only "nothing known" is a failure; with a kept answer the section keeps drawing it.
             is LoadState.Error -> if (holder.readStarted && holder.kept == null) { holder.failed = true; holder.failedOn = food.deviceToday() }
             is LoadState.Loading -> Unit
@@ -262,7 +267,7 @@ internal fun rememberBurned(food: FoodStore, noGarmin: Boolean?): BurnedHolder {
  * `dev.opencoach.mobile.text.Burned`; this draws it.
  */
 @Composable
-internal fun HistorySection(food: FoodStore, burned: BurnedHolder, noGarmin: Boolean?) {
+internal fun HistorySection(food: FoodStore, burned: BurnedHolder, noGarmin: Boolean?, onToFood: ((String) -> Unit)? = null) {
     val history by food.history.state.collectAsState()
     val saving by food.logSaving.collectAsState()
     val answer = (history as? LoadState.Data)?.value ?: burned.kept
@@ -294,7 +299,7 @@ internal fun HistorySection(food: FoodStore, burned: BurnedHolder, noGarmin: Boo
             }
             HistoryPhase.CHART -> HistoryPart(answer?.days, false, food.today(), wide = false, headingFocus = burned.headingFocus)
             HistoryPhase.WEEK -> if (answer != null) CompositionLocalProvider(LocalGcFocusRing provides false) {
-                WeekBlock(answer, burned.st, burned::user, burned.headingFocus, food, saving)
+                WeekBlock(answer, burned.st, burned::user, burned.headingFocus, food, saving, onToFood)
             }
         }
     }
@@ -350,7 +355,7 @@ private fun SectionHeading(text: String, focus: FocusRequester) {
 }
 
 @Composable
-private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -> Unit, headingFocus: FocusRequester, food: FoodStore, saving: LogSaving?) {
+private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -> Unit, headingFocus: FocusRequester, food: FoodStore, saving: LogSaving?, onToFood: ((String) -> Unit)?) {
     val lang = LocalLang.current
     val c = Gc.colors
     val stacked = Gc.a11y.accessibilitySize
@@ -359,15 +364,15 @@ private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -
     val (prev, next) = Burned.neighbours(h, monday)
     val last = Burned.lastDate(h)
     val max = Burned.barMax(h)
-    val views = Burned.weekDays(h, monday).map { Burned.dayView(lang, it, it.date == last, max, saving) }
+    val views = Burned.weekDays(h, monday).map { Burned.dayView(lang, it, it.date == last, max, saving, foodOn = onToFood != null) }
     val mean = Burned.mean(lang, Burned.weekOf(h, monday))
     // A day that lost its burned value cannot open (it is closed here at once; the hoisted state drops it when the answer lands).
     val openNow = st.open.filter { date -> views.any { it.date == date && it.canOpen } }.toSet()
 
-    val prevFocus = remember { FocusRequester() }
-    val nextFocus = remember { FocusRequester() }
-    var focusTo by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(focusTo) { focusTo?.let { it.requestFocus(); focusTo = null } }
+    val prevFocus = remember { ClickFocus() }
+    val nextFocus = remember { ClickFocus() }
+    var focusTo by remember { mutableStateOf<ClickFocus?>(null) }
+    LaunchedEffect(focusTo) { focusTo?.let { it.request(); focusTo = null } }
     var focusedDay by remember { mutableStateOf<String?>(null) }
     val viewsNow by rememberUpdatedState(views)
     // Focus that was on a row that is no button any more goes to the heading, never to the page top.
@@ -380,13 +385,13 @@ private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -
     }
     // Design 8: the button of a day's log. Focus on it stays while it is there; when a re-read took the line from the day, focus goes to the day's row
     // (the day still opens), else to the section heading.
-    val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
+    val rowFocus = remember { mutableMapOf<String, ClickFocus>() }
     var focusedLog by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(views) {
         val date = focusedLog ?: return@LaunchedEffect
         when (BurnedLog.focusAfter(views.firstOrNull { it.date == date })) {
             LogFocus.BUTTON -> Unit
-            LogFocus.ROW -> { focusedLog = null; rowFocus[date]?.requestFocus() }
+            LogFocus.ROW -> { focusedLog = null; rowFocus[date]?.request() }
             LogFocus.HEADING -> { focusedLog = null; headingFocus.requestFocus() }
         }
     }
@@ -395,10 +400,11 @@ private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -
         onFocusButton = { date, on ->
             if (on) focusedLog = date else if (focusedLog == date && viewsNow.any { it.date == date && it.log != null }) focusedLog = null
         },
-        rowFocus = { date -> rowFocus.getOrPut(date) { FocusRequester() } },
+        rowFocus = { date -> rowFocus.getOrPut(date) { ClickFocus() } },
+        onToFood = onToFood,
     )
 
-    fun go(target: String?, other: FocusRequester) {
+    fun go(target: String?, other: ClickFocus) {
         if (target == null) return
         val around = Burned.neighbours(h, target)
         focusedDay = null
@@ -447,7 +453,7 @@ private val DayAndMonth = Regex("""\d+( – \d+)? \p{L}+""")
 @Composable
 private fun Pager(
     label: String, spoken: String, onPrev: (() -> Unit)?, onNext: (() -> Unit)?, prevLabel: String, nextLabel: String,
-    prevFocus: FocusRequester, nextFocus: FocusRequester,
+    prevFocus: ClickFocus, nextFocus: ClickFocus,
 ) {
     // At accessibility sizes the heading's two lines stand closer to each other than to the label: 8 above and below the pager keeps the
     // heading, the week label and the lead from reading as one bold block.
@@ -470,7 +476,7 @@ private fun Pager(
 
 /** A 44 x 44 (56 with large text) button; no callback = the end: the button is hidden and keeps its width. */
 @Composable
-private fun PagerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: (() -> Unit)?, focus: FocusRequester, tag: String) {
+private fun PagerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: (() -> Unit)?, focus: ClickFocus, tag: String) {
     val size = Gc.spacing.target
     if (onClick == null) {
         Box(Modifier.size(size).testTag("$tag.gap"))
@@ -478,7 +484,7 @@ private fun PagerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, d
         var focused by remember { mutableStateOf(false) }
         val ring = keyboardFocus(focused)
         Box(
-            Modifier.size(size).testTag(tag).focusRequester(focus).onFocusChanged { focused = it.isFocused }.outerRing(ring, Gc.colors.accentText)
+            Modifier.size(size).testTag(tag).clickFocus(focus).onFocusChanged { focused = it.isFocused }.outerRing(ring, Gc.colors.accentText)
                 .gcClickable(role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (ring) burnedFocusRing = true },
             contentAlignment = Alignment.Center,
@@ -557,7 +563,7 @@ private fun DayRow(v: BurnedDay, open: Boolean, stacked: Boolean, ownLine: Boole
     val state = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
     val rowModifier = Modifier.fillMaxWidth().testTag(BurnedTags.row(v.date))
         .background(fill)
-        .then(if (v.canOpen) Modifier.focusRequester(hooks.rowFocus(v.date)).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.gcClickable(role = Role.Button, interactionSource = source, onClick = onToggle) else Modifier)
+        .then(if (v.canOpen) Modifier.clickFocus(hooks.rowFocus(v.date)).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.gcClickable(role = Role.Button, interactionSource = source, onClick = onToggle) else Modifier)
         .then(if (ring) Modifier.border(2.dp, c.accentText) else Modifier)
         .then(
             if (v.canOpen) Modifier.clearAndSetSemantics { contentDescription = v.spoken; role = Role.Button; stateDescription = state; if (ring) burnedFocusRing = true }
@@ -689,44 +695,60 @@ private fun OpenBlock(v: BurnedDay, start: Dp, stacked: Boolean, ownLine: Boolea
         v.log?.let { log ->
             // Not stacked: 16 under the lines above (8 of the block and 8 here), 4 between the reason and the button; a day without lines starts with
             // the reason. Stacked: the block's own gaps. The button is not in the live region's node.
-            Column(
-                Modifier.padding(top = if (v.hasBurned && !stacked) 8.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(if (stacked) between else 4.dp),
-            ) {
-                Column(
-                    Modifier.testTag(BurnedTags.log(v.date)).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                    verticalArrangement = Arrangement.spacedBy(between),
-                ) {
-                    log.lines.forEachIndexed { i, line ->
-                        // The failure of a save is a line of its own in the reason's style at weight 560.
-                        val style = if (i == 1) Gc.type.subhead.inPart(ownLine).copy(fontWeight = FontWeight(560)) else Gc.type.subheadRegular.inPart(ownLine)
-                        Text(line, style = style, color = c.ink, modifier = Modifier.testTag(BurnedTags.logLine(v.date, i)))
-                    }
-                }
-                LogButton(v.date, log, hooks)
-            }
+            LogBlock(
+                v.date, log, hooks.onTap, hooks.onFocusButton, Modifier.padding(top = if (v.hasBurned && !stacked) 8.dp else 0.dp),
+                between = between, gap = if (stacked) between else 4.dp, ownLine = ownLine,
+            )
+        }
+        // ADR 0022 F40.3: the door to that day's page in Eten, last in the open day.
+        if (v.door) hooks.onToFood?.let { open ->
+            GcButton(lang.food["burned.day.toFood"], { open(v.date) }, Modifier.testTag(BurnedTags.toFood(v.date)), kind = ActionKind.Plain, chevron = true)
         }
     }
 }
 
 /** What the day rows need of the log of design 8: a tap, where focus is, and the row's focus target (for focus that must leave a vanished button). */
-private class LogHooks(val onTap: (String, LogSend) -> Unit, val onFocusButton: (String, Boolean) -> Unit, val rowFocus: (String) -> FocusRequester)
+private class LogHooks(
+    val onTap: (String, LogSend) -> Unit, val onFocusButton: (String, Boolean) -> Unit, val rowFocus: (String) -> ClickFocus,
+    val onToFood: ((String) -> Unit)? = null,
+)
 
 /**
  * The one button of a day's log (design 8): the same node whatever its words (confirm, missing, "Opnieuw"), so focus stays. Busy as design 4 R4: 0.6,
  * `disabled()` for speech, the click stays and does nothing. Its ring is drawn here (R2), keyboard focus only.
  */
 @Composable
-private fun LogButton(date: String, log: DayLog, hooks: LogHooks) {
+private fun LogButton(date: String, log: DayLog, onTap: (String, LogSend) -> Unit, onFocusButton: (String, Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val ring = keyboardFocus(focused)
     Verb(
         log.button,
-        Modifier.testTag(BurnedTags.logButton(date)).onFocusChanged { focused = it.isFocused; hooks.onFocusButton(date, it.isFocused) }.outerRing(ring, Gc.colors.accentText)
+        Modifier.testTag(BurnedTags.logButton(date)).onFocusChanged { focused = it.isFocused; onFocusButton(date, it.isFocused) }.outerRing(ring, Gc.colors.accentText)
             .then(if (log.busy) Modifier.alpha(0.6f).semantics { disabled() } else Modifier)
             .semantics { if (ring) burnedFocusRing = true },
         color = Gc.colors.accentText,
-    ) { if (!log.busy) hooks.onTap(date, log.sends) }
+    ) { if (!log.busy) onTap(date, log.sends) }
+}
+
+/**
+ * The reason a day gives and its one button (design 8), in "Gegeten en verbrand" and on that day's page in Eten (ADR 0022 F40). The lines
+ * are a polite live region; the button is not in that node.
+ */
+@Composable
+internal fun LogBlock(
+    date: String, log: DayLog, onTap: (String, LogSend) -> Unit, onFocusButton: (String, Boolean) -> Unit, modifier: Modifier = Modifier,
+    between: Dp = 4.dp, gap: Dp = 4.dp, ownLine: Boolean = false,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
+        Column(Modifier.testTag(BurnedTags.log(date)).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(between)) {
+            log.lines.forEachIndexed { i, line ->
+                // The failure of a save is a line of its own in the reason's style at weight 560.
+                val style = if (i == 1) Gc.type.subhead.inPart(ownLine).copy(fontWeight = FontWeight(560)) else Gc.type.subheadRegular.inPart(ownLine)
+                Text(line, style = style, color = Gc.colors.ink, modifier = Modifier.testTag(BurnedTags.logLine(date, i)))
+            }
+        }
+        LogButton(date, log, onTap, onFocusButton)
+    }
 }
 
 @Composable

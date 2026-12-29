@@ -691,6 +691,8 @@ export interface InsightCard {
   headline: InsightHeadline | null;
   /** RECOVERY + OK only, else null. */
   recoveredBy: RecoveredBy | null;
+  /** ADR 0008 amendment 2026-12-28 point 5: true only for the headline of a CLEAR card that falls on fixed days of the week. A missing field reads false. */
+  fixedDays?: boolean;
   groups: InsightGroup[];
   /** Newest first. */
   sessions: InsightSession[];
@@ -942,19 +944,12 @@ export interface PainPartPatterns {
   patterns: PainPattern[];
 }
 
-export interface HomeLastWorkout {
-  workout: WorkoutDetail["workout"];
-  response: WorkoutDetail["response"];
-  route: Route | null;
-}
-
 export interface Home {
   date: string;
   lastSyncedAt: string | null;
   checkin: CheckIn | null;
   body: Body;
   call: TodaysCall;
-  lastWorkout: HomeLastWorkout | null;
   painPatterns: { minObservations: number; parts: PainPartPatterns[] };
   /** ADR 0011 section 1: always 5 (SLEEP, HRV, RESTING_HR, BODY_BATTERY, LOAD) once the backend serves it. */
   ranges?: (FactorRange & { key: FactorKey })[];
@@ -1067,6 +1062,8 @@ export interface JournalCard {
   alsoWorkoutDays: number;
   /** null when NOT_ENOUGH_DATA; valence null when SMALL. */
   headline: { metric: JournalMetric; delta: number; effectSd: number; valence: Valence | null } | null;
+  /** As on `InsightCard` (ADR 0008 amendment 2026-12-28 point 5); a missing field reads false. */
+  fixedDays?: boolean;
   /** Always [WITH, WITHOUT]; effects always 7 in JournalMetric order. */
   groups: { key: "WITH" | "WITHOUT"; dayCount: number; effects: JournalMetricEffect[] }[];
   /** WITH dates, newest first. */
@@ -1544,9 +1541,17 @@ export interface StrengthRecentSet {
   e1rmKg: number | null;
 }
 
+/** ADR 0015 (2026-12-26): a suggestion that is still a candidate and that the person marked done or dismissed. */
+export interface StrengthDecidedAdvice {
+  decision: "DONE" | "DISMISSED";
+  advice: StrengthAdvice;
+}
+
 export interface Strength {
   advice: StrengthAdvice[];
   exercises: StrengthExerciseSummary[];
+  /** In candidate order, at most 10; absent from an older server. */
+  decided?: StrengthDecidedAdvice[];
 }
 
 export interface StrengthSettings {
@@ -1812,6 +1817,20 @@ export interface WeekPlanInfo {
   createdAt: string;
   mealieSync: MealieSync;
   fallbackReason: FallbackReason | null;
+  /** ADR 0051 section 6.3: a Sunday message points at this plan, so its door is not drawn (H21). Absent on an older server = false. */
+  sunday?: boolean;
+}
+
+/**
+ * ADR 0051 section 6.3: the one message about the week, on Vandaag. An unknown `kind` or `state` is drawn as nothing, so both are open
+ * strings here (`lib/weekMessage.ts` reads them). `planId` only with PROPOSAL, `fixedCount` only with FIXED.
+ */
+export interface WeekMessage {
+  kind: "PROPOSAL" | "EMPTY" | "FIXED" | "PAUSE" | (string & {});
+  state: "OPEN" | "TAKEN" | "SKIPPED" | (string & {});
+  planId: number | null;
+  fixedCount: number | null;
+  madeAt: string;
 }
 
 export interface ProposalChange {
@@ -1865,8 +1884,13 @@ export interface WeekResponse {
   /** R6: the accepted plan's workouts for today, also while view=DRAFT. */
   acceptedToday: PlannedWorkout[];
   coach: CoachAvailability;
+  /** ADR 0051 section 6.3: next week on a Sunday, this week on a Monday, with help on; null otherwise. Absent on an older server = null. */
+  message?: WeekMessage | null;
 }
 
+/** ADR 0051 section 6.3, `reopen`: something happened to the plan already / the answer was not today. */
+export const PLAN_IN_USE = "PLAN_IN_USE";
+export const UNDO_OVER = "UNDO_OVER";
 export const DRAFT_EXISTS = "DRAFT_EXISTS";
 export const PAST_WEEK = "PAST_WEEK";
 export const NOT_A_DRAFT = "NOT_A_DRAFT";
@@ -1931,9 +1955,6 @@ export interface WeightComposition {
   waterPct?: number | null;
   /** Every composition day of the last 90 days, oldest first. Absent on an older server = no charts. */
   points?: WeightCompositionPoint[];
-  /** The 28-day trend line; non-null exactly when the change of that part is. */
-  fatLine?: WeightTrendLine | null;
-  muscleLine?: WeightTrendLine | null;
 }
 
 export interface WeightCompositionPoint {
@@ -1941,13 +1962,6 @@ export interface WeightCompositionPoint {
   fatKg: number;
   muscleKg: number;
   waterPct: number | null;
-}
-
-export interface WeightTrendLine {
-  fromDate: string;
-  fromKg: number;
-  toDate: string;
-  toKg: number;
 }
 
 export type IntegrationStatus = "OK" | "PENDING" | "FAILED";
@@ -2219,6 +2233,12 @@ export const postWeekDraft = (week: string, language: "nl" | "en") => call<{ pla
 /** 200 week response | 409 NOT_A_DRAFT. */
 export const acceptPlan = (id: number) => call<WeekResponse>("POST", `/api/week/plans/${id}/accept`);
 export const discardPlan = (id: number) => call<void>("POST", `/api/week/plans/${id}/discard`);
+/** ADR 0051 H24, "Niet deze week": 204 (also when it was discarded already) | 404 PLAN_NOT_FOUND | 409 NOT_A_DRAFT (taken elsewhere). */
+export const skipPlan = (id: number) => call<void>("POST", `/api/week/plans/${id}/skip`);
+/** ADR 0051 H25, the undo of one answer: 200 week response | 404 PLAN_NOT_FOUND | 409 NOT_A_DRAFT, UNDO_OVER, DRAFT_EXISTS, PLAN_IN_USE. */
+export const reopenPlan = (id: number, answer: "TAKEN" | "SKIPPED") => call<WeekResponse>("POST", `/api/week/plans/${id}/reopen`, { answer });
+/** ADR 0051 H24, "Bekijk in Week": 204; a lost one costs nothing but one possible "ignored". */
+export const lookedPlan = (id: number) => call<void>("PUT", `/api/week/plans/${id}/looked`);
 /** R7: 202 | 409 NOT_ACCEPTED; re-sends only the meals not yet DONE. */
 export const retryMealieSync = (id: number) => call<void>("POST", `/api/week/plans/${id}/mealie-sync`);
 export type WorkoutStatusChoice = "DONE" | "SKIPPED" | "PLANNED";
@@ -2344,6 +2364,19 @@ export type CoachSend = "RECOVERY" | "FEEL" | "WORKOUTS" | "WEIGHT" | "SPOTS" | 
 /** `coachOff` names the off functions in the order WEEK, FOOD, WEIGHT. */
 export type CoachOff = "WEEK" | "FOOD" | "WEIGHT";
 
+/**
+ * ADR 0051 section 6.1: help with planning. `on` is the stored answer (also while Weekplan is off), `chosen` = answered at least once, `ask` = the
+ * server wants the one question asked now, `nextOn` = the date of the next Sunday 18:00 (server's local date). `paused` = no proposal comes
+ * until "Weer sturen" (three ignored in a row, H20; missing = false, an older server).
+ */
+export interface PlanningView {
+  on: boolean;
+  chosen: boolean;
+  ask: boolean;
+  nextOn: string;
+  paused?: boolean;
+}
+
 /** GET /api/functions (ADR 0033 section 9). */
 export interface FunctionsView {
   garmin: GarminMode;
@@ -2362,6 +2395,8 @@ export interface FunctionsView {
   countsFour?: boolean;
   coachSends: CoachSend[];
   coachOff: CoachOff[];
+  /** ADR 0051 section 6.1. Missing = an older server (or an odd value): no question, no row, nothing sent (H11). */
+  planning?: PlanningView;
 }
 
 type FunctionsListener = (view: FunctionsView | null) => void;
@@ -2382,8 +2417,14 @@ export function parseFunctionsView(v: unknown): FunctionsView | null {
   if (!Array.isArray(o.coachSends) || !Array.isArray(o.coachOff)) return null;
   const energy = o.energy as Partial<EnergyRow> | undefined;
   const consent = energy?.consent === "CURRENT" || energy?.consent === "OUTDATED" ? energy.consent : "NONE";
+  const p = o.planning as Partial<PlanningView> | null | undefined;
+  const planning: PlanningView | undefined =
+    typeof p === "object" && p !== null && typeof p.on === "boolean" && typeof p.chosen === "boolean" && typeof p.ask === "boolean" && typeof p.nextOn === "string"
+      ? { on: p.on, chosen: p.chosen, ask: p.ask, nextOn: p.nextOn, ...(p.paused === true ? { paused: true } : {}) }
+      : undefined;
   return {
     ...(v as FunctionsView),
+    planning,
     // ADR 0034 section 9 compatibility: an older server has no Energie (off, no consent) and counts four
     energy: { on: isRow(energy) && energy?.on === true, why: null, consent },
     onCountAll: typeof o.onCountAll === "number" ? o.onCountAll : (o.onCount as number),
@@ -2476,6 +2517,10 @@ export function discardFunctionsInFlight(): void {
 
 /** PUT /api/functions/{name} {on}: 200 the view, applied to the store. 400 INVALID_PARAMETER. */
 export const putFunction = (name: FunctionName, on: boolean) => writeFunctions(`/api/functions/${name}`, { on });
+/** PUT /api/functions/planning {on} (ADR 0051 section 6.1): 200 the view, applied to the store. Callers send it only when the last view had `planning`. */
+export const putPlanning = (on: boolean) => writeFunctions("/api/functions/planning", { on });
+/** PUT /api/functions/planning/asked {friday} (ADR 0051 H8): 200 the view, applied to the store. 400 INVALID_PARAMETER for a date that is not a Friday. */
+export const putPlanningAsked = (friday: string) => writeFunctions("/api/functions/planning/asked", { friday });
 /** PUT /api/functions/garmin {answer: NO}: 200 the view, applied to the store; 409 GARMIN_CONNECTED while a key is stored. */
 export const answerNoGarmin = () => writeFunctions("/api/functions/garmin", { answer: "NO" });
 /** PUT /api/functions/garmin {answer}: step 1's Ja / Nee (ADR 0033 section 2.3); the 200 view goes into the store; 409 GARMIN_CONNECTED. */
@@ -2501,6 +2546,10 @@ export const postEnergyConsent = (version: string) => call<EnergyConsent>("POST"
 export interface EnergySettings {
   heartRateMedication: boolean | null;
   threshold: number;
+  /** ADR 0034 section 20: the switch for questions about moments that stand out. Absent on an older server: no switch then. */
+  questions?: boolean;
+  /** ADR 0035 section 12.7: the switch for something small at a very low score. Absent on an older server: no switch then. */
+  exercises?: boolean;
 }
 export const getEnergySettings = () => call<EnergySettings>("GET", "/api/energy/settings");
 /** An absent key keeps the stored value; an explicit null clears `heartRateMedication`. 400 ENERGY_SETTINGS_INVALID, 409 ENERGY_CONSENT_REQUIRED. */
@@ -2558,6 +2607,21 @@ export interface EnergyMoment {
    * (a PUT answer, an optimistic tap, an older server): nothing is said then.
    */
   effect?: EnergyMomentEffect | null;
+  /** ADR 0034 section 20.9: the moment names a question (it answers one). False from an older server. */
+  asked: boolean;
+}
+/** The kinds of a question (ADR 0034 section 20.1; a high heart rate is not one). */
+export const QUESTION_KINDS = ["DOWN", "UP", "NAP", "REST", "STRESS"] as const;
+export type EnergyQuestionKind = (typeof QUESTION_KINDS)[number];
+/** One open question about a moment that stands out (ADR 0034 section 20.9); `before` and `after` are null for the kinds from the watch. */
+export interface EnergyQuestion {
+  id: string;
+  kind: EnergyQuestionKind;
+  /** ISO-8601 instants, UTC. */
+  start: string;
+  end: string;
+  before: number | null;
+  after: number | null;
 }
 /** `before` and `after` are line levels; `usualDelta` and `extra` are null without 7 usual days. */
 export interface EnergyMomentEffect {
@@ -2600,18 +2664,29 @@ export interface BatteryItem {
   anchor: boolean;
   answer: number | null;
 }
-/** The `batteries` object of a day and the 200 body of its PUT (ADR 0035 section 5.3). `items` are the date's nine in screen order: clients never compute them. */
+/** The `batteries` object of a day and the 200 body of its PUT (ADR 0035 section 5.3). `items` are the date's statements in screen order: clients never compute them. */
 export interface Batteries {
   editable: boolean;
   items: BatteryItem[];
-  /** Per part 0-100, null = fewer than two answers. */
+  /** Per part 0, 25, 50, 75 or 100, null = not enough answers (two on a date of nine statements, one on a date of three). */
   scores: Record<BatteryPart, number | null>;
   overLimit: boolean | null;
-  /** Stored answers + 1 when the over-limit question is answered (0-10). */
+  /** Stored answers + 1 when the over-limit question is answered (0 to `total`). */
   answered: number;
   total: number;
   complete: boolean;
   updatedAt: string | null;
+  /** ADR 0035 section 12.5: something small at a very low score. Left out = none (also an old server, or a part, state or number this client does not know). */
+  exercise?: BatteryExercise;
+}
+/** The states of the exercise the server serves (ADR 0035 section 12.5); what the client sends is `OPENED`, `NOT_NOW`, `NEVER` or `OFFERED` (the undo). */
+export const EXERCISE_STATES = ["OFFERED", "OPENED", "NOT_NOW", "NEVER"] as const;
+export type ExerciseState = (typeof EXERCISE_STATES)[number];
+export interface BatteryExercise {
+  part: BatteryPart;
+  /** 1 to 4: which of the part's four. */
+  number: number;
+  state: ExerciseState;
 }
 export interface EnergyRows {
   sleepMinutes: number | null;
@@ -2651,6 +2726,18 @@ export interface EnergyDay {
   greyed: string[];
   /** The morning outlook; null with NO_GARMIN, CONSENT_MISSING and from an older server. */
   outlook: EnergyOutlook | null;
+  /**
+   * ADR 0034 section 22: `{ at: "HH:mm" }` = probably under the limit around then, `{ at: null }` = within the hour, `null` = nothing to say.
+   * Absent (an older server) or anything else: null, nothing is drawn.
+   */
+  lookAhead: { at: string | null } | null;
+  /** ADR 0034 section 20.9: at most two, by `start`. Absent (undefined) from an older server: no dots then. Kinds this client does not know are left out. */
+  questions?: EnergyQuestion[];
+  /**
+   * ADR 0035 section 11.7: "HH:mm" of the evening reminder, present only when there is a question to ask (today, `batteries` not null, the answer NULL).
+   * Absent from an older server: no block then.
+   */
+  askReminderAt?: string;
 }
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -2666,7 +2753,23 @@ export function parseEnergyMoment(v: unknown): EnergyMoment | null {
   const category = (ENERGY_CATEGORIES as readonly unknown[]).includes(o.category) ? (o.category as EnergyCategory) : null;
   const ownCategory = isNum(o.ownCategory) ? o.ownCategory : null;
   if ((category === null) === (ownCategory === null)) return null;
-  return { id: o.id, category, ownCategory, at: o.at, minutes: numOrNull(o.minutes), ...("effect" in o ? { effect: parseMomentEffect(o.effect) } : {}) };
+  return { id: o.id, category, ownCategory, at: o.at, minutes: numOrNull(o.minutes), ...("effect" in o ? { effect: parseMomentEffect(o.effect) } : {}), asked: o.asked === true };
+}
+
+/** The `questions` of a day body: undefined when the key is absent (an older server); an entry of a kind or shape this client does not know is left out. */
+function parseQuestions(v: unknown): EnergyQuestion[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const seen = new Set<string>();
+  return v.flatMap((x): EnergyQuestion[] => {
+    const q = rec(x);
+    if (!q || !isStr(q.id) || !isStr(q.start) || !isStr(q.end) || Number.isNaN(Date.parse(q.start)) || Number.isNaN(Date.parse(q.end))) return [];
+    if (!(QUESTION_KINDS as readonly unknown[]).includes(q.kind)) return [];
+    // a question that cannot be drawn or answered is left out: no time span, a second one with the same id, a level kind without both levels
+    if (Date.parse(q.end) <= Date.parse(q.start) || seen.has(q.id)) return [];
+    if ((q.kind === "DOWN" || q.kind === "UP") && !(isNum(q.before) && isNum(q.after))) return [];
+    seen.add(q.id);
+    return [{ id: q.id, kind: q.kind as EnergyQuestionKind, start: q.start, end: q.end, before: numOrNull(q.before), after: numOrNull(q.after) }];
+  });
 }
 
 function parseMomentEffect(v: unknown): EnergyMomentEffect | null {
@@ -2695,6 +2798,14 @@ function parseOutlook(v: unknown): EnergyOutlook | null {
   };
 }
 
+/** `lookAhead` of a day body: a local "HH:mm", null (within the hour), or nothing; any other shape says nothing. */
+function parseLookAhead(v: unknown): { at: string | null } | null {
+  const o = rec(v);
+  if (!o || !("at" in o)) return null;
+  if (o.at === null) return { at: null };
+  return isStr(o.at) && /^\d{2}:\d{2}$/.test(o.at) ? { at: o.at } : null;
+}
+
 /** Reads one check object (a day's `check` or the PUT answer); null when it is not one. */
 export function parseEnergyCheck(v: unknown): EnergyCheck | null {
   const o = rec(v);
@@ -2715,13 +2826,19 @@ export function parseBatteries(v: unknown): Batteries | null {
     if (!r || !isStr(r.key) || !part || answer === undefined) return null;
     items.push({ key: r.key, battery: part, anchor: r.anchor === true, answer });
   }
+  const ex = rec(o.exercise);
+  const exPart = (BATTERY_PARTS as readonly unknown[]).includes(ex?.part) ? (ex?.part as BatteryPart) : null;
+  const exState = (EXERCISE_STATES as readonly unknown[]).includes(ex?.state) ? (ex?.state as ExerciseState) : null;
+  const exNumber = ex && isNum(ex.number) && Number.isInteger(ex.number) && ex.number >= 1 && ex.number <= 4 ? ex.number : null;
+  const exercise: BatteryExercise | null = exPart && exState && exNumber !== null ? { part: exPart, number: exNumber, state: exState } : null;
   return {
+    ...(exercise ? { exercise } : {}),
     editable: o.editable,
     items,
     scores: { BODY: numOrNull(s.BODY), FEELING: numOrNull(s.FEELING), MIND: numOrNull(s.MIND) },
     overLimit: typeof o.overLimit === "boolean" ? o.overLimit : null,
     answered: numOrNull(o.answered) ?? 0,
-    total: numOrNull(o.total) ?? 10,
+    total: numOrNull(o.total) ?? items.length + 1, // the list's length + the over-limit question
     complete: o.complete,
     updatedAt: isStr(o.updatedAt) ? o.updatedAt : null,
   };
@@ -2766,9 +2883,7 @@ export function parseEnergyDay(v: unknown): EnergyDay | null {
     ownCategories: Array.isArray(o.ownCategories)
       ? (o.ownCategories as unknown[]).flatMap((c) => {
           const r = rec(c);
-          return r && isNum(r.id) && isStr(r.name) && (ENERGY_ICONS as readonly unknown[]).includes(r.icon)
-            ? [{ id: r.id, name: r.name, icon: r.icon as EnergyIcon, archived: r.archived === true }]
-            : [];
+          return r && isNum(r.id) && isStr(r.name) ? [{ id: r.id, name: r.name, icon: iconOf(r.icon), archived: r.archived === true }] : [];
         })
       : [],
     check: parseEnergyCheck(o.check),
@@ -2788,12 +2903,20 @@ export function parseEnergyDay(v: unknown): EnergyDay | null {
     heartRateMedication: typeof o.heartRateMedication === "boolean" ? o.heartRateMedication : null,
     greyed: Array.isArray(o.greyed) ? (o.greyed as unknown[]).filter(isStr) : [],
     outlook: parseOutlook(o.outlook),
+    lookAhead: parseLookAhead(o.lookAhead),
+    ...("questions" in o ? { questions: parseQuestions(o.questions) } : {}),
+    // an older server, or nothing to ask: absent. Only a time of day counts (it is spoken in a sentence)
+    ...(isStr(o.askReminderAt) && /^\d{2}:\d{2}$/.test(o.askReminderAt) ? { askReminderAt: o.askReminderAt } : {}),
   };
 }
 
-/** `GET /api/energy/day?date=` (default today; today and 27 days back, else 400 INVALID_PARAMETER). Rejects on a body that is not the day. */
-export async function getEnergyDay(date?: string): Promise<EnergyDay> {
-  const day = parseEnergyDay(await call<unknown>("GET", date ? `/api/energy/day?date=${encodeURIComponent(date)}` : "/api/energy/day"));
+/**
+ * `GET /api/energy/day?date=` (default today; today and 27 days back, else 400 INVALID_PARAMETER). Rejects on a body that is not the day.
+ * `askForNew` adds `questions=new` (ADR 0034 section 20.4): the only read that makes the server look for new questions.
+ */
+export async function getEnergyDay(date?: string, askForNew = false): Promise<EnergyDay> {
+  const query = [date ? `date=${encodeURIComponent(date)}` : null, askForNew ? "questions=new" : null].filter(Boolean).join("&");
+  const day = parseEnergyDay(await call<unknown>("GET", query ? `/api/energy/day?${query}` : "/api/energy/day"));
   if (!day) throw new ApiError(T().day.api.invalidResponse, 200);
   return day;
 }
@@ -2831,19 +2954,66 @@ export interface EnergyPatternCard {
   withDays: number;
   withoutDays: number;
 }
+/** ADR 0034 section 21: what the watch measured against what was filled in. The values, in the order of the page. */
+export const MEASURED_VALUES = ["SLEEP", "WAKE", "STRESS", "LOWEST"] as const;
+export type MeasuredValue = (typeof MEASURED_VALUES)[number];
+export const MEASURED_PARTS = ["BODY", "FEELING", "MIND"] as const;
+export type MeasuredPart = (typeof MEASURED_PARTS)[number];
+export interface MeasuredCard {
+  value: MeasuredValue;
+  part: MeasuredPart;
+  direction: "LOWER" | "HIGHER";
+  lowDays: number;
+  highDays: number;
+}
+export interface EnergyMeasured {
+  neededDays: number;
+  days: number;
+  /** `STRESS` when the person uses something that changes the heart rate, else empty. */
+  excluded: "STRESS"[];
+  cards: MeasuredCard[];
+  unclear: MeasuredValue[];
+}
 export type EnergyPatterns =
   | { state: "CONSENT_MISSING" }
   | {
       state: "OK";
       loggingDays: number;
       since: string | null;
+      /** ADR 0034 19.5: over how many weeks the page looks and the days logged in them; an old server (absent or malformed) = 8 weeks and `loggingDays`. */
+      lookback: { weeks: number; loggingDays: number };
+      /** Items done often enough where no clear difference shows, in the server's order; empty for an old server. */
+      unclear: { item: EnergyItem }[];
       /** OK cards only, in the server's ranking. */
       cards: EnergyPatternCard[];
       /** Items with too few days, most days first, at most 5. */
       progress: { item: EnergyItem; sampleSize: number }[];
       /** Per item the mean extra drop around its moments (negative = dropped more), only with n >= 3. */
       momentEffects: { item: EnergyItem; extraMean: number; n: number }[];
+      /** ADR 0034 section 21.9: null = the part is not drawn (old server, no Garmin, a broken field). */
+      measured: EnergyMeasured | null;
     };
+
+/** Tolerant: not an object or a broken `days`/`neededDays` is null; a card, a name or an exclusion this client does not know is dropped. */
+export function parseMeasured(v: unknown): EnergyMeasured | null {
+  const o = rec(v);
+  if (!o || !isNum(o.days) || o.days < 0 || !isNum(o.neededDays) || o.neededDays < 1) return null;
+  const known = <T extends string>(set: readonly T[], x: unknown): x is T => (set as readonly unknown[]).includes(x);
+  const seen = new Set<string>(); // one card per value: the first
+  return {
+    neededDays: o.neededDays,
+    days: o.days,
+    excluded: list(o.excluded).includes("STRESS") ? ["STRESS"] : [],
+    cards: list(o.cards).flatMap((c) => {
+      const r = rec(c);
+      if (!r || !known(MEASURED_VALUES, r.value) || !known(MEASURED_PARTS, r.part) || (r.direction !== "LOWER" && r.direction !== "HIGHER")) return [];
+      if (!isNum(r.lowDays) || !isNum(r.highDays) || r.lowDays < 0 || r.highDays < 0 || seen.has(r.value)) return [];
+      seen.add(r.value);
+      return [{ value: r.value, part: r.part, direction: r.direction, lowDays: r.lowDays, highDays: r.highDays }];
+    }),
+    unclear: list(o.unclear).flatMap((u) => (known(MEASURED_VALUES, u) ? [u] : [])),
+  };
+}
 
 const ITEM_KINDS: readonly unknown[] = ["CATEGORY", "OWN", "JOURNAL", "GARMIN"];
 function parseItem(v: unknown): EnergyItem | null {
@@ -2851,7 +3021,7 @@ function parseItem(v: unknown): EnergyItem | null {
   if (!o || !ITEM_KINDS.includes(o.kind)) return null;
   const code = isStr(o.code) ? o.code : null;
   const ownCategory = isNum(o.ownCategory) ? o.ownCategory : null;
-  const name = isStr(o.name) && o.name !== "" ? o.name : null;
+  const name = isStr(o.name) && o.name.trim() !== "" ? o.name : null;
   if (o.kind === "OWN" ? ownCategory === null || name === null : code === null) return null;
   return { kind: o.kind as EnergyItemKind, code, ownCategory, name };
 }
@@ -2863,10 +3033,18 @@ export function parseEnergyPatterns(v: unknown): EnergyPatterns | null {
   if (!o) return null;
   if (o.state === "CONSENT_MISSING") return { state: "CONSENT_MISSING" };
   if (o.state !== "OK") return null;
+  const loggingDays = numOrNull(o.loggingDays) ?? 0;
+  const lb = rec(o.lookback);
+  const lookback = lb && isNum(lb.weeks) && lb.weeks >= 1 && isNum(lb.loggingDays) && lb.loggingDays >= 0 ? { weeks: lb.weeks, loggingDays: lb.loggingDays } : { weeks: 8, loggingDays };
   return {
     state: "OK",
-    loggingDays: numOrNull(o.loggingDays) ?? 0,
+    loggingDays,
     since: isStr(o.since) ? o.since : null,
+    lookback,
+    unclear: list(o.unclear).flatMap((u) => {
+      const item = parseItem(rec(u)?.item);
+      return item ? [{ item }] : [];
+    }),
     cards: list(o.cards).flatMap((c) => {
       const r = rec(c);
       const item = parseItem(r?.item);
@@ -2886,6 +3064,7 @@ export function parseEnergyPatterns(v: unknown): EnergyPatterns | null {
       const item = parseItem(r?.item);
       return r && item && isNum(r.extraMean) && isNum(r.n) ? [{ item, extraMean: r.extraMean, n: r.n }] : [];
     }),
+    measured: parseMeasured(o.measured),
   };
 }
 
@@ -2894,6 +3073,175 @@ export async function getEnergyPatterns(): Promise<EnergyPatterns> {
   const p = parseEnergyPatterns(await call<unknown>("GET", "/api/energy/patterns"));
   if (!p) throw new ApiError(T().day.api.invalidResponse, 200);
   return p;
+}
+
+// ---- Energie: looking back, seven days and twelve weeks (ADR 0034 section 23, design docs/design/ux/2026-12-28-energy-week.md) ----
+
+export const WEEK_KINDS = ["FULL", "PART", "NONE"] as const;
+export type WeekKind = (typeof WEEK_KINDS)[number];
+/** What the client holds: a kind it knows, or UNKNOWN for a word of a newer server (never sent). */
+export type WeekMeasured = WeekKind | "UNKNOWN";
+/** An icon the client does not know (a newer server) is the star: the activity and its name stay. */
+const iconOf = (v: unknown): EnergyIcon => ((ENERGY_ICONS as readonly unknown[]).includes(v) ? (v as EnergyIcon) : "STAR");
+/** The four series of the twelve weeks, in the server's order: three answers and one measurement. */
+export const WEEK_SERIES_KEYS = ["BODY", "FEELING", "MIND", "LOWEST"] as const;
+export type WeekSeriesKey = (typeof WEEK_SERIES_KEYS)[number];
+/** A moment of the seven days: what was done, no id (the page only reads). */
+export interface EnergyWeekMoment {
+  category: EnergyCategory | null;
+  ownCategory: number | null;
+  at: string;
+  minutes: number | null;
+}
+export interface EnergyWeekDay {
+  date: string;
+  /** The day runs from its own midnight to the next one, in the sync zone: a day of 23 or 25 hours is right without counting (ADR 0034 section 23.2). */
+  start: string;
+  end: string;
+  measured: WeekMeasured;
+  /** On a `FULL` day, and on one of an unknown kind (UNKNOWN). */
+  lowest: { level: number; at: string } | null;
+  curve: { source: "GARMIN" | "MIXED" | null; firstOwnAt: string | null; points: { at: string; level: number }[] };
+  moments: EnergyWeekMoment[];
+  /** Null when no part has a score. */
+  scores: Record<BatteryPart, number | null> | null;
+  overLimit: boolean | null;
+}
+export interface EnergyWeekSeries {
+  key: WeekSeriesKey;
+  /** Only days that have a value, oldest first. */
+  days: { date: string; value: number }[];
+  /** Three entries, one per block of 28 days; null with fewer than 5 days in the block. */
+  averages: (number | null)[];
+}
+export interface EnergyWeekTwelve {
+  from: string;
+  to: string;
+  /** The first day of each of the three blocks. */
+  blocks: string[];
+  series: EnergyWeekSeries[];
+}
+export type EnergyWeek =
+  | { state: "CONSENT_MISSING" }
+  | {
+      state: "OK";
+      from: string;
+      to: string;
+      earlier: string | null;
+      later: string | null;
+      threshold: number;
+      days: EnergyWeekDay[];
+      ownCategories: (EnergyOwnCategory & { archived: boolean })[];
+      /** Null when the weeks block is not usable: the page then has no twelve weeks. */
+      weeks: EnergyWeekTwelve | null;
+    };
+
+const isoDate = (v: unknown): v is string => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const instant = (v: unknown): v is string => isStr(v) && !Number.isNaN(Date.parse(v));
+const level100 = (v: unknown): v is number => isNum(v) && v >= 0 && v <= 100;
+
+function parseWeekDay(v: unknown): EnergyWeekDay | null {
+  const o = rec(v);
+  // a day that cannot be placed on the time axis is not a day: the answer is not one
+  if (!o || !isoDate(o.date) || !instant(o.start) || !instant(o.end) || Date.parse(o.end) <= Date.parse(o.start)) return null;
+  const c = rec(o.curve);
+  const points = list(c?.points).flatMap((p) => {
+    const r = rec(p);
+    return r && instant(r.at) && level100(r.level) ? [{ at: r.at, level: r.level }] : [];
+  });
+  const srcOf = c?.source;
+  const ownAt = c?.firstOwnAt;
+  const lw = rec(o.lowest);
+  const lowest = lw && instant(lw.at) && level100(lw.level) ? { level: lw.level, at: lw.at } : null;
+  // a FULL day without a usable lowest has no number to show, so it is PART. A word this client does not know (a newer server) is a kind of its
+  // own, UNKNOWN: the line and the lowest that are served are drawn, and nothing is said of that day (ADR 0034 section 23.5)
+  const said = (WEEK_KINDS as readonly unknown[]).includes(o.measured) ? (o.measured as WeekKind) : "UNKNOWN";
+  const measured: WeekMeasured = said === "FULL" && !lowest ? "PART" : said;
+  const sc = rec(o.scores);
+  const scores = sc ? { BODY: numOrNull(sc.BODY), FEELING: numOrNull(sc.FEELING), MIND: numOrNull(sc.MIND) } : null;
+  return {
+    date: o.date,
+    start: o.start,
+    end: o.end,
+    measured,
+    lowest: measured === "FULL" || measured === "UNKNOWN" ? lowest : null,
+    curve: {
+      source: srcOf === "GARMIN" || srcOf === "MIXED" ? srcOf : null,
+      firstOwnAt: instant(ownAt) ? ownAt : null,
+      points: points.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+    },
+    moments: list(o.moments).flatMap((m) => {
+      const r = rec(m);
+      if (!r || !instant(r.at)) return [];
+      const category = (ENERGY_CATEGORIES as readonly unknown[]).includes(r.category) ? (r.category as EnergyCategory) : null;
+      const ownCategory = isNum(r.ownCategory) ? r.ownCategory : null;
+      if ((category === null) === (ownCategory === null)) return [];
+      return [{ category, ownCategory, at: r.at, minutes: isNum(r.minutes) && r.minutes > 0 ? r.minutes : null }];
+    }),
+    scores: scores && (scores.BODY !== null || scores.FEELING !== null || scores.MIND !== null) ? scores : null,
+    overLimit: typeof o.overLimit === "boolean" ? o.overLimit : null,
+  };
+}
+
+function parseWeekTwelve(v: unknown): EnergyWeekTwelve | null {
+  const o = rec(v);
+  if (!o || !isoDate(o.from) || !isoDate(o.to) || !Array.isArray(o.blocks) || o.blocks.length !== 3 || !o.blocks.every(isoDate)) return null;
+  const seen = new Set<string>();
+  const series = list(o.series).flatMap((s) => {
+    const r = rec(s);
+    if (!r || !(WEEK_SERIES_KEYS as readonly unknown[]).includes(r.key) || seen.has(r.key as string)) return [];
+    seen.add(r.key as string);
+    const averages = list(r.averages);
+    return [
+      {
+        key: r.key as WeekSeriesKey,
+        days: list(r.days).flatMap((d) => {
+          const x = rec(d);
+          return x && isoDate(x.date) && level100(x.value) ? [{ date: x.date, value: x.value }] : [];
+        }),
+        averages: [0, 1, 2].map((i) => (level100(averages[i]) ? (averages[i] as number) : null)),
+      },
+    ];
+  });
+  return { from: o.from, to: o.to, blocks: o.blocks as string[], series };
+}
+
+/** The contract check of a `GET /api/energy/week` body; null for anything that is not one. A value that is not one is dropped, not the page. */
+export function parseEnergyWeek(v: unknown): EnergyWeek | null {
+  const o = rec(v);
+  if (!o) return null;
+  if (o.state === "CONSENT_MISSING") return { state: "CONSENT_MISSING" };
+  if (o.state !== "OK" || !isoDate(o.from) || !isoDate(o.to) || !Array.isArray(o.days) || o.days.length !== 7) return null;
+  const days: EnergyWeekDay[] = [];
+  for (const d of o.days) {
+    const day = parseWeekDay(d);
+    if (!day) return null;
+    days.push(day);
+  }
+  return {
+    state: "OK",
+    from: o.from,
+    to: o.to,
+    earlier: isoDate(o.earlier) ? o.earlier : null,
+    later: isoDate(o.later) ? o.later : null,
+    threshold: isNum(o.threshold) ? o.threshold : 25,
+    days,
+    ownCategories: list(o.ownCategories).flatMap((c) => {
+      const r = rec(c);
+      return r && isNum(r.id) && isStr(r.name) ? [{ id: r.id, name: r.name, icon: iconOf(r.icon), archived: r.archived === true }] : [];
+    }),
+    weeks: parseWeekTwelve(o.weeks),
+  };
+}
+
+/**
+ * `GET /api/energy/week?end=` (default yesterday; `end` may be yesterday and 92 days back, else 400 INVALID_PARAMETER). Rejects on a body that is not
+ * the answer; an old server answers 404 (`ApiError.status`).
+ */
+export async function getEnergyWeek(end?: string): Promise<EnergyWeek> {
+  const w = parseEnergyWeek(await call<unknown>("GET", end ? `/api/energy/week?end=${encodeURIComponent(end)}` : "/api/energy/week"));
+  if (!w) throw new ApiError(T().day.api.invalidResponse, 200);
+  return w;
 }
 
 /** `GET /api/energy/categories`: the active own categories, oldest first, and the limit. Needs no consent. */
@@ -2934,6 +3282,8 @@ export interface EnergyMomentWrite {
   ownCategory: number | null;
   at: string;
   minutes: number | null;
+  /** The question this moment answers (ADR 0034 section 20.5). Absent: what is stored stays. */
+  question?: string;
 }
 /** The 200 body of the moment PUT: the moment and the sync-zone date it belongs to. */
 export type EnergyMomentSaved = EnergyMoment & { date: string };
@@ -2945,8 +3295,15 @@ export async function putEnergyMoment(id: string, body: EnergyMomentWrite): Prom
   if (!m || !isStr(date)) throw new ApiError(T().day.api.invalidResponse, 200);
   return { ...m, date };
 }
-/** 204, also when there is no such moment; allowed at any time. */
-export const deleteEnergyMoment = (id: string) => call<void>("DELETE", `/api/energy/moments/${encodeURIComponent(id)}`);
+/**
+ * 204, also when there is no such moment; allowed at any time. `undo` (`?undo=true`, ADR 0034 section 20.5) says this takes back an
+ * answer: the question it named goes back to what it was, unless another moment still names it.
+ */
+export const deleteEnergyMoment = (id: string, undo = false) => call<void>("DELETE", `/api/energy/moments/${encodeURIComponent(id)}${undo ? "?undo=true" : ""}`);
+/** "Niets bijzonders" for one question (ADR 0034 section 20.9): 204, also for an unknown id. The body is not read. */
+export const putEnergyQuestionNothing = (id: string) => call<void>("PUT", `/api/energy/questions/${encodeURIComponent(id)}/nothing`);
+/** The undo of "Niets bijzonders": 204; reopens only a question that is `NOTHING`. */
+export const deleteEnergyQuestionNothing = (id: string) => call<void>("DELETE", `/api/energy/questions/${encodeURIComponent(id)}/nothing`);
 /** The 400 code of a refused battery write; `field` is `date`, `item`, `answer` or `overLimit` (ADR 0035 section 5.3). */
 export const BATTERY_INVALID = "BATTERY_INVALID";
 /** The body of a battery PUT. An absent key keeps the stored answer; `null` clears it; `overLimit` the same. */
@@ -2960,6 +3317,23 @@ export interface BatteriesWrite {
  */
 export async function putEnergyBatteries(date: string, body: BatteriesWrite): Promise<Batteries> {
   const b = parseBatteries(await call<unknown>("PUT", `/api/energy/batteries/${encodeURIComponent(date)}`, body));
+  if (!b) throw new ApiError(T().day.api.invalidResponse, 200);
+  return b;
+}
+/** The wait for an exercise write (ADR 0035 section 12.12): out of time = failed. */
+export const EXERCISE_TIMEOUT_MS = 15_000;
+/** The body of an exercise PUT: the state the person's tap sends, the part and the number the page shows. */
+export interface ExerciseWrite {
+  state: ExerciseState;
+  part: BatteryPart;
+  number: number;
+}
+/**
+ * `PUT /api/energy/exercise/{date}` (ADR 0035 section 12.6): 200 the day's `batteries` | 400 EXERCISE_INVALID | 409 EXERCISE_GONE | 409 ENERGY_CONSENT_REQUIRED.
+ * A time limit of 15 s, as `putDayCheck`.
+ */
+export async function putEnergyExercise(date: string, body: ExerciseWrite): Promise<Batteries> {
+  const b = parseBatteries(await call<unknown>("PUT", `/api/energy/exercise/${encodeURIComponent(date)}`, body, EXERCISE_TIMEOUT_MS));
   if (!b) throw new ApiError(T().day.api.invalidResponse, 200);
   return b;
 }
@@ -3200,6 +3574,14 @@ export interface CoachCost {
   /** ISO date of the price table. */
   pricesAsOf: string;
   usdToEur: number;
+  /** ADR 0043 section 5 (#225): a price change that is known already, with the amount of a month at the new prices. Absent on an older server = null. */
+  nextPrice?: CoachNextPrice | null;
+}
+
+export interface CoachNextPrice {
+  /** ISO date the new price applies from. */
+  from: string;
+  eurPerMonth: number;
 }
 
 export interface CoachConnectionInput {
@@ -3431,6 +3813,8 @@ export interface FoodDay {
   remaining: FoodRemaining | null;
   intakeSource: IntakeSource;
   incomplete: boolean;
+  /** ADR 0022 F40: why the day counts or not (as `TargetHistoryDay.logStatus`); null without an intake and for today; absent on an older server = null. */
+  logStatus?: TargetHistoryDay["logStatus"];
   entries: FoodEntry[];
   plannedMeals: FoodPlannedMeal[];
   offAttribution: boolean;
@@ -3482,6 +3866,8 @@ export interface FoodProduct {
   /** ADR 0022 F28: where the product comes from; absent = "OFF" (an older server). An OWN product's `code` is its barcode, else "own:<id>". */
   source?: "OFF" | "OWN";
   ownProductId?: number | null;
+  /** ADR 0042 (2026-12-26): Open Food Facts' NOVA group of the product; null for none and for an own product, absent from an older server. */
+  nova?: Nova | null;
 }
 
 /** ADR 0022 F28.3: the body of POST and PUT /api/food/own-products (PUT replaces everything). */
@@ -3550,6 +3936,8 @@ export interface FoodEstimateItem {
   count?: number | null;
   /** ADR 0029 P6: what the person can choose instead, whole items for the same amount: products, then the model's own estimate (`product` null). Absent or [] = no choice. */
   options?: FoodEstimateItem[];
+  /** ADR 0029 P7: a product was named for it and Open Food Facts gave no answer; absent otherwise (and on an older server). */
+  lookupFailed?: boolean;
 }
 
 export interface FoodEstimate {
@@ -3784,13 +4172,20 @@ export const getTargetHistory = (weeks = 8) => call<TargetHistory>("GET", `/api/
 // Every path under /api/notifications and PUT/DELETE /api/workouts/{id}/feel; the same /api filter and login session.
 
 export type WeighCadence = "WEEKLY" | "BIWEEKLY" | "OFF";
-export type NotificationType = "workout" | "weighIn" | "bodyCheck" | "garmin" | "week" | "energyLow";
+export type NotificationType = "workout" | "weighIn" | "bodyCheck" | "garmin" | "week" | "energyLow" | "dayCheck";
 
 /** GET/PUT /api/notifications/settings; GET returns the effective values (defaults filled in). */
 export interface NotificationSettings {
   enabled: boolean;
-  /** `weighIn` is derived (weighCadence != OFF) in every response and ignored on PUT (ADR 0031 A1). */
-  types: Record<NotificationType, boolean>;
+  /**
+   * `weighIn` is derived (weighCadence != OFF) in every response and ignored on PUT (ADR 0031 A1). `dayCheck` (ADR 0035 section 11.7, the
+   * evening reminder): absent from an older server, and NULL (not asked) reads as false.
+   */
+  types: Record<Exclude<NotificationType, "dayCheck">, boolean> & { dayCheck?: boolean };
+  /** ADR 0035 section 11.7: "HH:mm" of the evening reminder. Absent from an older server: the Meldingen row is not drawn. */
+  dayCheckAt?: string;
+  /** ADR 0035 section 11.7: notifications on and at least one device enabled (a pause does not count). Absent from an older server = false. */
+  reachesDevice?: boolean;
   /** The single source for T2: OFF = off. */
   weighCadence: WeighCadence;
   /** GET only: what to preselect when the user turns T2 on from OFF (WEEKLY for LOSE/GAIN, else BIWEEKLY). */
@@ -3851,13 +4246,22 @@ export const getNotificationSettings = () => call<NotificationSettings>("GET", "
  * the server (ADR 0031 A3.5: a pause changes only through POST /pause), so neither is sent.
  */
 export const putNotificationSettings = (settings: NotificationSettings) => {
-  const { suggestedWeighCadence, pausedUntil, weighDays, hidden, ...body } = settings;
+  const { suggestedWeighCadence, pausedUntil, weighDays, hidden, dayCheckAt, reachesDevice, ...body } = settings;
   void hidden; // read-only (ADR 0033 section 9)
+  void dayCheckAt; // read-only (ADR 0035 section 11.7)
+  void reachesDevice;
   void suggestedWeighCadence;
   void pausedUntil;
   void weighDays; // read-only echo (ADR 0031 A6): edited on the coach profile
   return call<NotificationSettings>("PUT", "/api/notifications/settings", body);
 };
+/** The wait for the answer to the reminder question (ADR 0035 section 11.12): out of time = failed. */
+export const DAY_CHECK_TIMEOUT_MS = 15_000;
+/**
+ * `PUT /api/notifications/day-check` (ADR 0035 section 11.7): the answer to the reminder question, `true` = yes, `false` = no. 200 the notification
+ * settings | 401 | 400 INVALID_PARAMETER | 400 INVALID_NOTIFICATION_SETTINGS (`field: on`). A plain call, no consent check.
+ */
+export const putDayCheck = (on: boolean) => call<NotificationSettings>("PUT", "/api/notifications/day-check", { on }, DAY_CHECK_TIMEOUT_MS);
 /** `until` "morning" = the next end of quiet hours, "7d" = seven days, null = resume. */
 export const postNotificationPause = (until: "morning" | "7d" | null) => call<NotificationSettings>("POST", "/api/notifications/pause", { until });
 export const getNotificationDevices = () => call<NotificationDevice[]>("GET", "/api/notifications/devices");

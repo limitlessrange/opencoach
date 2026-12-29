@@ -1,7 +1,5 @@
 package dev.opencoach.mobile.ui.screens.strength
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +11,18 @@ import androidx.compose.foundation.layout.widthIn
 import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import dev.opencoach.mobile.api.AdviceKind
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.StrengthAdvice
@@ -46,6 +48,15 @@ import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.screens.coach.BodyForYouSection
 import dev.opencoach.mobile.ui.components.FailedRetry
+import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.GcListItem
+import dev.opencoach.mobile.api.DecidedAdvice
+import dev.opencoach.mobile.ui.i18n.redesign
+import dev.opencoach.mobile.ui.screens.settings.SavedFocus
+import dev.opencoach.mobile.ui.screens.settings.savedFocus
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.inShape
 
@@ -68,6 +79,16 @@ fun StrengthScreen(
     // ADR 0016: "Voor je lichaam" lists the open spots; read again on every visit.
     LaunchedEffect(body) { body?.suggestions?.reload() }
     val state by store.overview.state.collectAsState()
+    // A wish of "Terugzetten" that no suggestion took ends with the page; an answer that comes after it asks nothing.
+    val here = remember { booleanArrayOf(true) }
+    DisposableEffect(Unit) {
+        here[0] = true
+        onDispose {
+            here[0] = false
+            if (SavedFocus.wanted.value?.startsWith(ADVICE_FOCUS) == true) SavedFocus.drop()
+        }
+    }
+    val focusAdvice = { id: String -> if (here[0]) SavedFocus.wanted.value = adviceFocusKey(id) }
     Page(maxWidth = 760.dp) {
         BackLink("‹ ${lang.dict.common.nav.workouts}", onBack)
         // v4 lede: with data the page leads with the answer (same words as the web); the description only while unknown.
@@ -81,13 +102,14 @@ fun StrengthScreen(
             is LoadState.Error -> ErrorState(lang.dict.v2.errorTitle, s.error.message(lang), lang.dict.v2.retry, store.overview::reload, null, null)
             is LoadState.Data -> {
                 val o = s.value
-                if (o.advice.isEmpty() && o.exercises.isEmpty()) {
+                if (o.advice.isEmpty() && o.exercises.isEmpty() && o.decided.isEmpty()) {
                     EmptyState(t.emptyTitle, t.emptySentence)
                     if (body != null) BodyForYouSection(body, onOpenSpot)
                 } else {
                     Column {
                         SectionHeader(t.adviceHeading)
                         if (o.advice.isEmpty()) Panel { Text(t.noAdvice, style = Gc.type.body, color = Gc.colors.ink2) } else AdviceList(store, o.advice)
+                        if (o.decided.isNotEmpty()) DecidedSection(store, o.decided, focusAdvice)
                     }
                     // ADR 0015 K17 (B19): the pinned lifts above the list, only when something is pinned; they are not repeated below.
                     val pinned = StrengthText.pinned(o)
@@ -130,6 +152,55 @@ internal fun AdviceList(store: StrengthStore, advice: List<StrengthAdvice>) {
     }
 }
 
+/**
+ * ADR 0015, amendment 2026-12-26: "Gedaan of genegeerd (n)", closed every time the page opens; each block offers only "Terugzetten", and the
+ * suggestion that is open again takes the focus.
+ */
+@Composable
+private fun DecidedSection(store: StrengthStore, decided: List<DecidedAdvice>, focusAdvice: (String) -> Unit) {
+    val lang = LocalLang.current
+    val t = lang.strength
+    val c = Gc.colors
+    val failed by store.putBackFailed.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    val state = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
+    Column(Modifier.padding(top = Gc.spacing.s12)) {
+        Panel(padding = false) {
+            GcListItem(
+                t.decidedToggle(decided.size), Modifier.padding(horizontal = Gc.spacing.s16).testTag(DECIDED_TOGGLE_TAG), onClick = { open = !open },
+                disclosure = open, stateDescription = state, spoken = t.decidedToggleSpoken(decided.size),
+            )
+            if (open) decided.forEach { d ->
+                val a = d.advice
+                val m = remember(a, lang) { StrengthText.advice(a, lang) }
+                val status = StrengthText.decidedStatus(d, lang)
+                val putBack = { store.putBack(a.id) { focusAdvice(a.id) } }
+                Hairline(Modifier.padding(start = Gc.spacing.s16))
+                Column(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s12)) {
+                    Column(Modifier.spokenOnce(listOf(m.spoken, status).filter { it.isNotEmpty() }.joinToString(". "))) {
+                        Text(m.head, style = Gc.type.subhead, color = c.ink2)
+                        Text(m.change, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.padding(top = 2.dp))
+                        if (m.why.isNotEmpty()) Text(m.why, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
+                        if (status.isNotEmpty()) Text(status, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    // The same text verb as "Negeren", at every text size.
+                    TextAction(
+                        t.putBack, putBack, style = if (Gc.a11y.accessibilitySize) Gc.type.subheadRegular.inShape() else Gc.type.subheadRegular,
+                        flush = true, modifier = Modifier.testTag(PUT_BACK_TAG + a.id), spoken = t.putBackFor(StrengthText.label(a, lang)),
+                    )
+                    if (a.id in failed) {
+                        FailedRetry(t.notSaved, Modifier.padding(top = 2.dp), polite = false) { flush -> TextAction(t.retry, putBack, style = Gc.type.footnoteStrong, flush = flush) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val ADVICE_FOCUS = "advice:"
+
+private fun adviceFocusKey(id: String) = ADVICE_FOCUS + id
+
 @Composable
 internal fun AdviceBlock(a: StrengthAdvice, failed: Boolean, onDone: () -> Unit, onDismiss: () -> Unit, onRetry: () -> Unit) {
     val lang = LocalLang.current
@@ -137,18 +208,25 @@ internal fun AdviceBlock(a: StrengthAdvice, failed: Boolean, onDone: () -> Unit,
     val c = Gc.colors
     val m = remember(a, lang) { StrengthText.advice(a, lang) }
     Column(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s12)) {
-        Column(Modifier.spokenOnce(m.spoken)) {
+        // Put back ([DecidedSection]): this suggestion's lines take the focus.
+        Column(Modifier.savedFocus(adviceFocusKey(a.id), own = true).testTag(ADVICE_LINES_TAG + a.id).spokenOnce(m.spoken)) {
             Text(m.head, style = Gc.type.subhead, color = c.ink2)
             Text(m.change, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.padding(top = 2.dp))
             if (m.why.isNotEmpty()) Text(m.why, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
         }
+        // #202.3: a workout is changed in Garmin Connect, not "done" there.
+        val changed = a.kind == AdviceKind.UPDATE_WORKOUT
+        val verb = if (changed) t.updated else t.done
+        val verbSpoken = if (changed) t.updatedFor(a.workoutName) else null
+        // Gedaan / Aangepast is the app's Secondary button (a capsule, never ink-filled, D6).
+        val done: @Composable () -> Unit = { GcButton(verb, onDone, Modifier.widthIn(min = 96.dp), kind = ActionKind.Secondary, spoken = verbSpoken) }
         // At an accessibility size the two buttons stand under each other, on the left edge (#327).
         if (Gc.a11y.accessibilitySize) Column(Modifier.padding(top = Gc.spacing.s12), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-            OutlineAction(t.done, onDone)
+            done()
             // "Negeren" is the word of a button too: at most the button size ("Gedaan" is 40 in its outline), and it starts at the edge, not 12 in.
             TextAction(t.dismiss, onDismiss, style = Gc.type.subheadRegular.inShape(), flush = true)
         } else Row(Modifier.padding(top = Gc.spacing.s12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-            OutlineAction(t.done, onDone)
+            done()
             TextAction(t.dismiss, onDismiss)
         }
         if (failed) {
@@ -157,29 +235,30 @@ internal fun AdviceBlock(a: StrengthAdvice, failed: Boolean, onDone: () -> Unit,
     }
 }
 
-/** Gedaan: ink text on an `edge` outline, at least 44 pt (never ink-filled, D6). */
+/** Negeren / Opnieuw: accent-text text, 44 pt target, no fill (#220; `system.md` §2.7). A destructive verb passes `ink`. */
 @Composable
-private fun OutlineAction(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier.heightIn(min = Gc.spacing.target).widthIn(min = 96.dp).clip(Gc.shapes.control).border(BorderStroke(1.dp, Gc.colors.edge), Gc.shapes.control)
-            .gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onClick).padding(horizontal = Gc.spacing.s16),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = Gc.type.subhead.inShape(), color = Gc.colors.ink) }
-}
-
-/** Negeren / Opnieuw: ink text, 44 pt target, no fill. */
-@Composable
-internal fun TextAction(text: String, onClick: () -> Unit, style: androidx.compose.ui.text.TextStyle = Gc.type.subheadRegular, flush: Boolean = false) {
+internal fun TextAction(
+    text: String, onClick: () -> Unit, style: androidx.compose.ui.text.TextStyle = Gc.type.subheadRegular, flush: Boolean = false,
+    color: androidx.compose.ui.graphics.Color = dev.opencoach.mobile.ui.components.verbColor(), modifier: Modifier = Modifier,
+    /** The button's name when the word alone does not say which row it acts on; the word is then silent. */
+    spoken: String? = null,
+) {
     // [flush]: the word starts at the edge of the column it stands in (under a name, or under another button), the 44 pt height stays.
     Box(
-        Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onClick).padding(horizontal = if (flush) 0.dp else Gc.spacing.s12),
+        modifier.heightIn(min = Gc.spacing.target).then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
+            .gcClickable(role = Role.Button, onClick = onClick).padding(horizontal = if (flush) 0.dp else Gc.spacing.s12),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = style, color = Gc.colors.ink) }
+    ) { Text(text, style = style.copy(fontWeight = FontWeight(600)), color = color, modifier = if (spoken != null) Modifier.clearAndSetSemantics { } else Modifier) }
 }
 
 /** Test tag of the Vastgezet section and of one pinned row (`strength.pinned.<key>`). */
 const val PINNED_TAG = "strength.pinned"
 const val PINNED_ROW_TAG = "strength.pinned."
+
+/** Test tags of the decided suggestions (#252) and of an open suggestion's lines. */
+const val DECIDED_TOGGLE_TAG = "strength.decided.toggle"
+const val PUT_BACK_TAG = "strength.decided.putBack."
+const val ADVICE_LINES_TAG = "strength.advice."
 
 /**
  * A pinned exercise (K17): name, "geschat max 92 kg", the best set of the last sessions oldest to newest, ›. A separator never starts a

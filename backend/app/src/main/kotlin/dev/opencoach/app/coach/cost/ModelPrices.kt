@@ -77,9 +77,19 @@ object ModelPrices {
      * longest key wins.
      */
     fun lookup(model: String, on: LocalDate): Price? {
-        val id = normalise(model)
-        val key = TABLE.map { it.key }.distinct().filter { matches(id, it) }.maxByOrNull { it.length } ?: return null
+        val key = key(model) ?: return null
         return TABLE.filter { it.key == key && (it.from == null || !it.from.isAfter(on)) }.maxWith(compareBy { it.from ?: LocalDate.MIN }).price
+    }
+
+    /** The day of the first row of [model]'s table key that starts after [after] (ADR 0043 section 5, #225); null without such a row or key. */
+    fun nextChange(model: String, after: LocalDate): LocalDate? {
+        val key = key(model) ?: return null
+        return TABLE.filter { it.key == key }.mapNotNull { it.from }.filter { it.isAfter(after) }.minOrNull()
+    }
+
+    private fun key(model: String): String? {
+        val id = normalise(model)
+        return TABLE.map { it.key }.distinct().filter { matches(id, it) }.maxByOrNull { it.length }
     }
 
     private fun matches(id: String, key: String): Boolean {

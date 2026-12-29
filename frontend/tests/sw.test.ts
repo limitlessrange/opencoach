@@ -89,6 +89,7 @@ describe("sw.js notificationclick", () => {
       ["javascript:alert(1)", "https://coach.example/"],
       ["https://coach.example.evil.example/", "https://coach.example/"],
       ["/workouts/7?feel=1", "https://coach.example/workouts/7?feel=1"],
+      ["/energie?check=1", "https://coach.example/energie?check=1"], // the evening reminder (ADR 0035 section 11.5, 11.13): the address is loaded in full
       ["https://coach.example/week?x=1#frag", "https://coach.example/week?x=1"],
     ])("%s opens %s", async (url, expected) => {
       const { handlers, openWindow } = load();

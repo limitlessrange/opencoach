@@ -214,7 +214,7 @@ export function FeelBlock({ activityId, localDate, initial, focus, onSaved }: { 
             ) : (
               <button
                 type="button"
-                className="wk-textbtn fl-delete"
+                className="wk-textbtn wk-del fl-delete"
                 disabled={busy !== null}
                 aria-busy={busy === "delete"}
                 onClick={() => (feel.note ? setConfirming(true) : void remove())}

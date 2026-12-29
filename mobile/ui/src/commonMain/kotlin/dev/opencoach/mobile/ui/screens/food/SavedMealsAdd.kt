@@ -47,6 +47,8 @@ import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.text.SavedMealText
 import dev.opencoach.mobile.text.known
 import dev.opencoach.mobile.ui.LocalLang
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcSearchField
 import dev.opencoach.mobile.ui.components.Hairline
@@ -113,13 +115,14 @@ internal fun MealsDoor(add: FoodAddStore) {
     }
     // A back from the list lands here: the docked panel has no bar to move focus (review S6).
     val ask by add.meals.focusAsk.collectAsState()
-    val doorFocus = remember { FocusRequester() }
+    val doorFocus = remember { ClickFocus() }
+    val behind = LocalBehindSheet.current
     LaunchedEffect(ask?.seq) {
         val a = ask
-        if (a?.target == MealFocusTarget.DOOR) { withFrameNanos { }; runCatching { doorFocus.requestFocus() }; add.meals.focusTaken(a.seq) }
+        if (!behind && a?.target == MealFocusTarget.DOOR) { withFrameNanos { }; runCatching { doorFocus.request() }; add.meals.focusTaken(a.seq) }
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).focusRequester(doorFocus).gcClickable(role = Role.Button) { add.meals.openList() }
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickFocus(doorFocus).gcClickable(role = Role.Button) { add.meals.openList() }
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; testTag = MealTags.DOOR },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -263,11 +266,11 @@ fun SavedMealsList(add: FoodAddStore, food: FoodStore, inline: Boolean) {
         if (view.noMatch) Polite(FoodText.w(lang, "food.search.none", "q" to filter), Modifier.testTag(MealTags.NO_MATCH))
         Column {
             view.rows.forEach { meal ->
-                val rowFocus = remember(meal.id) { FocusRequester() }
+                val rowFocus = remember(meal.id) { ClickFocus() }
                 LaunchedEffect(ask?.seq) {
                     // One frame later: the page that just left (its focused node is removed in this frame) must not take the focus back.
                     val a = ask
-                    if (inline && a?.target == MealFocusTarget.LIST_ROW && a.mealId == meal.id) { withFrameNanos { }; runCatching { rowFocus.requestFocus() }; flow.focusTaken(a.seq) }
+                    if (inline && a?.target == MealFocusTarget.LIST_ROW && a.mealId == meal.id) { withFrameNanos { }; runCatching { rowFocus.request() }; flow.focusTaken(a.seq) }
                 }
                 RecentRow(
                     meal.name, SavedMealText.rowLine(meal, lang), SavedMealText.rowSpoken(meal, lang),
@@ -291,13 +294,14 @@ internal fun MealsSearchGroup(add: FoodAddStore, query: String) {
     if (rows.isEmpty()) return
     // A back from a meal opened here returns to this row (docked: no bar moves focus; review S6).
     val ask by add.meals.focusAsk.collectAsState()
+    val behind = LocalBehindSheet.current
     Column(Modifier.fillMaxWidth().testTag(MealTags.GROUP)) {
         Text(lang.food["food.meals.title"], style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp).semantics { heading() })
         rows.forEach { m ->
-            val rowFocus = remember(m.id) { FocusRequester() }
+            val rowFocus = remember(m.id) { ClickFocus() }
             LaunchedEffect(ask?.seq) {
                 val a = ask
-                if (a?.target == MealFocusTarget.FOUND_ROW && a.mealId == m.id) { withFrameNanos { }; runCatching { rowFocus.requestFocus() }; add.meals.focusTaken(a.seq) }
+                if (!behind && a?.target == MealFocusTarget.FOUND_ROW && a.mealId == m.id) { withFrameNanos { }; runCatching { rowFocus.request() }; add.meals.focusTaken(a.seq) }
             }
             PickRow(m.name, SavedMealText.rowLine(m, lang), SavedMealText.rowSpoken(m, lang), MealTags.found(m.id), rowFocus) { add.meals.openMeal(m.id, MealFrom.SEARCH) }
         }

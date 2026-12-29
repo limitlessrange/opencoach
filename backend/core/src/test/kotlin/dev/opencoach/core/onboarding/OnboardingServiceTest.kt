@@ -89,4 +89,19 @@ class OnboardingServiceTest {
         assertThat(world.functions.rows.getValue(TEST_USER).active).isEqualTo(ActiveFunctions.ALL_ON)
         assertThat(world.functions.rows.getValue(TEST_USER).defaultsFrom).isEqualTo(DefaultsFrom.EXISTING)
     }
+
+    /** Issue 279: the bootstrap calls it at every start, also while the owner is in the flow or has finished it their own way. */
+    @Test
+    fun `markExisting leaves a user that has a row alone`() {
+        val halfway = service.saveStep(TEST_USER, OnboardingStep.WELCOME)
+        service.markExisting(TEST_USER)
+        assertThat(service.view(TEST_USER)).isEqualTo(halfway)
+        assertThat(world.functions.rows[TEST_USER]).describedAs("no switches fixed behind the person's back").isNull()
+
+        val done = service.finish(TEST_USER, CompletedVia.LATER)
+        val switches = world.functions.rows[TEST_USER]
+        service.markExisting(TEST_USER)
+        assertThat(service.view(TEST_USER)).isEqualTo(done)
+        assertThat(world.functions.rows[TEST_USER]).isEqualTo(switches)
+    }
 }

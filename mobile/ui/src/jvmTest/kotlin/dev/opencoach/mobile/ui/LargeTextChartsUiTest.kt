@@ -91,7 +91,6 @@ class LargeTextChartsUiTest {
             assertTrue(place.top >= value.bottom - 1f, "$w: the place ($place) stands under the number ($value)")
             // The line is the width less the page's 16 and the panel's 16 on both sides; the name has all of it but its mark and the 8 before the name.
             assertTrue(name.width >= (w - 64f) * 0.7f, "$w: the name is as wide as the line: ${name.width} of ${w - 64f}")
-            shoot("nights-ax5-$w")
         }
     }
 

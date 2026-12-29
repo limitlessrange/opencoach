@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 // Mirrors of ADR 0034 section 9 "The day", "Log and check" and "Insights" (batch E11b, native parity with the web's E8b and E10). Same rules as
 // Dto.kt: unknown fields are ignored, an unknown code decodes to UNKNOWN (each enum names the safe reading), nullable = the API may send null,
@@ -82,6 +84,8 @@ data class EnergyMoment(
     val at: String,
     val minutes: Int? = null,
     @SerialName("effect") val effectRaw: JsonElement? = NOT_SAID,
+    /** The moment is the answer to a question about a moment that stood out (section 20.6); an older server does not say it. */
+    val asked: Boolean = false,
 ) {
     val effect: MomentEffect
         get() {
@@ -111,8 +115,26 @@ data class EnergyMomentSaved(
     val at: String,
     val minutes: Int? = null,
     val date: String,
+    val asked: Boolean = false,
 ) {
-    fun moment(): EnergyMoment = EnergyMoment(id, category, ownCategory, at, minutes)
+    fun moment(): EnergyMoment = EnergyMoment(id, category, ownCategory, at, minutes, asked = asked)
+}
+
+/** Why a moment stood out (section 20.1). UNKNOWN: a question of a newer server, which the screen leaves out. */
+@Serializable(with = EnergyQuestionKind.S::class)
+enum class EnergyQuestionKind { DOWN, UP, NAP, REST, STRESS, UNKNOWN; object S : LenientEnumSerializer<EnergyQuestionKind>("EnergyQuestionKind", entries, UNKNOWN) }
+
+/** One open question of the day (section 20.9): [before] and [after] are the battery's levels, null when the kind has none. Health data: the toString is redacted. */
+@Serializable
+data class EnergyQuestion(
+    val id: String,
+    val kind: EnergyQuestionKind,
+    val start: String,
+    val end: String,
+    val before: Int? = null,
+    val after: Int? = null,
+) {
+    override fun toString(): String = "EnergyQuestion(redacted)"
 }
 
 /** The body of a moment's PUT (all four keys always sent, nulls included, as the web does). */
@@ -144,7 +166,7 @@ data class EnergyCheck(val level: Int, val overLimit: Boolean? = null, val answe
 @Serializable(with = BatteryPart.S::class)
 enum class BatteryPart { BODY, FEELING, MIND, UNKNOWN; object S : LenientEnumSerializer<BatteryPart>("BatteryPart", entries, UNKNOWN) }
 
-/** One statement of the date (ADR 0035 section 5.3): `key` is stable; `answer` 0-4 or null (not answered). The server sends the date's nine in screen order. */
+/** One statement of the date (ADR 0035 section 5.3): `key` is stable; `answer` 0-4 or null (not answered). The server sends the date's statements in screen order (nine; a client never counts on that number). */
 @Serializable
 data class BatteryItem(val key: String, val battery: BatteryPart = BatteryPart.UNKNOWN, val anchor: Boolean = false, val answer: Int?)
 
@@ -170,14 +192,42 @@ data class Batteries(
     val scores: BatteryScores,
     val overLimit: Boolean? = null,
     val answered: Int = 0,
-    val total: Int = 10,
+    val total: Int = items.size + 1,
     val complete: Boolean,
     val updatedAt: String? = null,
+    /** Something small at a very low score (ADR 0035 section 12.5): absent = null = no block; a part, state or number the app does not know is null as well, never a failed day. */
+    @Serializable(with = LenientExercise::class) val exercise: BatteryExercise? = null,
 ) {
     /** The contract check of the web's `parseBatteries`: items present, every part known, every answer 0-4 or null. */
     val valid: Boolean get() = items.isNotEmpty() && items.all { it.battery != BatteryPart.UNKNOWN && (it.answer == null || it.answer in 0..4) }
 
     override fun toString(): String = "Batteries(redacted)"
+}
+
+/** What the person did with the offer (ADR 0035 section 12.6). UNKNOWN: no block. */
+@Serializable(with = ExerciseState.S::class)
+enum class ExerciseState { OFFERED, OPENED, NOT_NOW, NEVER, UNKNOWN; object S : LenientEnumSerializer<ExerciseState>("ExerciseState", entries, UNKNOWN) }
+
+/** `batteries.exercise` (ADR 0035 section 12.5): the part it is for, its number 1-4 and its state. Health data: the toString is redacted. */
+@Serializable
+data class BatteryExercise(val part: BatteryPart = BatteryPart.UNKNOWN, val number: Int = 0, val state: ExerciseState = ExerciseState.UNKNOWN) {
+    val known: Boolean get() = part != BatteryPart.UNKNOWN && state != ExerciseState.UNKNOWN && number in 1..4
+
+    override fun toString(): String = "BatteryExercise(redacted)"
+}
+
+/** `exercise`: anything the app cannot draw (not an object, an unknown part or state, a number outside 1-4) reads as null, so the day and its card stay. */
+object LenientExercise : KSerializer<BatteryExercise?> {
+    private val inner = JsonElement.serializer()
+    override val descriptor: SerialDescriptor = inner.descriptor
+    override fun deserialize(decoder: Decoder): BatteryExercise? {
+        val element = decoder.decodeSerializableValue(inner)
+        if (element !is JsonObject) return null
+        return runCatching { ApiJson.decodeFromJsonElement(BatteryExercise.serializer(), element) }.getOrNull()?.takeIf { it.known }
+    }
+    override fun serialize(encoder: Encoder, value: BatteryExercise?) {
+        if (value == null) encoder.encodeSerializableValue(inner, JsonNull) else encoder.encodeSerializableValue(BatteryExercise.serializer(), value)
+    }
 }
 
 /**
@@ -230,6 +280,33 @@ data class OutlookSignal(val key: OutlookSignalKey, val cmp: EnergyComparison? =
 @Serializable
 data class OutlookLikeToday(val days: Int, val lowestMedian: Int, val lowestAtMedian: String)
 
+/** ADR 0034 section 22: when the person probably drops below their limit today; [at] = local "HH:mm", null = within the hour. Health data: redacted. */
+@Serializable
+data class LookAhead(val at: String? = null) {
+    override fun toString(): String = "LookAhead(redacted)"
+}
+
+/**
+ * The day's `lookAhead`: `{ "at": "HH:mm" }`, `{ "at": null }` (within the hour) or null (nothing). An absent key (an older server) is null by the
+ * property's default; a value that is not an object, or whose `at` is not a clock time, reads as null so the day still shows.
+ */
+object LenientLookAhead : KSerializer<LookAhead?> {
+    private val inner = JsonElement.serializer()
+    private val clock = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    override val descriptor: SerialDescriptor = inner.descriptor
+    override fun deserialize(decoder: Decoder): LookAhead? {
+        val element = decoder.decodeSerializableValue(inner)
+        if (element !is JsonObject) return null
+        val at = element["at"] ?: return null
+        if (at is JsonNull) return LookAhead(null)
+        val text = (at as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        return if (clock.matches(text)) LookAhead(text) else null
+    }
+    override fun serialize(encoder: Encoder, value: LookAhead?) {
+        if (value == null) encoder.encodeSerializableValue(inner, JsonNull) else encoder.encodeSerializableValue(LookAhead.serializer(), value)
+    }
+}
+
 /** The morning outlook (section 10.1): three words and no score; `level` only when READY. */
 @Serializable
 data class EnergyOutlook(
@@ -260,8 +337,14 @@ data class EnergyDay(
     val heartRateMedication: Boolean? = null,
     val greyed: List<String> = emptyList(),
     val outlook: EnergyOutlook? = null,
+    /** ADR 0034 section 22: null = nothing to say (also an older server and a broken value). Use [dev.opencoach.mobile.text.EnergyShown.lookAhead] before drawing. */
+    @Serializable(with = LenientLookAhead::class) val lookAhead: LookAhead? = null,
     /** The daily check of the date (ADR 0035): null = no card (an old day with only the old answer, an older server, a broken object). */
     @Serializable(with = LenientBatteries::class) val batteries: Batteries? = null,
+    /** The open questions of the date (section 20.9), two at most; null = an older server, which sends none (no dots then). Use [EnergyQuestions.usable] before drawing. */
+    @Serializable(with = LenientQuestions::class) val questions: List<EnergyQuestion>? = null,
+    /** ADR 0035 section 11.7: "HH:mm" of the evening reminder; present only when there is a question to ask (today, `batteries` there, no answer yet). Absent = nothing to ask (also an older server). */
+    val askReminderAt: String? = null,
 ) {
     override fun toString(): String = "EnergyDay(redacted)"
 }
@@ -306,15 +389,131 @@ data class EnergyProgress(val item: EnergyItem, val sampleSize: Int = 0)
 @Serializable
 data class EnergyItemEffect(val item: EnergyItem, val extraMean: Int, val n: Int)
 
+/** ADR 0034 19.5: over how many weeks the page looks and the days logged in them. */
+@Serializable
+data class EnergyLookback(val weeks: Int, val loggingDays: Int)
+
+/** An item done often enough where no clear difference shows (ADR 0034 19.5). */
+@Serializable
+data class EnergyUnclear(val item: EnergyItem)
+
+/** `lookback`: absent or malformed (not an object, a missing or wrong-typed key, weeks under 1, days under 0) reads as null: the old server's 8 weeks. */
+object LenientLookback : KSerializer<EnergyLookback?> {
+    private val inner = JsonElement.serializer()
+    override val descriptor: SerialDescriptor = inner.descriptor
+    override fun deserialize(decoder: Decoder): EnergyLookback? {
+        val element = decoder.decodeSerializableValue(inner)
+        if (element !is JsonObject) return null
+        return runCatching { ApiJson.decodeFromJsonElement(EnergyLookback.serializer(), element) }.getOrNull()?.takeIf { it.weeks >= 1 && it.loggingDays >= 0 }
+    }
+    override fun serialize(encoder: Encoder, value: EnergyLookback?) {
+        if (value == null) encoder.encodeSerializableValue(inner, JsonNull) else encoder.encodeSerializableValue(EnergyLookback.serializer(), value)
+    }
+}
+
+/** `unclear`: a row that breaks the contract is left out, the others stay; not an array reads as empty (an old server sends none). */
+object LenientUnclear : KSerializer<List<EnergyUnclear>> {
+    private val inner = JsonElement.serializer()
+    override val descriptor: SerialDescriptor = inner.descriptor
+    override fun deserialize(decoder: Decoder): List<EnergyUnclear> {
+        val element = decoder.decodeSerializableValue(inner)
+        if (element !is JsonArray) return emptyList()
+        return element.mapNotNull { row -> runCatching { ApiJson.decodeFromJsonElement(EnergyUnclear.serializer(), row) }.getOrNull() }
+    }
+    override fun serialize(encoder: Encoder, value: List<EnergyUnclear>) {
+        encoder.encodeSerializableValue(kotlinx.serialization.builtins.ListSerializer(EnergyUnclear.serializer()), value)
+    }
+}
+
+/**
+ * `questions` of a day (ADR 0034 section 20.14 "A broken question"): an entry that breaks the contract (no `start`, a level that is no whole number)
+ * is left out and the others stay; absent or not an array reads as null (an older server); `[]` stays empty. The day never fails because of a question.
+ */
+object LenientQuestions : KSerializer<List<EnergyQuestion>?> {
+    private val inner = JsonElement.serializer()
+    override val descriptor: SerialDescriptor = inner.descriptor
+    override fun deserialize(decoder: Decoder): List<EnergyQuestion>? {
+        val element = decoder.decodeSerializableValue(inner)
+        if (element !is JsonArray) return null
+        return element.mapNotNull { row -> runCatching { ApiJson.decodeFromJsonElement(EnergyQuestion.serializer(), row) }.getOrNull() }
+    }
+    override fun serialize(encoder: Encoder, value: List<EnergyQuestion>?) {
+        if (value == null) encoder.encodeSerializableValue(inner, JsonNull)
+        else encoder.encodeSerializableValue(kotlinx.serialization.builtins.ListSerializer(EnergyQuestion.serializer()), value)
+    }
+}
+
+// ---- "Je horloge en wat jij invulde" (ADR 0034 section 21, issue #353) ----
+
+/** What the watch measured, compared with the scores of the person: the four values of section 21.1. UNKNOWN = a value this app has no word for (dropped when shown). */
+@Serializable(with = MeasuredValue.S::class)
+enum class MeasuredValue { SLEEP, WAKE, STRESS, LOWEST, UNKNOWN; object S : LenientEnumSerializer<MeasuredValue>("MeasuredValue", entries, UNKNOWN) }
+
+/** The score's direction on the days the sentence names (section 21.6). UNKNOWN = dropped when shown. */
+@Serializable(with = MeasuredDirection.S::class)
+enum class MeasuredDirection { LOWER, HIGHER, UNKNOWN; object S : LenientEnumSerializer<MeasuredDirection>("MeasuredDirection", entries, UNKNOWN) }
+
+/** One card: the value, the part of the daily check it goes with, the direction and the sizes of the two groups. Health data: redacted. */
+@Serializable
+data class EnergyMeasuredCard(val value: MeasuredValue, val part: BatteryPart, val direction: MeasuredDirection, val lowDays: Int, val highDays: Int) {
+    override fun toString(): String = "EnergyMeasuredCard(redacted)"
+}
+
+/** `measured` of `GET /api/energy/patterns` (section 21.9). Health data: redacted. */
+@Serializable
+data class EnergyMeasured(
+    val neededDays: Int,
+    val days: Int,
+    val excluded: List<MeasuredValue> = emptyList(),
+    val cards: List<EnergyMeasuredCard> = emptyList(),
+    val unclear: List<MeasuredValue> = emptyList(),
+) {
+    override fun toString(): String = "EnergyMeasured(redacted)"
+}
+
+/**
+ * `measured`: absent, null, not an object, or a `neededDays` under 1 or `days` under 0 (or not a whole number) reads as null: the part is not drawn and the page
+ * looks as before. A list that is not an array reads as empty; a card or a name that breaks the contract is left out and the others stay.
+ */
+object LenientMeasured : KSerializer<EnergyMeasured?> {
+    private val inner = JsonElement.serializer()
+    override val descriptor: SerialDescriptor = inner.descriptor
+    private fun <T> rows(element: JsonElement?, one: (JsonElement) -> T): List<T> =
+        (element as? JsonArray)?.mapNotNull { runCatching { one(it) }.getOrNull() } ?: emptyList()
+    /** A JSON number that is a whole number; a string "30" is not one. */
+    private fun whole(element: JsonElement?): Int? = (element as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+    override fun deserialize(decoder: Decoder): EnergyMeasured? {
+        val element = decoder.decodeSerializableValue(inner)
+        if (element !is JsonObject) return null
+        val needed = whole(element["neededDays"]) ?: return null
+        val days = whole(element["days"]) ?: return null
+        if (needed < 1 || days < 0) return null
+        return EnergyMeasured(
+            neededDays = needed,
+            days = days,
+            excluded = rows(element["excluded"]) { ApiJson.decodeFromJsonElement(MeasuredValue.serializer(), it) },
+            cards = rows(element["cards"]) { ApiJson.decodeFromJsonElement(EnergyMeasuredCard.serializer(), it) },
+            unclear = rows(element["unclear"]) { ApiJson.decodeFromJsonElement(MeasuredValue.serializer(), it) },
+        )
+    }
+    override fun serialize(encoder: Encoder, value: EnergyMeasured?) {
+        if (value == null) encoder.encodeSerializableValue(inner, JsonNull) else encoder.encodeSerializableValue(EnergyMeasured.serializer(), value)
+    }
+}
+
 /** `GET /api/energy/patterns`. */
 @Serializable
 data class EnergyPatterns(
     val state: PatternsState,
     val loggingDays: Int = 0,
     val since: String? = null,
+    @Serializable(with = LenientLookback::class) val lookback: EnergyLookback? = null,
     val cards: List<EnergyPatternCard> = emptyList(),
     val progress: List<EnergyProgress> = emptyList(),
+    @Serializable(with = LenientUnclear::class) val unclear: List<EnergyUnclear> = emptyList(),
     val momentEffects: List<EnergyItemEffect> = emptyList(),
+    /** ADR 0034 section 21.9: null = the part is not there (an older server, a broken object). Use `MeasuredShown.view` before drawing. */
+    @Serializable(with = LenientMeasured::class) val measured: EnergyMeasured? = null,
 ) {
     override fun toString(): String = "EnergyPatterns(redacted)"
 }

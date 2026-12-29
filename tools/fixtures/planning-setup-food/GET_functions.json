@@ -1,0 +1,1 @@
+{ "$extends": "planning-ask/GET_functions.json", "$merge": { "food": { "on": true, "why": null }, "onCount": 2, "onCountAll": 2, "coachOff": [ "WEIGHT" ] } }

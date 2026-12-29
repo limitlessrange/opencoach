@@ -1,0 +1,93 @@
+{
+  "state" : "OK",
+  "loggingDays" : 30,
+  "since" : "2026-09-14",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 59
+  },
+  "cards" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "status" : "OK",
+    "strength" : "CLEAR",
+    "headline" : {
+      "metric" : "LOWEST_SAME",
+      "delta" : -6.8,
+      "effectSd" : -3.5,
+      "valence" : "WORSE"
+    },
+    "sampleSize" : 8,
+    "withDays" : 8,
+    "withoutDays" : 23
+  } ],
+  "progress" : [ {
+    "item" : {
+      "kind" : "OWN",
+      "code" : null,
+      "ownCategory" : 1,
+      "name" : "Wandelen"
+    },
+    "sampleSize" : 4
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "NAP",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "sampleSize" : 3
+  } ],
+  "unclear" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "GROCERIES",
+      "ownCategory" : null,
+      "name" : null
+    }
+  }, {
+    "item" : {
+      "kind" : "OWN",
+      "code" : null,
+      "ownCategory" : 2,
+      "name" : "Hardlopen"
+    }
+  }, {
+    "item" : {
+      "kind" : "GARMIN",
+      "code" : "GARMIN_NAP",
+      "ownCategory" : null,
+      "name" : null
+    }
+  } ],
+  "momentEffects" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "extraMean" : -6,
+    "n" : 8
+  }, {
+    "item" : {
+      "kind" : "OWN",
+      "code" : null,
+      "ownCategory" : 2,
+      "name" : "Hardlopen"
+    },
+    "extraMean" : -4,
+    "n" : 6
+  } ],
+  "measured" : {
+    "neededDays" : 30,
+    "days" : 0,
+    "excluded" : [ ],
+    "cards" : [ ],
+    "unclear" : [ ]
+  }
+}

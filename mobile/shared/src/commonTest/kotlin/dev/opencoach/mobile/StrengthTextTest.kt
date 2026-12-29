@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class StrengthTextTest {
     private val overview = ApiJson.decodeFromString<StrengthOverview>(Fixtures.adrStrengthOverview)
@@ -65,6 +66,41 @@ class StrengthTextTest {
         assertEquals("Je gewichten kloppen met je laatste trainingen." to "", StrengthText.lede(overview.copy(advice = emptyList()), Lang.NL))
         assertNull(StrengthText.lede(overview.copy(advice = emptyList(), exercises = emptyList()), Lang.NL))
         assertEquals(true, StrengthText.plannedSame(detail))
+    }
+
+    /** #202.1: a chart whose first session falls after the range's start says since when, not the whole range. */
+    @Test
+    fun `the period says since the first session where the range starts earlier`() {
+        val late = detail.copy(from = "2026-09-01")
+        val first = detail.sessions.minOf { it.date }
+        assertEquals("Sinds ${dev.opencoach.mobile.format.formatDayShort(first, Lang.NL)}", StrengthText.periodLabel(late, Lang.NL))
+        val whole = detail.copy(from = first)
+        assertEquals(
+            "${dev.opencoach.mobile.format.formatDayShort(first, Lang.NL)} – ${dev.opencoach.mobile.format.formatDayShort(whole.to, Lang.NL)}",
+            StrengthText.periodLabel(whole, Lang.NL),
+        )
+    }
+
+    /** Ruling §12: with "Sinds" under it the axis starts at the first session; a range the sessions fill is left as it is. */
+    @Test
+    fun `the axis starts at the first session when the period says since`() {
+        val first = detail.sessions.minOf { it.date }
+        val late = detail.copy(from = "2000-01-01")
+        assertEquals(0.0, assertNotNull(StrengthText.topChart(late)).points.first().x)
+        assertEquals(0.0, assertNotNull(StrengthText.volumeChart(late)).points.first().x)
+        assertEquals(StrengthText.volumeChart(detail.copy(from = first)), StrengthText.volumeChart(late))
+        // Sessions that began before the range keep the range as the axis.
+        val full = detail.copy(from = first, to = "2100-01-01")
+        assertTrue(assertNotNull(StrengthText.volumeChart(full)).points.last().x < 0.5)
+    }
+
+    /** #202.2: the line's first point carries its value without the unit; a flat line has none. */
+    @Test
+    fun `the start label is the first value without kg and a flat line has none`() {
+        val chart = assertNotNull(StrengthText.topChart(detail))
+        assertEquals(if (chart.first == chart.last) null else StrengthText.kg(chart.first, Lang.NL), StrengthText.startLabel(chart, Lang.NL))
+        assertEquals("18", StrengthText.startLabel(chart.copy(first = 18.0, last = 20.0), Lang.NL))
+        assertNull(StrengthText.startLabel(chart.copy(first = 20.0, last = 20.0), Lang.NL))
     }
 
     @Test

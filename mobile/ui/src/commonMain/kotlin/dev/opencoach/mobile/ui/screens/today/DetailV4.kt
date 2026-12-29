@@ -281,10 +281,10 @@ private fun DomainBar(domain: Domain, onBack: () -> Unit, withBack: Boolean, onS
     val backLabel = t.back(LocalLang.current.dict.common.nav.today)
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (withBack) Box(Modifier.size(44.dp).gcClickable(role = Role.Button, onClick = onBack).spokenOnce(backLabel), contentAlignment = Alignment.CenterStart) {
-            Text("‹", style = Gc.type.title3, color = Gc.colors.ink)
+            dev.opencoach.mobile.ui.components.BackText("‹", style = Gc.type.title3)
         }
         Box(Modifier.weight(1f).testTag(TodayTags.DOMAIN_SWITCHER)) {
-            Segmented(listOf(t.domainPerforming, t.domainRecovery, t.domainSleep), domains.indexOf(domain), { onSwitch(domains[it]) }, minHeight = 32.dp, hug = true)
+            Segmented(listOf(t.domainPerforming, t.domainRecovery, t.domainSleep), domains.indexOf(domain), { onSwitch(domains[it]) }, minHeight = 32.dp, hug = true, startWhenStacked = true)
         }
     }
 }

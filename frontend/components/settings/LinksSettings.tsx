@@ -23,6 +23,7 @@ import { useAdmin } from "@/components/week/useAdmin";
 import { Chevron } from "@/components/ui/Chevron";
 import { SettingsLoadError, SettingsSkeleton } from "./SettingsSkeleton";
 import { useKeyedRead } from "@/components/useKeyedRead";
+import { nb } from "@/lib/food";
 import { fill, type Vars } from "@/lib/planWords";
 import { feedErrorWord, secretsMissingWords, updatedWhen } from "@/lib/planWeek";
 import "@/components/week/week.css";
@@ -173,20 +174,24 @@ export function LinksSettings() {
     }
   }
 
+  // #144: `nb` binds each " · " to the part before it, so no line of a status starts with a dot
   const feedStatus = (f: CalendarFeed) =>
-    f.status === "OK"
-      ? // D69: a device row reads like a feed; stale (the server's flag, never computed here) adds the tail naming the device
-        w("feed.OK", { time: updatedWhen(f.lastFetchedAt) }) + (f.kind === "DEVICE" && f.stale ? ` · ${cw("calendar.device.stale", { label: f.label })}` : "")
-      : f.status === "PENDING" ? w("feed.PENDING") : w("feed.FAILED", { error: feedErrorWord(w, f.errorCode) });
+    nb(
+      f.status === "OK"
+        ? // D69: a device row reads like a feed; stale (the server's flag, never computed here) adds the tail naming the device
+          w("feed.OK", { time: updatedWhen(f.lastFetchedAt) }) + (f.kind === "DEVICE" && f.stale ? ` · ${cw("calendar.device.stale", { label: f.label })}` : "")
+        : f.status === "PENDING" ? w("feed.PENDING") : w("feed.FAILED", { error: feedErrorWord(w, f.errorCode) }),
+    );
 
-  const mealieStatusText =
+  const mealieStatusText = nb(
     mealie.status === "OK"
       ? w("mealie.status.OK", { n: mealie.recipeCount ?? 0, time: updatedWhen(mealie.lastFetchedAt) })
       : mealie.status === "PENDING"
         ? w("mealie.status.PENDING")
         : mealie.errorCode === "RELINK" // R22: the stored token no longer decrypts; NOT_MEALIE and the rest keep FAILED
           ? w("mealie.status.RELINK")
-          : w("mealie.status.FAILED");
+          : w("mealie.status.FAILED"),
+  );
 
   const openMealieForm = () => {
     setAddress(mealie.baseUrl ?? "");
@@ -234,7 +239,7 @@ export function LinksSettings() {
                   </div>
                 </div>
               ) : (
-                <button type="button" className="wk-textbtn wk-flushr" aria-label={`${w("feed.remove")}: ${name}`} onClick={() => setConfirmFeed(f.id)}>
+                <button type="button" className="wk-textbtn wk-del wk-flushr" aria-label={`${w("feed.remove")}: ${name}`} onClick={() => setConfirmFeed(f.id)}>
                   {w("feed.remove")}
                 </button>
               )}
@@ -361,7 +366,7 @@ export function LinksSettings() {
               </div>
             </div>
           ) : (
-            <button type="button" className="wk-textbtn wk-flush ls-verb" onClick={() => setConfirmMealie(true)}>
+            <button type="button" className="wk-textbtn wk-del wk-flush ls-verb" onClick={() => setConfirmMealie(true)}>
               {w("settings.mealieRemove")}
             </button>
           )}

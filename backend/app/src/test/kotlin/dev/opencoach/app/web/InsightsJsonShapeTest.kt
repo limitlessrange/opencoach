@@ -73,7 +73,23 @@ class InsightsJsonShapeTest {
               "headline":{"metric":"HRV","delta":6.2,"effectSd":0.9,"valence":"BETTER"},
               "recoveredBy":null,
               "groups":[{"key":"ALL","sessionCount":7,"effects":${effectsJson(7)}}],
-              "sessions":[{"id":1234567890,"startTimeLocal":"2026-11-16T07:30:00","group":null}]
+              "sessions":[{"id":1234567890,"startTimeLocal":"2026-11-16T07:30:00","group":null}],
+              "fixedDays":false
+            }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
+        )
+    }
+
+    @Test
+    fun `a CLEAR card whose sessions fall on fixed weekdays says so with fixedDays true (ADR 0008 amendment 337)`() {
+        check(
+            "fixed-days",
+            """{"asOf":"2026-11-20","minSessions":5,"cards":[{
+              "id":"TYPE:yoga","kind":"TYPE","typeKey":"yoga","status":"OK","strength":"CLEAR","sampleSize":7,"excludedOverlap":0,
+              "headline":{"metric":"HRV","delta":6.2,"effectSd":0.9,"valence":"BETTER"},
+              "recoveredBy":null,
+              "groups":[{"key":"ALL","sessionCount":7,"effects":${effectsJson(7)}}],
+              "sessions":[],
+              "fixedDays":true
             }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
         )
     }
@@ -86,7 +102,7 @@ class InsightsJsonShapeTest {
               "id":"TYPE:running","kind":"TYPE","typeKey":"running","status":"NOT_ENOUGH_DATA","strength":null,"sampleSize":3,
               "excludedOverlap":0,"headline":null,"recoveredBy":null,
               "groups":[{"key":"ALL","sessionCount":3,"effects":${notEnoughEffects()}}],
-              "sessions":[]
+              "sessions":[],"fixedDays":false
             }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
         )
     }
@@ -104,7 +120,7 @@ class InsightsJsonShapeTest {
               "headline":{"metric":"SLEEP_SCORE","delta":2.0,"effectSd":0.3,"valence":null},
               "recoveredBy":null,
               "groups":[{"key":"ALL","sessionCount":5,"effects":${effectsJson(5)}}],
-              "sessions":[]
+              "sessions":[],"fixedDays":false
             }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
         )
     }
@@ -119,7 +135,7 @@ class InsightsJsonShapeTest {
                   "headline":{"metric":"SLEEP_DURATION","delta":-600.0,"effectSd":-0.6,"valence":"WORSE"},
                   "recoveredBy":"${r.name}",
                   "groups":[{"key":"MORNING_1","sessionCount":6,"effects":${effectsJson(6)}},{"key":"MORNING_2","sessionCount":6,"effects":${effectsJson(6)}}],
-                  "sessions":[]
+                  "sessions":[],"fixedDays":false
                 }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
             )
         }
@@ -135,7 +151,7 @@ class InsightsJsonShapeTest {
               "recoveredBy":null,
               "groups":[{"key":"MORNING","sessionCount":5,"effects":${effectsJson(5)}},{"key":"EVENING","sessionCount":5,"effects":${effectsJson(5)}}],
               "sessions":[{"id":2,"startTimeLocal":"2026-11-17T18:00:00","group":"EVENING"},
-                          {"id":1,"startTimeLocal":"2026-11-17T07:00:00","group":null}]
+                          {"id":1,"startTimeLocal":"2026-11-17T07:00:00","group":null}],"fixedDays":false
             }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
         )
         check(
@@ -146,7 +162,7 @@ class InsightsJsonShapeTest {
               "recoveredBy":null,
               "groups":[{"key":"BACK_TO_BACK","sessionCount":5,"effects":${effectsJson(5)}},{"key":"SINGLE","sessionCount":5,"effects":${effectsJson(5)}}],
               "sessions":[{"id":3,"startTimeLocal":"2026-11-18T07:00:00","group":"BACK_TO_BACK"},
-                          {"id":4,"startTimeLocal":"2026-11-15T07:00:00","group":"SINGLE"}]
+                          {"id":4,"startTimeLocal":"2026-11-15T07:00:00","group":"SINGLE"}],"fixedDays":false
             }],"journal":{"minDays":5,"startedOn":null,"cards":[]}}""",
         )
     }
@@ -182,7 +198,8 @@ class InsightsJsonShapeTest {
             groups: List<EffectGroup> = emptyList(),
             sessions: List<CardSession> = emptyList(),
             type: String = "yoga",
-        ) = InsightCard("${kind.name}:$type", kind, type, status, strength, sampleSize, excluded, headline, recoveredBy, groups, sessions)
+            fixedDays: Boolean = false,
+        ) = InsightCard("${kind.name}:$type", kind, type, status, strength, sampleSize, excluded, headline, recoveredBy, groups, sessions, fixedDays)
 
         private fun recovery(r: RecoveredBy?) = listOf(
             card(
@@ -198,6 +215,7 @@ class InsightsJsonShapeTest {
                     sessions = listOf(CardSession(1234567890, LocalDateTime.of(2026, 11, 16, 7, 30), null)),
                 ),
             ),
+            "fixed-days" to listOf(card(CardKind.TYPE, groups = listOf(EffectGroup(GroupKey.ALL, 7, effects(7))), fixedDays = true)),
             "not-enough" to listOf(
                 card(
                     CardKind.TYPE, CardStatus.NOT_ENOUGH_DATA, null, 3, 0, null, null,

@@ -91,10 +91,13 @@ export function TodayProposals({ week, today, onWeek, wrap }: { week: WeekRespon
   return wrap ? <div className={wrap}>{cards}</div> : cards;
 }
 
-/** D40: while a DRAFT waits (this or next week) the door list gets a lead door "Je weekvoorstel staat klaar · 7 – 13 dec". */
+/**
+ * D40: while a DRAFT waits (this or next week) the door list gets a lead door "Je weekvoorstel staat klaar · 7 – 13 dec". ADR 0051 H21: a
+ * draft of the Sunday message has no door, on no day (the message is the one place that speaks about it); the other week is looked at.
+ */
 export function DraftDoor({ week, next }: { week: WeekResponse | null; next: WeekResponse | null }) {
   const { w } = useW();
-  const waiting = [week, next].find((x) => x?.view === "DRAFT" && x.draft?.status === "DRAFT");
+  const waiting = [week, next].find((x) => x?.view === "DRAFT" && x.draft?.status === "DRAFT" && x.draft.sunday !== true);
   if (!waiting) return null;
   const href = waiting === week ? "/week" : `/week?week=${waiting.week}`;
   return (

@@ -7,8 +7,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
+import dev.opencoach.mobile.api.EnergyCategories
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.energy
+import dev.opencoach.mobile.ui.screens.energy.LogGridSheet
 import dev.opencoach.mobile.ui.CheckinHarness.tagged
 import dev.opencoach.mobile.ui.screens.energy.DayTags
 import dev.opencoach.mobile.ui.screens.energy.MOMENT_TIME_LABEL_TAG
@@ -102,6 +104,27 @@ class LargeTextEnergyUiTest {
             val verb = tagged(DayTags.SHEET_CLOSE).single()
             val title = tagged(SHEET_TITLE_TAG).single()
             assertTrue(verb.positionInRoot.x > title.positionInRoot.x, "the verb is at the right of the title")
+        }
+    }
+
+    /** At AX5 a button's label grows past the sheet's title: a plain verb in the body is drawn in the title's size, as the close verb. */
+    @Test
+    fun `at AX5 the verbs in a sheet's body are no larger than the sheet's title`() {
+        val words = Lang.NL.energy
+        val sheets = listOf<Pair<String, @androidx.compose.runtime.Composable () -> Unit>>(
+            words["energy.delete"] to { MomentSheet("Moment", null, "2026-12-01", { _, _ -> }, {}, {}) },
+            words["energy.settingsDoor"] to { LogGridSheet(EnergyCategories(ownMax = 0), false, {}, {}, {}) },
+        )
+        for ((verb, sheet) in sheets) for (width in listOf(320, 393)) runDesktopComposeUiTest(width, 3000) {
+            setContent {
+                GcTheme(regular = false, darkOverride = false, a11yOverride = ax5) {
+                    CompositionLocalProvider(LocalLang provides Lang.NL) { sheet() }
+                }
+            }
+            waitForIdle()
+            val title = tagged(SHEET_TITLE_TAG).single().layout()!!.layoutInput.style.fontSize
+            val drawn = onAllNodes(androidx.compose.ui.test.hasText(verb), useUnmergedTree = true).fetchSemanticsNodes().first { it.layout() != null }.layout()!!
+            assertEquals(title, drawn.layoutInput.style.fontSize, "$width: \"$verb\" in the title's size")
         }
     }
 

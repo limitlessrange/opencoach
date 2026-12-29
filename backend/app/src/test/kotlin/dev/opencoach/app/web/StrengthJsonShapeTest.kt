@@ -7,6 +7,8 @@ import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.BodySource
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.strength.AdviceDecision
+import dev.opencoach.core.strength.FakeAdviceStates
 import dev.opencoach.core.strength.FakeStrengthPins
 import dev.opencoach.core.strength.FakeStrengthQueries
 import tools.jackson.core.util.DefaultIndenter
@@ -40,11 +42,13 @@ class StrengthJsonShapeTest {
     private val b = StrengthBuilder()
 
     @Autowired lateinit var pins: FakeStrengthPins
+    @Autowired lateinit var states: FakeAdviceStates
 
     @BeforeEach
     fun noBodyLog() {
         bodyLog.rows.clear()
         pins.pinned.clear()
+        states.decided.clear()
     }
 
     private val fixtures016: Path = Path.of("../../docs/adr/0016-fixtures")
@@ -81,6 +85,9 @@ class StrengthJsonShapeTest {
     fun `the overview is the strength-overview fixture, with both advice kinds, a flat row, a bodyweight exercise and one pinned exercise with five recent sets`() {
         b.overviewWorld(queries)
         pins.pin(TEST_USER, BENCH, Instant.parse("2026-11-10T09:00:00Z"))
+        // a third candidate, older than every other session so it stands last, and dismissed: the two open ones stay
+        queries.stored += b.free(24500000000, "2026-10-12", "LUNGE", "DUMBBELL_LUNGE", 12.0, 12, 12, 12)
+        states.save(TEST_USER, "ADD_WEIGHT:LUNGE.DUMBBELL_LUNGE:24500000000", AdviceDecision.DISMISSED, Instant.parse("2026-10-13T09:00:00Z"))
 
         check("/api/strength", "strength-overview.json")
     }

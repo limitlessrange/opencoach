@@ -75,6 +75,7 @@
     "likeToday" : null,
     "learningDays" : 10
   },
+  "lookAhead" : null,
   "batteries" : {
     "editable" : true,
     "items" : [ {
@@ -133,5 +134,6 @@
     "total" : 10,
     "complete" : false,
     "updatedAt" : null
-  }
+  },
+  "questions" : [ ]
 }

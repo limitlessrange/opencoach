@@ -42,7 +42,7 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
     }
 
     private fun clean() {
-        for (table in listOf("energy_battery_answer", "energy_battery_day", "energy_moment", "energy_category", "fatigue_check", "energy_settings")) db.update("DELETE FROM $table")
+        for (table in listOf("energy_exercise", "energy_battery_answer", "energy_battery_day", "energy_question", "energy_moment", "energy_category", "fatigue_check", "energy_settings")) db.update("DELETE FROM $table")
     }
 
     private fun seedOldCheck(date: String = d5, level: Int = 2) {
@@ -417,6 +417,11 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
             "PUT" to ("/api/energy/batteries/$d5" to """{"answers":{"BODY_STRENGTH":4}}"""),
             "PUT" to ("/api/energy/batteries/1999-01-01" to """{"answers":{"NOPE":99},"overLimit":"x"}"""),
             "PUT" to ("/api/energy/batteries/$d5" to """{}"""),
+            "PUT" to ("/api/energy/moments/$own" to """{"category":"VISIT","ownCategory":null,"at":"$atMorning","minutes":null,"question":"$own"}"""),
+            "PUT" to ("/api/energy/moments/$own" to """{"category":"VISIT","ownCategory":null,"at":"$atMorning","minutes":null,"question":"x"}"""),
+            "DELETE" to ("/api/energy/moments/$own?undo=true" to null),
+            "PUT" to ("/api/energy/questions/$own/nothing" to null),
+            "DELETE" to ("/api/energy/questions/$own/nothing" to null),
         )
         for ((method, call) in writes) {
             val (path, json) = call
@@ -507,7 +512,7 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
 
         delete("/api/energy").andExpect { status { isNoContent() } }
 
-        for (table in listOf("energy_category", "energy_moment", "fatigue_check", "energy_battery_day", "energy_battery_answer", "energy_settings")) {
+        for (table in listOf("energy_category", "energy_moment", "fatigue_check", "energy_battery_day", "energy_battery_answer", "energy_exercise", "energy_settings")) {
             assertThat(rowCount(table)).describedAs(table).isZero()
         }
         put("/api/energy/batteries/$d5", """{"answers":{"BODY_STRENGTH":3}}""").andExpect { status { isConflict() } }
@@ -552,7 +557,7 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
     }
 
     private val everyEnergyTable = listOf(
-        "energy_moment", "energy_category", "fatigue_check", "energy_battery_day", "energy_battery_answer", "energy_settings",
+        "energy_question", "energy_moment", "energy_category", "fatigue_check", "energy_battery_day", "energy_battery_answer", "energy_exercise", "energy_settings",
     )
 
     private fun assertWiped() {
@@ -639,6 +644,10 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
         val ours = LoggerFactory.getLogger("dev.opencoach") as Logger
         val previousOurs = ours.level
         ours.level = Level.DEBUG
+        // INFO as in production: a class with `logging.level.org.springframework.web=DEBUG` that ran earlier in this JVM leaves it at DEBUG
+        val springWeb = LoggerFactory.getLogger("org.springframework.web") as Logger
+        val previousSpringWeb = springWeb.level
+        springWeb.level = Level.INFO
         logger.addAppender(appender)
         val id = UUID.randomUUID()
         try {
@@ -661,6 +670,7 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
         } finally {
             logger.detachAppender(appender)
             ours.level = previousOurs
+            springWeb.level = previousSpringWeb
         }
 
         assertThat(appender.list.map { it.formattedMessage }).describedAs("the capture works at DEBUG (canary)").contains("canary")
@@ -670,7 +680,7 @@ class EnergyLogEndToEndTest : OnboardingWebTestBase() {
         assertThat(text).doesNotContainPattern("\\b77\\b").doesNotContainPattern("\\b777\\b")
         assertThat(CategoriesResponse(listOf("VISIT"), listOf(OwnCategoryResponse(1, "Geheimnaam", "MUSIC")), 5).toString()).doesNotContain("Geheimnaam", "MUSIC")
         assertThat(OwnCategoryResponse(1, "Geheimnaam", "MUSIC").toString()).doesNotContain("Geheimnaam", "MUSIC")
-        assertThat(EnergyMomentResponse("x", "VISIT", null, NOW, 77, d5).toString()).doesNotContain("VISIT", "77", d5)
+        assertThat(EnergyMomentResponse("x", "VISIT", null, NOW, 77, d5, true).toString()).doesNotContain("VISIT", "77", d5, "true")
         val day = BatteryDay.of(java.time.LocalDate.parse(d5), StoredBatteryDay(true, NOW, mapOf(BatteryItem.BODY_STRENGTH to 4)), true)
         assertThat(day.toResponse().toString()).doesNotContain("BODY", "4", "true")
         assertThat(day.toResponse().items.first().toString()).doesNotContain("BODY", "4")

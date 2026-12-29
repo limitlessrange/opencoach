@@ -332,6 +332,7 @@ describe("F20: the round '+' of Eerder toegevoegd (D75 section 4)", () => {
     panel();
     await screen.findByRole("button", { name: /^Pasta(?!.*toevoegen)/ });
     await userEvent.click(plus("Pasta"));
+    await screen.findByText(/toegevoegd bij/); // one add at a time: the next '+' waits for this answer (#214)
     await userEvent.click(plus("Koek"));
     await waitFor(() => expect(posts(fetch, "/api/food/entries")).toHaveLength(2));
     expect(posts(fetch, "/api/food/entries")[0]).toMatchObject({ source: "MEALIE", recipeId: "r1", servings: 2, unit: "serving", amount: 2 });

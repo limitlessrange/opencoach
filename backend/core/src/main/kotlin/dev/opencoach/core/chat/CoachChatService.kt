@@ -743,6 +743,6 @@ object ChatPrompts {
             if (askedFeel != null) append(" It asked how activity ").append(askedFeel.activityId).append(" went (").append(askedFeel.typeKey ?: "workout").append(", ").append(askedFeel.relative).append(").")
             append("\nIf the person reacts to it, you wrote it; answer from the context.\n")
         }
-        append("The context follows as JSON.\n").append(ctx.toJson())
+        append("The context follows as JSON.\n").append(ctx.toJson(CoachContext.TALK_RECIPES))
     }
 }

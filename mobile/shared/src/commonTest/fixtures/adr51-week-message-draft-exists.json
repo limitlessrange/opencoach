@@ -1,0 +1,6 @@
+{
+  "detail" : "A draft for this week exists already",
+  "status" : 409,
+  "title" : "Conflict",
+  "code" : "DRAFT_EXISTS"
+}

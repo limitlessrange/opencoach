@@ -1,9 +1,5 @@
-import type { CallReason, EffectMetric, FactorKey, FactorRange, HistoryDay, Home, TodaysCall } from "@/lib/api";
+import type { EffectMetric, FactorKey, FactorRange, HistoryDay, Home, TodaysCall } from "@/lib/api";
 import { T } from "@/lib/i18n";
-import { reasonLine, type ReasonContext } from "@/lib/call";
-import { formatHoursMinutes, formatNumber } from "@/lib/format";
-import { partLabel } from "@/lib/bodyParts";
-import { formatTypeKey } from "@/lib/workouts";
 
 // Design v2 (docs/design/v2/system.md §7, §8): pure helpers that turn contract fields into the instrument's words and
 // geometry. Same logic as the iOS app's TodayText / chart code; the backend's values and ranges are never re-derived.
@@ -55,64 +51,7 @@ export function callStep(call: Pick<TodaysCall, "status" | "level">): number | n
   return i >= 0 ? i : null;
 }
 
-/** A reason line in v2 form: what leads it (a metric mark, the body glyph or nothing), the bold fact, the rest. */
-export interface V2Reason {
-  metric: MetricId | null;
-  body: boolean;
-  bold: string;
-  rest: string;
-}
-
 type Range = FactorRange & { key: FactorKey };
-
-export function v2Reason(r: CallReason, ctx: ReasonContext, ranges: readonly Range[] | undefined): V2Reason {
-  const v2 = T().v2;
-  const line = reasonLine(r, ctx);
-  switch (r.code) {
-    case "SIGN_WORSE": {
-      const factor = r.metric ? EFFECT_FACTOR[r.metric] : null;
-      const metric = factor ? FACTOR_METRIC[factor] : null;
-      const range = ranges?.find((x) => x.key === factor);
-      const value = r.value ?? null;
-      if (r.metric && r.metric !== "SLEEP_DURATION" && value !== null && range && range.low !== null && range.high !== null) {
-        const where = place(value, range);
-        if (where) {
-          const unit = r.metric === "HRV" ? " ms" : r.metric === "RESTING_HR" ? " bpm" : "";
-          const name = factor ? v2.readout[factor] : "";
-          return {
-            metric,
-            body: false,
-            bold: `${name} ${formatNumber(value)}${unit}`,
-            rest: `, ${where.word} (${formatNumber(range.low)}–${formatNumber(range.high)})`,
-          };
-        }
-      }
-      if (r.metric === "SLEEP_DURATION" && value !== null) return { metric, body: false, bold: line.lead, rest: line.rest || ` (${formatHoursMinutes(value)})` };
-      return { metric, body: false, bold: line.lead, rest: line.rest };
-    }
-    case "COMPLAINT":
-      return { metric: null, body: true, bold: r.part ? partLabel(r.part) : line.lead, rest: r.part ? complaintRest(line.lead, r.part) + line.rest : line.rest };
-    case "HARD_YESTERDAY":
-      return { metric: "load", body: false, bold: v2.hardBold(r.typeKey ? formatTypeKey(r.typeKey) : T().day.call.session), rest: v2.hardRest + line.rest };
-    case "LOAD_HIGH":
-      return { metric: "load", body: false, bold: line.lead, rest: line.rest };
-    case "READINESS":
-    case "REST_PAID_OFF":
-    case "ENERGY_LOW":
-    case "ALL_IN_LINE":
-    case "WEEK_CAREFUL":
-    case "WEEK_FITTER":
-      return { metric: null, body: false, bold: line.lead, rest: line.rest };
-  }
-}
-
-/** "Je rechterkuit is nog stijf" → " is nog stijf": the lead minus the part phrase, so the part can be the bold fact. */
-function complaintRest(lead: string, part: string): string {
-  const label = partLabel(part).toLowerCase();
-  const i = lead.toLowerCase().indexOf(label);
-  if (i < 0) return `: ${lead.charAt(0).toLowerCase()}${lead.slice(1)}`;
-  return lead.slice(i + label.length);
-}
 
 /** The readiness score a call reason carries (READINESS / REST_PAID_OFF), for "Waarom: gereedheid 66 …". */
 export const callScore = (call: TodaysCall): number | null => call.reasons.find((r) => r.score != null)?.score ?? null;

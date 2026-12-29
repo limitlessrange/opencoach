@@ -7,13 +7,13 @@ import dev.opencoach.mobile.state.ActiveFunctions
  * `/workouts/<digits>` (with or without `?feel=1`); this maps that to a page, and anything else (no url, a made-up one) opens Vandaag.
  *
  * The answer is a token the Swift shell understands (`PushTapPage` in ShellModel.swift): `today`, `weight`, `journal:body`, `settings`, `energy`,
- * `workouts`, `workout:<id>`, `days`, or [WAIT] (the functions are not read yet, so whether Gewicht or Energie is on is not known).
+ * `workouts`, `workout:<id>`, `days`, `energy:check`, or [WAIT] (the functions are not read yet, so whether Gewicht or Energie is on is not known).
  * The same url list stands in Swift (`PushUrls`, PushCore/PushMessage.swift); each side has a test that compares its list with the urls
  * `PushWords.kt` (backend) can produce, so a new url is noticed by both (`PushUrlsDriftTest`, `PushUrlsTests`).
  */
 object PushTaps {
     /** The plain urls of the list; `/workouts/<digits>[?feel=1]` is the one with a number. */
-    val URLS: List<String> = listOf("/gewicht", "/body", "/settings", "/energie", "/workouts", "/verloop")
+    val URLS: List<String> = listOf("/gewicht", "/body", "/settings", "/energie", "/energie?check=1", "/workouts", "/verloop")
 
     private const val WORKOUT = "/workouts/"
     private const val FEEL = "?feel=1"
@@ -21,6 +21,9 @@ object PushTaps {
 
     const val TODAY = "today"
     const val WAIT = "wait"
+
+    /** The token of `/energie?check=1` (Energie, and the check at the first statement); Energie off or not a tab: [TODAY], as `/energie`. */
+    const val ENERGY_CHECK = "energy:check"
 
     /** The workout id of `/workouts/<digits>` or `/workouts/<digits>?feel=1`; null for every other text. Digits are ASCII 0-9 only. */
     fun workoutId(url: String): Long? {
@@ -43,6 +46,8 @@ object PushTaps {
         return when (url) {
             "/gewicht" -> gated(functions, known, "weight", "weight")
             "/energie" -> gated(functions, known, "energy", "energy")
+            // ADR 0035 section 11.9: the evening reminder opens Energie with the check at the first statement (the shell leaves the flag; the store decides)
+            "/energie?check=1" -> gated(functions, known, "energy", ENERGY_CHECK)
             "/body" -> "journal:body"
             "/settings" -> "settings"
             "/workouts" -> "workouts"

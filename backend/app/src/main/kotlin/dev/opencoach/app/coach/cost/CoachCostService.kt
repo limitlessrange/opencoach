@@ -30,17 +30,25 @@ data class Cost(
     val outputUsdPerMillion: BigDecimal?,
     val pricesAsOf: LocalDate,
     val usdToEur: BigDecimal,
+    /** ADR 0043 section 5 (#225): a price change that is known already; TABLE prices only. */
+    val nextPrice: NextPrice? = null,
 )
 
-/** One answered call as read back (ADR 0043): counts null = the provider reported none. [cachedTokens] is the part of [inputTokens] read from the prompt cache. */
-data class ModelUsageRow(
-    val recordedAt: Instant, val purpose: ModelPurpose, val model: String, val inputTokens: Long?, val outputTokens: Long?, val cachedTokens: Long? = null,
+/** The same amount as [Cost.eurPerMonth], with the prices that are valid from [from] on. */
+data class NextPrice(val from: LocalDate, val eurPerMonth: BigDecimal)
+
+/**
+ * The answered calls of one day, purpose and model, added up (ADR 0043). Counts null = the provider reported none for these calls: calls with and
+ * without a count are never in one sum. [cachedTokens] is the part of [inputTokens] read from the prompt cache, never more than each call's input; 0 without one.
+ */
+data class ModelUsageSum(
+    val day: LocalDate, val purpose: ModelPurpose, val model: String, val calls: Int, val inputTokens: Long?, val outputTokens: Long?, val cachedTokens: Long,
 )
 
 /** What [CoachCostService] reads of the recorded usage (one user's rows only, inside that user's scope). */
 interface ModelUsageReads {
-    /** The user's rows from [from] on. */
-    fun since(userId: UserId, from: Instant): List<ModelUsageRow>
+    /** The user's use from the start of [from] on, added up per day of [zone]. */
+    fun perDay(userId: UserId, from: LocalDate, zone: ZoneId): List<ModelUsageSum>
 }
 
 /** No exponent and no trailing zeros in the JSON (`0.35`, `10`, `0`). */
@@ -64,38 +72,56 @@ class CoachCostService(private val usage: ModelUsageReads, private val zone: Zon
         // C15: only the current main or backup model's rows count; the old model's use never shows as the new model's cost,
         // and the days are counted from that model's first call, not from an older model's (rows live at most 90 days, C3).
         val current = listOfNotNull(model, fallbackModel).filter { it.isNotBlank() }.map(ModelPrices::normalise).toSet()
-        val kept = usage.since(userId, today.minusDays(RETENTION_DAYS - 1).atStartOfDay(zone).toInstant())
-            .filter { ModelPrices.normalise(it.model) in current }
-        val first = kept.minOfOrNull { it.recordedAt } ?: return estimateCost(main)
-        val days = ChronoUnit.DAYS.between(LocalDate.ofInstant(first, zone), today).plus(1).coerceIn(1, MEASURE_DAYS)
-        val windowStart = today.minusDays(days - 1).atStartOfDay(zone).toInstant()
-        val rows = kept.filter { !it.recordedAt.isBefore(windowStart) }
-        if (rows.isEmpty()) return estimateCost(main)
-        val eur = when (main) {
-            is Resolved.Priced -> rows.fold(BigDecimal.ZERO) { sum, row -> sum + usd(row, resolveRow(row.model, model, main, baseUrl, today)) }
-                .multiply(ModelPrices.USD_TO_EUR).multiply(BigDecimal(MEASURE_DAYS)).divide(BigDecimal(days), WORK_SCALE, RoundingMode.HALF_UP).money()
-            Resolved.Local -> BigDecimal.ZERO
-            Resolved.Unknown -> null
+        val kept = usage.perDay(userId, today.minusDays(RETENTION_DAYS - 1), zone).filter { ModelPrices.normalise(it.model) in current }
+        val first = kept.minOfOrNull { it.day } ?: return estimateCost(model, main, today)
+        val days = ChronoUnit.DAYS.between(first, today).plus(1).coerceIn(1, MEASURE_DAYS)
+        val rows = kept.filter { it.day >= today.minusDays(days - 1) }
+        if (rows.isEmpty()) return estimateCost(model, main, today)
+        val amount = { on: LocalDate, price: Resolved ->
+            when (price) {
+                is Resolved.Priced -> rows.fold(BigDecimal.ZERO) { sum, row -> sum + usd(row, resolveRow(row.model, model, price, baseUrl, on)) }
+                    .multiply(ModelPrices.USD_TO_EUR).multiply(BigDecimal(MEASURE_DAYS)).divide(BigDecimal(days), WORK_SCALE, RoundingMode.HALF_UP).money()
+                Resolved.Local -> BigDecimal.ZERO
+                Resolved.Unknown -> null
+            }
         }
-        return cost(CostBasis.MEASURED, main, eur, days.toInt(), rows.size)
+        return cost(CostBasis.MEASURED, model, main, today, days.toInt(), rows.sumOf { it.calls }, amount)
     }
 
     /** The typical-use estimate for a model being picked (the link form); [model] must not be blank. */
-    fun estimate(baseUrl: String?, model: String, own: OwnPrice?): Cost =
-        estimateCost(resolveMain(model, baseUrl, own, LocalDate.ofInstant(clock.instant(), zone)))
-
-    private fun estimateCost(main: Resolved): Cost {
-        val eur = when (main) {
-            is Resolved.Priced -> TypicalUsage.MONTH.fold(BigDecimal.ZERO) { sum, call -> sum + usd(call.calls.toLong(), call.inputTokens, call.outputTokens, main.price) }
-                .multiply(ModelPrices.USD_TO_EUR).money()
-            Resolved.Local -> BigDecimal.ZERO
-            Resolved.Unknown -> null
-        }
-        return cost(CostBasis.ESTIMATE, main, eur, null, null)
+    fun estimate(baseUrl: String?, model: String, own: OwnPrice?): Cost {
+        val today = LocalDate.ofInstant(clock.instant(), zone)
+        return estimateCost(model, resolveMain(model, baseUrl, own, today), today)
     }
 
-    private fun cost(basis: CostBasis, main: Resolved, eur: BigDecimal?, days: Int?, calls: Int?): Cost {
+    private fun estimateCost(model: String?, main: Resolved, today: LocalDate): Cost =
+        cost(CostBasis.ESTIMATE, model, main, today, null, null) { _, price ->
+            when (price) {
+                is Resolved.Priced -> TypicalUsage.MONTH.fold(BigDecimal.ZERO) { sum, call -> sum + usd(call.calls.toLong(), call.inputTokens, call.outputTokens, price.price) }
+                    .multiply(ModelPrices.USD_TO_EUR).money()
+                Resolved.Local -> BigDecimal.ZERO
+                Resolved.Unknown -> null
+            }
+        }
+
+    /**
+     * #225: the same amount with the prices of the day the main model's table row changes next; null for any price but the table's, without a
+     * later row, and when the amount stays the same after rounding.
+     */
+    private fun nextPrice(model: String?, main: Resolved, today: LocalDate, eur: BigDecimal?, amount: (LocalDate, Resolved) -> BigDecimal?): NextPrice? {
+        if (model == null || eur == null || (main as? Resolved.Priced)?.source != PriceSource.TABLE) return null
+        val from = ModelPrices.nextChange(model, today) ?: return null
+        val price = ModelPrices.lookup(model, from) ?: return null
+        val next = amount(from, Resolved.Priced(price, PriceSource.TABLE)) ?: return null
+        return NextPrice(from, next.plain()).takeIf { next.compareTo(eur) != 0 }
+    }
+
+    /** [amount] is the month in euro with [main]'s prices on a day: the one sum, called for today and for a later price day. */
+    private fun cost(
+        basis: CostBasis, model: String?, main: Resolved, today: LocalDate, days: Int?, calls: Int?, amount: (LocalDate, Resolved) -> BigDecimal?,
+    ): Cost {
         val priced = main as? Resolved.Priced
+        val eur = amount(today, main)
         return Cost(
             basis = basis,
             state = when (main) {
@@ -106,6 +132,7 @@ class CoachCostService(private val usage: ModelUsageReads, private val zone: Zon
             eurPerMonth = eur?.plain(), days = days, calls = calls, priceSource = priced?.source,
             inputUsdPerMillion = priced?.price?.inputUsdPerMillion?.plain(), outputUsdPerMillion = priced?.price?.outputUsdPerMillion?.plain(),
             pricesAsOf = ModelPrices.PRICES_AS_OF, usdToEur = ModelPrices.USD_TO_EUR,
+            nextPrice = nextPrice(model, main, today, eur, amount),
         )
     }
 
@@ -123,12 +150,11 @@ class CoachCostService(private val usage: ModelUsageReads, private val zone: Zon
         return if (ModelPrices.isLocal(baseUrl)) Resolved.Local else main
     }
 
-    /** A row without counts costs its purpose's typical per-call tokens (C8); its cached input costs the cached price, when there is one (C19). */
-    private fun usd(row: ModelUsageRow, price: Resolved): BigDecimal {
+    /** Calls without counts cost their purpose's typical per-call tokens (C8); cached input costs the cached price, when there is one (C19). */
+    private fun usd(row: ModelUsageSum, price: Resolved): BigDecimal {
         if (price !is Resolved.Priced) return BigDecimal.ZERO
         val typical = TypicalUsage.PER_PURPOSE.getValue(row.purpose)
-        val cached = row.inputTokens?.let { input -> row.cachedTokens?.coerceIn(0, input) } ?: 0
-        return usd(1, row.inputTokens ?: typical.inputTokens, row.outputTokens ?: typical.outputTokens, price.price, cached)
+        return usd(1, row.inputTokens ?: (row.calls * typical.inputTokens), row.outputTokens ?: (row.calls * typical.outputTokens), price.price, row.cachedTokens)
     }
 
     /** [cached] is the part of [input] read from the provider's cache. */

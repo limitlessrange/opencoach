@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -94,6 +95,9 @@ class BatteryStoreTest {
 
     /** The `batteries` object of a day fixture as a PUT's 200 body (the same shape, as the day gave it). */
     private fun batteriesOf(day: String): String = ApiJson.parseToJsonElement(day).jsonObject.getValue("batteries").toString()
+
+    /** The day as a server without batteries gives it. */
+    private fun noBatteries(day: String): String = JsonObject(ApiJson.parseToJsonElement(day).jsonObject + ("batteries" to JsonNull)).toString()
 
     @Test
     fun `one tap saves only that statement and moves on`() = runTest {
@@ -354,7 +358,7 @@ class BatteryStoreTest {
         done.store.load()
         advanceUntilIdle()
         assertEquals(false, done.store.checkUp.value, "complete: the card stays in its place")
-        val noCard = rig(Fixtures.adr35BatteryDayNew.replace(Regex("\"batteries\"\\s*:\\s*\\{.*\\}\\s*\\}\\s*$", RegexOption.DOT_MATCHES_ALL), "\"batteries\":null}"), hour = 20)
+        val noCard = rig(noBatteries(Fixtures.adr35BatteryDayNew), hour = 20)
         noCard.store.load()
         advanceUntilIdle()
         assertEquals(false, noCard.store.checkUp.value, "no card (an older server): nothing moves up")
@@ -459,8 +463,7 @@ class BatteryStoreTest {
 
     @Test
     fun `a day of a server without batteries has no card and no flow`() = runTest {
-        val day = Fixtures.adr35BatteryDayNew.replace(Regex("\"batteries\"\\s*:\\s*\\{.*\\}\\s*\\}\\s*$", RegexOption.DOT_MATCHES_ALL), "\"batteries\":null}")
-        val r = rig(day)
+        val r = rig(noBatteries(Fixtures.adr35BatteryDayNew))
         r.store.load()
         advanceUntilIdle()
         assertNull(r.store.day.value?.batteries)

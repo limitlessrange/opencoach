@@ -177,23 +177,4 @@ export const home: Dict["home"] = {
     needMany: (n: number) => `${n} more need data.`,
     closest: (head: string, label: string, n: number, min: number | null | undefined) => `${head} Closest: ${label}, ${n} of ${min}.`,
   },
-  lastWorkout: {
-    title: "Last workout",
-    empty: "No workout has finished yet. Your last one shows up here after a sync.",
-    label: (title: string, when: string) => `Last workout: ${title}, ${when}. Open`,
-    today: (clock: string) => `today ${clock}`,
-    time: "time",
-    avgBpm: "avg bpm",
-    load: "load",
-    afterSync: (date: string) => `Recovery shows after the ${date} sync.`,
-    morningAfter: (date: string, summary: string) => `The morning after (${date}): ${summary}`,
-    noRecovery: "No recovery data was recorded.",
-    nothingStandsOut: "Compared with your usual, nothing stands out.",
-    compared: (words: string) => `Compared with your usual: ${words}.`,
-    rows: {
-      hrv: { name: "HRV", up: "higher", down: "lower" },
-      restingHr: { name: "resting heart rate", up: "higher", down: "lower" },
-      sleepDuration: { name: "sleep", up: "longer", down: "shorter" },
-    },
-  },
 };

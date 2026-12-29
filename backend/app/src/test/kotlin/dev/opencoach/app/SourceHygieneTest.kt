@@ -77,6 +77,50 @@ class SourceHygieneTest {
         assertThat(localhost.allows(connectionTestPath, origin)).describedAs("Origin line in the connection test").isFalse()
     }
 
+    // Matched over the whole file: the annotation may span lines.
+    private val conditionalHavingValue = Regex("""ConditionalOnProperty\s*\((?:[^()]|\([^()]*\))*?\bhavingValue\b""")
+
+    // Written with their numbers: a raw one here would break the rule itself.
+    private val invisibleChars = listOf(Char(0xA0) to "a raw U+00A0 (write Char(0xA0))", Char(0xAD) to "a raw U+00AD (write Char(0xAD))")
+
+    // Issue #139: one raw U+00A0 each, still to be replaced. No file is added here.
+    private val rawCharsPending = setOf(
+        "core/src/test/kotlin/dev/opencoach/core/chat/CoachChatServiceTest.kt",
+        "core/src/test/kotlin/dev/opencoach/core/coach/CoachActionWordsTest.kt",
+    )
+
+    /** A flag is read as its typed property: `havingValue` compares strings, and the binder also reads 1/yes/on as true. */
+    @Test
+    fun `no main code gates a bean on a string-matched property value`() {
+        val main = Path.of("src/main/kotlin")
+        val files = kotlinFiles(main)
+        assertThat(files).isNotEmpty()
+
+        val violations = files.filter { conditionalHavingValue.containsMatchIn(Files.readString(it)) }.map { it.toString() }
+
+        assertThat(violations).describedAs("@ConditionalOnProperty with havingValue (secrets.md)").isEmpty()
+    }
+
+    @Test
+    fun `no Kotlin source of any backend module holds a raw no-break space or soft hyphen`() {
+        val backend = Path.of("").toAbsolutePath().parent
+        val modules = listOf("app", "core", "garmin-client", "garmin-stub", "push-relay")
+        val roots = modules.map { backend.resolve("$it/src") }
+        assertThat(roots).allMatch(Files::isDirectory)
+
+        val violations = roots.flatMap(::kotlinFiles).flatMap { file ->
+            Files.readAllLines(file).withIndex().flatMap { (index, line) ->
+                invisibleChars.filter { it.first in line }.map { backend.relativize(file).joinToString("/") to "${index + 1}: ${it.second}" }
+            }
+        }
+
+        assertThat(violations.filter { it.first !in rawCharsPending }).isEmpty()
+        assertThat(violations.map { it.first }.toSet()).describedAs("a cleaned file leaves rawCharsPending").containsAll(rawCharsPending)
+    }
+
+    private fun kotlinFiles(root: Path): List<Path> =
+        Files.walk(root).use { paths -> paths.asSequence().filter { it.toString().endsWith(".kt") }.toList() }
+
     @Test
     fun `test HTTP servers are loopback-bound and addressed by the literal loopback address`() {
         val moduleDir = Path.of("").toAbsolutePath()

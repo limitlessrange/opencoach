@@ -3,10 +3,16 @@ package dev.opencoach.app.persistence
 import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.testUser
+import dev.opencoach.core.energy.AnsweredQuestion
 import dev.opencoach.core.energy.CategoryIcon
 import dev.opencoach.core.energy.EnergyMoment
 import dev.opencoach.core.energy.FatigueCheck
 import dev.opencoach.core.energy.FixedCategory
+import dev.opencoach.core.energy.NewQuestion
+import dev.opencoach.core.energy.QuestionKind
+import dev.opencoach.core.energy.QuestionStatus
+import dev.opencoach.core.energy.StoredQuestion
+import dev.opencoach.core.journal.port.ClosedSpan
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -32,13 +38,15 @@ import java.util.concurrent.atomic.AtomicInteger
 @PersistenceTest
 @Import(
     JdbcEnergyCategoryRepository::class, JdbcEnergyMomentRepository::class, JdbcFatigueCheckRepository::class,
-    JdbcEnergySettingsRepository::class,
+    JdbcEnergySettingsRepository::class, JdbcEnergyQuestionRepository::class, JdbcClosedQuestionQueries::class,
 )
 class JdbcEnergyLogRepositoriesTest @Autowired constructor(
     private val categories: JdbcEnergyCategoryRepository,
     private val moments: JdbcEnergyMomentRepository,
     private val checks: JdbcFatigueCheckRepository,
     private val settings: JdbcEnergySettingsRepository,
+    private val questions: JdbcEnergyQuestionRepository,
+    private val closed: JdbcClosedQuestionQueries,
     private val db: TestDatabase,
     private val jdbc: JdbcTemplate,
     named: NamedParameterJdbcTemplate,
@@ -250,14 +258,118 @@ class JdbcEnergyLogRepositoriesTest @Autowired constructor(
         val own = categories.insert(testUser(), "Wandelen", CategoryIcon.WALK, t1)
         moments.upsert(testUser(), EnergyMoment(UUID.randomUUID(), null, own.id, t1, day, null), t1)
         checks.upsert(testUser(), FatigueCheck(day, 3, null, t1))
+        questions.insert(testUser(), UUID.randomUUID(), newQuestion(), t1)
+        insertQuestion(other)
         val otherCategory = insertCategory(other, "Blijft")
         insertMoment(other, null, otherCategory)
         db.owner.update("INSERT INTO fatigue_check (user_id, calendar_date, level, answered_at, updated_at) VALUES (?, '2026-12-07', 2, now(), now())", other.value)
+        for (person in listOf(testUser(), other)) {
+            db.owner.update("INSERT INTO energy_exercise (user_id, offered_on, part, number, state, updated_at) VALUES (?, '2026-12-07', 'BODY', 1, 'OFFERED', now())", person.value)
+        }
 
         wipe.deleteAll(testUser())
 
-        for (table in listOf("energy_moment", "energy_category", "fatigue_check", "energy_settings")) assertThat(ownCount(table)).describedAs(table).isZero()
-        assertThat(listOf("energy_moment", "energy_category", "fatigue_check").map { ownerCount(it, other) }).containsExactly(1, 1, 1)
+        for (table in listOf("energy_moment", "energy_category", "fatigue_check", "energy_settings", "energy_question", "energy_exercise")) assertThat(ownCount(table)).describedAs(table).isZero()
+        assertThat(listOf("energy_moment", "energy_category", "fatigue_check", "energy_question", "energy_exercise").map { ownerCount(it, other) }).containsExactly(1, 1, 1, 1, 1)
+    }
+
+    // ------------------------------------------------------------------------------------------------ the questions of V73
+
+    private fun insertQuestion(
+        user: UserId, kind: String = "NAP", start: String = "2026-12-07T13:00:00Z", end: String = "2026-12-07T13:40:00Z", before: Int? = null, after: Int? = null, status: String = "OPEN",
+    ) = db.owner.update(
+        "INSERT INTO energy_question (user_id, id, local_date, kind, start_at, end_at, before_level, after_level, status, shown_at, updated_at) VALUES (?, ?, '2026-12-07', ?, ?::timestamptz, ?::timestamptz, ?, ?, ?, now(), now())",
+        user.value, UUID.randomUUID(), kind, start, end, before, after, status,
+    )
+
+    private fun newQuestion(kind: QuestionKind = QuestionKind.DOWN, hour: Int = 13) = NewQuestion(
+        day, kind, Instant.parse("2026-12-07T$hour:00:00Z"), Instant.parse("2026-12-07T$hour:45:00Z"), 52.takeIf { kind == QuestionKind.DOWN }, 43.takeIf { kind == QuestionKind.DOWN },
+    )
+
+    @Test
+    fun `a question round trips, and the same kind and start is stored once`() {
+        val first = UUID.randomUUID()
+        val nap = UUID.randomUUID()
+        questions.insert(testUser(), nap, newQuestion(QuestionKind.NAP, 15), t1)
+        questions.insert(testUser(), first, newQuestion(), t1)
+        questions.insert(testUser(), UUID.randomUUID(), newQuestion(), t2)
+
+        val stored = questions.questionsOn(testUser(), day)
+        assertThat(stored).containsExactly(
+            StoredQuestion(first, day, QuestionKind.DOWN, Instant.parse("2026-12-07T13:00:00Z"), Instant.parse("2026-12-07T13:45:00Z"), 52, 43, QuestionStatus.OPEN),
+            StoredQuestion(nap, day, QuestionKind.NAP, Instant.parse("2026-12-07T15:00:00Z"), Instant.parse("2026-12-07T15:45:00Z"), null, null, QuestionStatus.OPEN),
+        )
+        assertThat(questions.questionsOn(testUser(), day.minusDays(1))).isEmpty()
+
+        questions.setStatus(testUser(), first, QuestionStatus.NOTHING, t2, t2)
+        assertThat(questions.find(testUser(), first)).isEqualTo(AnsweredQuestion(stored.first().copy(status = QuestionStatus.NOTHING), t2))
+        questions.setStatus(testUser(), first, QuestionStatus.OPEN, null, t2)
+        assertThat(questions.find(testUser(), first)).isEqualTo(AnsweredQuestion(stored.first(), null))
+        assertThat(questions.find(testUser(), UUID.randomUUID())).isNull()
+    }
+
+    @Test
+    fun `the diary sees the times of the closed questions of the dates it asks for`() {
+        val ids = listOf(13, 15, 17).map { hour -> UUID.randomUUID().also { questions.insert(testUser(), it, newQuestion(QuestionKind.NAP, hour), t1) } }
+        questions.setStatus(testUser(), ids[0], QuestionStatus.ANSWERED, null, t1)
+        questions.setStatus(testUser(), ids[1], QuestionStatus.NOTHING, t1, t1)
+
+        assertThat(closed.closedSpans(testUser(), day.minusDays(2), day)).containsExactly(
+            ClosedSpan(Instant.parse("2026-12-07T13:00:00Z"), Instant.parse("2026-12-07T13:45:00Z")),
+            ClosedSpan(Instant.parse("2026-12-07T15:00:00Z"), Instant.parse("2026-12-07T15:45:00Z")),
+        )
+        assertThat(closed.closedSpans(testUser(), day.minusDays(2), day.minusDays(1))).isEmpty()
+    }
+
+    @Test
+    fun `a moment keeps the question it answers, also one that is not stored`() {
+        val question = UUID.randomUUID()
+        val moment = fixedMoment().copy(question = question)
+        moments.upsert(testUser(), moment, t1)
+
+        assertThat(moments.find(testUser(), moment.id)).isEqualTo(moment)
+        assertThat(moments.namesQuestion(testUser(), question)).isTrue()
+        assertThat(moments.namesQuestion(testUser(), UUID.randomUUID())).isFalse()
+        moments.upsert(testUser(), moment.copy(question = null), t1)
+        assertThat(moments.namesQuestion(testUser(), question)).isFalse()
+    }
+
+    @Test
+    fun `V73 refuses levels on another kind, a missing level, an end before the start, an unknown kind or status and the same start twice`() {
+        val user = newUser()
+        assertThat(insertQuestion(user, "DOWN", before = 52, after = 43)).isEqualTo(1)
+        assertThat(insertQuestion(user, "NAP")).isEqualTo(1)
+
+        for ((why, insert) in listOf<Pair<String, () -> Unit>>(
+            "levels on a nap" to { insertQuestion(user, "REST", before = 52, after = 43) },
+            "one level on a nap" to { insertQuestion(user, "REST", after = 43) },
+            "no levels on a rise" to { insertQuestion(user, "UP") },
+            "one level on a rise" to { insertQuestion(user, "UP", before = 43) },
+            "end is start" to { insertQuestion(user, "REST", end = "2026-12-07T13:00:00Z") },
+            "unknown kind" to { insertQuestion(user, "WALK") },
+            "unknown status" to { insertQuestion(user, "REST", status = "SHOWN") },
+            "the same kind and start" to { insertQuestion(user, "NAP", end = "2026-12-07T14:40:00Z") },
+        )) {
+            assertThatThrownBy { insert() }.describedAs(why).isInstanceOf(DataIntegrityViolationException::class.java)
+        }
+        assertThat(ownerCount("energy_question", user)).isEqualTo(2)
+    }
+
+    @Test
+    fun `another person's questions are invisible and cannot be changed`() {
+        val other = newUser()
+        insertQuestion(other, status = "ANSWERED")
+        val id = checkNotNull(db.owner.queryForObject("SELECT id FROM energy_question WHERE user_id = ?", UUID::class.java, other.value))
+
+        assertThat(questions.questionsOn(other, day)).isEmpty()
+        assertThat(questions.find(other, id)).isNull()
+        assertThat(questions.find(testUser(), id)).isNull()
+        assertThat(closed.closedSpans(other, day, day)).isEmpty()
+        questions.setStatus(other, id, QuestionStatus.OPEN, null, t2)
+        questions.setStatus(testUser(), id, QuestionStatus.OPEN, null, t2)
+        assertThat(db.owner.queryForObject("SELECT status FROM energy_question WHERE user_id = ?", String::class.java, other.value)).isEqualTo("ANSWERED")
+        // Last: a refused write aborts the test's transaction.
+        assertThatThrownBy { questions.insert(other, UUID.randomUUID(), newQuestion(), t1) }.isInstanceOf(DataAccessException::class.java)
     }
 
     @Test

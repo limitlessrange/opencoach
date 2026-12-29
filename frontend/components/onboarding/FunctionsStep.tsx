@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { useFunctionSwitches } from "@/components/settings/FunctionsSettings";
+import { SetupQuestion } from "@/components/planning/SetupQuestion";
 import { Track } from "@/components/ui/Track";
 import { useQuiet } from "@/components/week/useQuiet";
 import { getCoachProfile, putCoachProfile, type FunctionsView, type WeightDirection } from "@/lib/api";
@@ -55,6 +56,7 @@ export function FunctionsStep({ view, onNext, busy }: { view: FunctionsView; onN
         {switchRow("energy", view.energy)}
       </div>
       {energySheet}
+      <SetupQuestion view={view} />
       {(view.food.on || view.weight.on) && (
         <section className="ob-dir" aria-label={o["fn.dir.title"]}>
           <h2 className="ob-h2">{o["fn.dir.title"]}</h2>
@@ -64,7 +66,7 @@ export function FunctionsStep({ view, onNext, busy }: { view: FunctionsView; onN
             onSelect={(d) => void pick(d)}
             options={DIRECTIONS.map((d) => ({ value: d, label: food.words[`profile.direction.short.${d}`] }))}
           />
-          <p className="ob-foot">{o["fn.dir.later"]}</p>
+          <p className="ob-sub">{o["fn.dir.later"]}</p>
           {dirFailed && (
             <p className="ob-line" role="alert">
               {o["fn.saveFailed"]}

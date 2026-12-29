@@ -140,6 +140,9 @@ fun PlanScreen(plan: PlanStore, coach: CoachStore, nav: PlanNav, onSettings: (()
 /** The tag of the "Deze week / Volgende week" switch. */
 const val WEEK_SWITCH_TAG = "plan.week.switch"
 
+/** The tag of a bar pinned over a scrolling page (the draft bar); the pictures' overlap check leaves out the page's text under it (#158). */
+const val PINNED_BAR_TAG = "page.pinnedBar"
+
 /** The week switch is at most 280 wide at the usual text size; once text is larger it takes the room its words need. */
 @Composable
 internal fun weekSwitchCapped(): Boolean = Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) <= 1f
@@ -207,6 +210,7 @@ private fun WeekContent(
                         { plan.select(if (it == 0) WeekSlot.THIS else WeekSlot.NEXT) },
                         Modifier.padding(top = 20.dp).let { if (weekSwitchCapped()) it.widthIn(max = 280.dp) else it }.testTag(WEEK_SWITCH_TAG),
                         a11yLabel = lang.plan["nav.week"],
+                        startWhenStacked = true,
                     )
                     val next = (nextState as? LoadState.Data)?.value
                     if (slot == WeekSlot.THIS && next != null && next.view == WeekView.DRAFT && next.draft?.status == PlanStatus.DRAFT) {
@@ -241,7 +245,7 @@ private fun WeekContent(
         if (draft) {
             val planId = info.id
             // A12: the bar's surface runs to the screen edge under the floating tab bar; only its controls sit above it.
-            Column(Modifier.align(Alignment.BottomCenter)) {
+            Column(Modifier.align(Alignment.BottomCenter).testTag(PINNED_BAR_TAG)) {
                 // Native shell: "Gooi weg" asks through an iOS action sheet (the shell reads the plan id and whether a plan stays).
                 val native = LocalNativeNav.current
                 val askDiscard: (Boolean) -> Unit = { ask ->

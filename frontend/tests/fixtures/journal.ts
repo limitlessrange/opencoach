@@ -141,6 +141,14 @@ export const cardAlcoholManyDays: JournalCard = {
   days: Array.from({ length: 25 }, (_, i) => `2026-10-${String(31 - i).padStart(2, "0")}`),
 };
 
+/** CLEAR on fixed days of the week (ADR 0008 amendment 2026-12-28 point 3): the card says so under its finding. */
+export const cardAlcoholFixedDays: JournalCard = { ...cardAlcohol, id: "JOURNAL:ALCOHOL", fixedDays: true };
+/** Not clear with a shown size far outside the band (0.9 SD): the sentence still names no number. */
+export const cardMassageUnclearBig: JournalCard = {
+  ...cardMassageSmall,
+  headline: { metric: "DAY_RECHARGE", delta: 9, effectSd: 0.9, valence: null },
+};
+
 export const journalInsightsOk: JournalInsights = { minDays: 5, startedOn: "2026-10-22", cards: [cardAlcohol] };
 export const journalInsightsOnlyWaiting: JournalInsights = { minDays: 5, startedOn: "2026-11-10", cards: [cardSaunaWaiting, { ...cardSaunaWaiting, id: "JOURNAL:TRAVEL", item: "TRAVEL", sampleSize: 4 }] };
 

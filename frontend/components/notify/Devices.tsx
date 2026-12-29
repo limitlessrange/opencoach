@@ -117,7 +117,7 @@ export function Devices({
                       </div>
                     ) : (
                       <div className="nf-hairline">
-                        <button type="button" className="wk-textbtn nf-plain" onClick={() => setConfirming(d.id)}>
+                        <button type="button" className="wk-textbtn wk-del nf-plain" onClick={() => setConfirming(d.id)}>
                           {n("notify.device.remove")}
                         </button>
                       </div>

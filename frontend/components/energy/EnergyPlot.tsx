@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
-import type { EnergyDay, EnergyMoment } from "@/lib/api";
-import { chartAlt, lineRuns, LANE_PX, linePoints, MARKER_PX, markerSpots, minutesOfDay, hhmm, runPath, type Words } from "@/lib/energy";
+import type { EnergyDay, EnergyMoment, EnergyQuestion } from "@/lib/api";
+import { chartAlt, chartSpots, DOT_PX, lineRuns, LANE_PX, linePoints, MARKER_PX, minutesOfDay, hhmm, questionAloud, runPath, type Words } from "@/lib/energy";
 import { fill } from "@/lib/planWords";
-import { EnergyIcon } from "./EnergyIcons";
+import { EnergyIcon, QuestionSign } from "./EnergyIcons";
 import "./day.css";
 
 /** Fewer line points than this and there is no plot: the panel holds only the list (design section 3.3). */
@@ -23,16 +23,21 @@ export const hasPlot = (day: EnergyDay): boolean => linePoints(day.curve.points,
 export function EnergyPlot({
   day,
   yesterday,
+  questions,
   nameOf,
   iconOf,
   onOpen,
+  onAsk,
   onMore,
 }: {
   day: EnergyDay;
   yesterday: boolean;
+  /** The questions shown (ADR 0034 section 20.14): a dot each, where there is room. */
+  questions: readonly EnergyQuestion[];
   nameOf: (m: EnergyMoment) => string;
   iconOf: (m: EnergyMoment) => Parameters<typeof EnergyIcon>[0]["name"];
   onOpen: (m: EnergyMoment) => void;
+  onAsk: (q: EnergyQuestion) => void;
   /** The count marker ("+N") sends the person to the day's list, where every moment has its row. */
   onMore: () => void;
 }) {
@@ -55,11 +60,17 @@ export function EnergyPlot({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const spots = markerSpots(day.moments, runs, day.date, size.w, size.h);
   const last = pts[pts.length - 1];
   const nowAt = day.now && !yesterday && last ? { left: (minutesOfDay(day.now.at, day.date) / 1440) * 100, top: 100 - day.now.level } : null;
+  const spots = chartSpots(day.moments, questions, runs, day.date, size.w, size.h, nowAt ? minutesOfDay(day.now?.at ?? "", day.date) : null);
   const names = [...day.moments].sort((a, b) => a.at.localeCompare(b.at)).map(nameOf);
-  const alt = chartAlt(e, day, yesterday, names);
+  const alt = chartAlt(
+    e,
+    day,
+    yesterday,
+    names,
+    [...questions].sort((a, b) => a.start.localeCompare(b.start)).map((q) => hhmm(q.start)),
+  );
   return (
     <>
       <p className="ed-limitkey">
@@ -82,6 +93,20 @@ export function EnergyPlot({
         {nowAt && <span className={`ed-nowdot${day.now?.stale ? " ed-hollow" : ""}`} aria-hidden="true" style={{ left: `${nowAt.left}%`, top: `${nowAt.top}%` }} />}
         <figcaption className="ed-sr">{alt}</figcaption>
         {spots.map((s) => {
+          if (s.kind === "dot") {
+            // a question's dot: the same places as a marker, its own sign; in a data gap it rests on the base line
+            const dy = s.gap ? `calc(100% - ${DOT_PX / 2}px + ${s.dy}px)` : `calc(${s.top}% + ${s.dy}px)`;
+            return (
+              <span key={`q-${s.question.id}`} className="ed-spot">
+                {s.place !== "line" && (
+                  <span className="ed-stem" aria-hidden="true" style={{ left: `${s.left}%`, top: s.dy < 0 ? `calc(${s.gap ? `100% - ${DOT_PX / 2}px` : `${s.top}%`} - ${LANE_PX}px)` : `${s.top}%`, height: `${LANE_PX + (s.gap ? DOT_PX / 2 : 0)}px` }} />
+                )}
+                <button type="button" className="ed-qdot" aria-haspopup="dialog" aria-label={questionAloud(e, s.question)} style={{ left: `${s.left}%`, top: dy }} onClick={() => onAsk(s.question)}>
+                  <QuestionSign />
+                </button>
+              </span>
+            );
+          }
           // a marker in a data gap rests on the base line (its bottom edge on it); the others sit on the line, lane 1 a hit area away
           const y = s.gap ? `calc(100% - ${MARKER_PX / 2}px)` : `calc(${s.top}% + ${s.dy}px)`;
           const count = s.more > 1;

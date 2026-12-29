@@ -44,5 +44,6 @@
   "weekBalance" : null,
   "targetNeeds" : null,
   "micros" : null,
-  "nova" : null
+  "nova" : null,
+  "logStatus" : null
 }

@@ -44,6 +44,8 @@ import dev.opencoach.mobile.text.CopyRow
 import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.ClickFocus
+import dev.opencoach.mobile.ui.components.clickFocus
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.Spinner
@@ -70,8 +72,8 @@ fun recentSlotItemTag(slot: MealSlot) = "food.recent.slot.$slot"
 internal fun CopyRowView(row: CopyRow, busy: Boolean, failed: Boolean, focusNow: Boolean = false, onFocused: () -> Unit = {}, onEat: () -> Unit) {
     val lang = LocalLang.current
     // D75 section 3: after the undo of a copy, focus returns to this slot's capsule.
-    val eatFocus = remember { FocusRequester() }
-    LaunchedEffect(focusNow) { if (focusNow) { runCatching { eatFocus.requestFocus() }; onFocused() } }
+    val eatFocus = remember { ClickFocus() }
+    LaunchedEffect(focusNow) { if (focusNow) { runCatching { eatFocus.request() }; onFocused() } }
     val c = Gc.colors
     val names = remember(row, lang) { FoodText.copyNames(row.entries, lang) }
     val kcal = FoodText.kcalText(row.kcal, lang)
@@ -83,7 +85,7 @@ internal fun CopyRowView(row: CopyRow, busy: Boolean, failed: Boolean, focusNow:
     val eat: @Composable () -> Unit = {
         Box(Modifier.widthIn(min = 96.dp), contentAlignment = if (stacked) Alignment.CenterStart else Alignment.CenterEnd) {
             GcButton(
-                lang.food["food.same.eat"], onEat, Modifier.focusRequester(eatFocus).testTag(copyEatTag(row.slot)), kind = ActionKind.Secondary, busy = busy,
+                lang.food["food.same.eat"], onEat, Modifier.clickFocus(eatFocus).testTag(copyEatTag(row.slot)), kind = ActionKind.Secondary, busy = busy,
                 spoken = FoodText.w(lang, "food.same.spoken", "slot" to slotWord),
             )
         }
@@ -187,19 +189,19 @@ internal class RecentPlus(val spoken: String, val busy: Boolean, val failed: Boo
  * item with its last amount. The text column wraps; no › on a row that has the "+".
  */
 @Composable
-internal fun RecentRow(title: String, second: String?, spoken: String, plus: RecentPlus, bodyTag: String? = null, tabular: Boolean = false, focus: FocusRequester? = null, onOpen: () -> Unit) {
+internal fun RecentRow(title: String, second: String?, spoken: String, plus: RecentPlus, bodyTag: String? = null, tabular: Boolean = false, focus: ClickFocus? = null, chip: dev.opencoach.mobile.text.Nova.Chip? = null, onOpen: () -> Unit) {
     val c = Gc.colors
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
             Column(
                 // The requester sits above the click: it asks the row's own focus target (a second focusable under a clickable reads as unfocused).
-                Modifier.weight(1f).heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(role = Role.Button, onClick = onOpen)
+                Modifier.weight(1f).heightIn(min = 52.dp).then(if (focus != null) Modifier.clickFocus(focus) else Modifier).gcClickable(role = Role.Button, onClick = onOpen)
                     .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (bodyTag != null) testTag = bodyTag }.padding(vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 dev.opencoach.mobile.ui.components.BreakText(title, style = Gc.type.subheadRegular.hyphenated(), color = c.ink)
                 // D97 3: the kcal come first on the second line, in the tabular style of the day's rows, so the numbers start on one edge.
-                if (second != null) dev.opencoach.mobile.ui.components.BreakText(second, style = if (tabular) Gc.type.footnote.copy(fontFeatureSettings = "tnum, lnum") else Gc.type.footnote, color = c.ink2)
+                SecondLine(second, chip, if (tabular) Gc.type.footnote.copy(fontFeatureSettings = "tnum, lnum") else Gc.type.footnote)
             }
             Box(
                 Modifier.padding(start = 8.dp, top = 4.dp).size(44.dp).clip(Gc.shapes.capsule).border(1.dp, c.edge, Gc.shapes.capsule)

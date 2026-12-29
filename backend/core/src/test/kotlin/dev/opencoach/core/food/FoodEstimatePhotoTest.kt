@@ -163,6 +163,82 @@ class FoodEstimatePhotoTest {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ ADR 0029 P5.6 and P7
+
+    @Test
+    fun `an item whose kcal the person typed is never looked up, whatever product the model names (issue 229)`() {
+        for (text in listOf("calvé pindakaas 90 kcal", "calvé pindakaas, 90kcal", "90 Calorieën calvé pindakaas", "calvé pindakaas (90.4 cal)", "calvé pindakaas 90 calories")) {
+            for (image in listOf(null, photo)) {
+                val source = Source(listOf(peanutButter()))
+                val item = world(reply(null, entry("Pindakaas", "20", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas"))), source).service.estimate(TEST_USER, text, "nl", image).items.single()
+
+                assertThat(source.calls).describedAs(text).isEmpty()
+                assertThat(item.kcal).isEqualTo(90.0)
+                assertThat(item.product).isNull()
+                assertThat(item.lookupFailed).describedAs("nothing was asked, so nothing failed").isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun `kcal of another item, a weight and a word that only starts like calories do not stop the lookup`() {
+        for (text in listOf("calvé pindakaas en een koek van 200 kcal", "90 g calvé pindakaas", "90 calvé pindakaas", "90 calippo en calvé pindakaas", "calvé pindakaas 1.090 kcal")) {
+            val source = Source(listOf(peanutButter()))
+            world(reply(null, entry("Pindakaas", "20", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas"))), source).service.estimate(TEST_USER, text, "nl")
+
+            assertThat(source.calls).describedAs(text).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `typed kcal are read with a comma, a dot for thousands and any accent form`() {
+        assertThat(TypedKcal.says("stamppot 1.200 kcal", 1200.0)).isTrue()
+        assertThat(TypedKcal.says("stamppot 1,200 kcal", 1200.0)).isTrue()
+        assertThat(TypedKcal.says("koek 89,5 kcal", 90.0)).isTrue()
+        assertThat(TypedKcal.says("koek 89,5 kcal", 895.0)).isFalse()
+        assertThat(TypedKcal.says("koek 88 kcal", 90.0)).isFalse()
+        assertThat(TypedKcal.says("90 calorie" + "e" + Char(0x308) + "n", 90.0)).describedAs("an e with a loose trema").isTrue()
+        assertThat(TypedKcal.says("", 0.0)).isFalse()
+    }
+
+    @Test
+    fun `kcal typed for one piece stand for the pieces that were eaten`() {
+        assertThat(TypedKcal.says("2 boterhammen met pindakaas, 90 kcal per stuk", 180.0, count = 2.0)).isTrue()
+        assertThat(TypedKcal.says("2 boterhammen met pindakaas, samen 180 kcal", 180.0, count = 2.0)).isTrue()
+        assertThat(TypedKcal.says("2 boterhammen met pindakaas en een koek van 200 kcal", 180.0, count = 2.0)).isFalse()
+        assertThat(TypedKcal.says("2 boterhammen met pindakaas, 90 kcal per stuk", 180.0)).describedAs("without a count nothing says there were two").isFalse()
+
+        val source = Source(listOf(peanutButter()))
+        val two = entry("Pindakaas", "40", "g", "180", "8", "4", "14", hint(brand = "Calvé", name = "Pindakaas")).removeSuffix("}") + ""","portion":{"name":"portie","grams":20,"ml":null},"count":2}"""
+        val item = world(reply(null, two), source).service.estimate(TEST_USER, "2 porties calvé pindakaas, 90 kcal per portie", "nl").items.single()
+        assertThat(source.calls).isEmpty()
+        assertThat(item.kcal).isEqualTo(180.0)
+    }
+
+    @Test
+    fun `an item says that its product could not be looked up, but not when Open Food Facts answered that it has none (P7, issue 228)`() {
+        for (kind in FoodSourceException.Kind.entries) {
+            val source = Source(listOf(peanutButter())).also { it.failure = FoodSourceException(kind) }
+            val items = (1..3).map { entry("Pindakaas $it", "15", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas")) } + entry("Brood", "35", "g", "85", "3", "15", "1")
+
+            val estimate = world(reply(null, *items.toTypedArray()), source).service.estimate(TEST_USER, "drie keer calvé pindakaas met brood", "nl")
+
+            val failed = kind != FoodSourceException.Kind.NOT_FOUND
+            assertThat(estimate.items.map { it.lookupFailed }).describedAs(kind.name).containsExactly(failed, failed, failed, false)
+        }
+        val nothing = world(reply(null, entry("Pindakaas", "15", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas")))).service.estimate(TEST_USER, "calvé pindakaas", "nl")
+        assertThat(nothing.items.single().lookupFailed).describedAs("an empty answer is an answer").isFalse()
+    }
+
+    @Test
+    fun `a named product beyond the three that are looked up was not asked for, so it did not fail`() {
+        val items = (1..4).map { entry("Pindakaas $it", "15", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas")) }
+
+        val estimate = world(reply(null, *items.toTypedArray())).service.estimate(TEST_USER, "vier keer calvé pindakaas", "nl")
+
+        assertThat(estimate.items.map { it.lookupFailed }).containsOnly(false)
+    }
+
     private fun found(code: Int, name: String, brand: String?, kcal: Double?, unit: FoodUnit = FoodUnit.GRAM) =
         FoodProduct("871000000%04d".format(code), name, brand, Per100(kcal, null, null, null), null, null, unit, RawJson("{}"))
 

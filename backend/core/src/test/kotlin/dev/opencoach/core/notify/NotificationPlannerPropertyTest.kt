@@ -333,6 +333,8 @@ class NotificationPlannerPropertyTest {
         when (push.type) {
             // T6 has its own worlds and oracle (NotificationPlannerEnergyPropertyTest); these worlds carry no energy line.
             PushType.ENERGY_LOW -> add("T6 planned in a world without an energy line")
+            // T7 has its own worlds and oracle (DayCheckPlannerPropertyTest); these worlds carry no day-check input and no yes.
+            PushType.DAY_CHECK -> add("T7 planned in a world without a day-check input")
             PushType.WORKOUT -> for (subject in push.subjects) {
                 val a = visible(w, t).firstOrNull { it.id.toString() == subject }
                 if (a == null || !t1Ok(w, before, a, t)) add("T1 $subject not allowed")
@@ -530,7 +532,8 @@ class NotificationPlannerPropertyTest {
         const val SEEDS = 400
 
         /** The five types of ADR 0031; T6 is in [NotificationPlannerEnergyPropertyTest]. */
-        val CLASSIC_TYPES = PushType.entries.filter { it != PushType.ENERGY_LOW }
+        /** T6 and T7 have their own worlds and oracles (energy line; day-check input). */
+        val CLASSIC_TYPES = PushType.entries.filter { it != PushType.ENERGY_LOW && it != PushType.DAY_CHECK }
         val PRIOR_HOURS: Duration = Duration.ofHours(6)
     }
 }

@@ -1,5 +1,6 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.coach.cost.ModelUsageSum
 import dev.opencoach.app.config.UserScopeConfiguration
 import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
@@ -24,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * V59 (ADR 0043 section 3) on a real Postgres: the CHECKs of `coach_model_usage` and of the price columns of `coach_connection`, row-level
@@ -41,6 +44,8 @@ class CoachUsageMigrationTest @Autowired constructor(
     private val postgres: TestDatabase,
 ) {
     private val now = Instant.parse("2026-12-13T10:00:00Z")
+    private val zone = ZoneId.of("Europe/Amsterdam")
+    private val today = LocalDate.parse("2026-12-13")
     private var a = 0L
     private var b = 0L
 
@@ -112,13 +117,13 @@ class CoachUsageMigrationTest @Autowired constructor(
         insert(user = b, model = "of-b")
 
         UserScope.run(b) {
-            assertThat(usage.since(UserId(b), now.minusSeconds(60)).map { it.model }).containsExactly("of-b")
-            assertThat(usage.since(UserId(a), now.minusSeconds(60))).describedAs("A's rows as B").isEmpty()
+            assertThat(usage.perDay(UserId(b), today, zone).map { it.model }).containsExactly("of-b")
+            assertThat(usage.perDay(UserId(a), today, zone)).describedAs("A's rows as B").isEmpty()
             assertThatThrownBy {
                 jdbc.update("INSERT INTO coach_model_usage (user_id, recorded_at, purpose, model) VALUES (?, now(), 'CHAT', 'x')", a)
             }.isInstanceOf(DataAccessException::class.java)
         }
-        assertThat(usage.since(UserId(b), now.minusSeconds(60))).describedAs("without a scope").isEmpty()
+        assertThat(usage.perDay(UserId(b), today, zone)).describedAs("without a scope").isEmpty()
 
         postgres.owner.update("DELETE FROM app_user WHERE id = ?", b)
         assertThat(count(b)).isZero()
@@ -130,12 +135,39 @@ class CoachUsageMigrationTest @Autowired constructor(
         usage.record(UserId(a), now, ModelPurpose.ESTIMATE_FOOD, ModelUsage("gemini-3.5-flash-lite", 1200, 300, 800))
         usage.record(UserId(a), now.plusSeconds(1), ModelPurpose.CHAT, ModelUsage("x", null, null))
 
-        val rows = UserScope.run(a) { usage.since(UserId(a), now.minusSeconds(1)) }
-        assertThat(rows.map { listOf(it.purpose, it.model, it.inputTokens, it.outputTokens, it.cachedTokens) }).containsExactly(
-            listOf(ModelPurpose.ESTIMATE_FOOD, "gemini-3.5-flash-lite", 1200L, 300L, 800L), listOf(ModelPurpose.CHAT, "x", null, null, null),
+        val rows = UserScope.run(a) { usage.perDay(UserId(a), today, zone) }
+        assertThat(rows).containsExactly(
+            ModelUsageSum(today, ModelPurpose.CHAT, "x", 1, null, null, 0), ModelUsageSum(today, ModelPurpose.ESTIMATE_FOOD, "gemini-3.5-flash-lite", 1, 1200, 300, 800),
         )
         assertThat(postgres.owner.queryForObject("SELECT cached_tokens FROM coach_model_usage WHERE model = 'gemini-3.5-flash-lite'", Long::class.java)).isEqualTo(800)
         assertThat(count(b)).isZero()
+    }
+
+    @Test
+    fun `the use is added up per local day, purpose and model, calls without a count apart`() {
+        fun insertAt(at: String, input: Long?, output: Long?, cached: Long? = null, model: String = "m", purpose: String = "CHAT") = postgres.owner.update(
+            "INSERT INTO coach_model_usage (user_id, recorded_at, purpose, model, input_tokens, output_tokens, cached_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            a, java.sql.Timestamp.from(Instant.parse(at)), purpose, model, input, output, cached,
+        )
+        insertAt("2026-12-11T22:59:59Z", 9, 9) // 23:59:59 on the 11th in Amsterdam: before the first day
+        insertAt("2026-12-11T23:00:00Z", 100, 10, cached = 60) // 00:00 on the 12th
+        insertAt("2026-12-12T12:00:00Z", 200, 20, cached = 500) // more cached than sent: all of it, not more
+        insertAt("2026-12-12T13:00:00Z", 300, null)
+        insertAt("2026-12-12T14:00:00Z", null, null, cached = 5)
+        insertAt("2026-12-12T15:00:00Z", null, null)
+        insertAt("2026-12-12T16:00:00Z", 1, 1, model = "backup")
+        insertAt("2026-12-12T23:30:00Z", 7, 3) // 00:30 on the 13th
+
+        val sums = UserScope.run(a) { usage.perDay(UserId(a), LocalDate.parse("2026-12-12"), zone) }
+
+        val day = LocalDate.parse("2026-12-12")
+        assertThat(sums).containsExactlyInAnyOrder(
+            ModelUsageSum(day, ModelPurpose.CHAT, "m", 2, 300, 30, 260),
+            ModelUsageSum(day, ModelPurpose.CHAT, "m", 1, 300, null, 0),
+            ModelUsageSum(day, ModelPurpose.CHAT, "m", 2, null, null, 0),
+            ModelUsageSum(day, ModelPurpose.CHAT, "backup", 1, 1, 1, 0),
+            ModelUsageSum(day.plusDays(1), ModelPurpose.CHAT, "m", 1, 7, 3, 0),
+        )
     }
 
     @Test

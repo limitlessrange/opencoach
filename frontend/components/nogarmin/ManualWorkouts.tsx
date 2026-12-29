@@ -167,7 +167,7 @@ export function ManualWorkouts({
                   <span className="ui-sub">{rowLine(w, m)}</span>
                 </span>
                 {distance}
-                <button type="button" className="wk-textbtn ng-del" aria-label={`${n("nog.workout.delete")}: ${name}, ${dayLabel(m.date)}`} onClick={() => setConfirming(m.id)}>
+                <button type="button" className="wk-textbtn wk-del ng-del" aria-label={`${n("nog.workout.delete")}: ${name}, ${dayLabel(m.date)}`} onClick={() => setConfirming(m.id)}>
                   {n("nog.workout.delete")}
                 </button>
               </li>

@@ -118,11 +118,17 @@ internal fun DeviceSection(
                     TurnOffRow(device, own, label, confirm, onRemoveResult)
                 }
             } else if (!on) {
-                GcListItem(d["calendar.device.turnOn"], onClick = { device.turnOn { open("links-device", "") } }, chevron = false)
+                GcListItem(
+                    d["calendar.device.turnOn"], Modifier.savedFocus(FocusKeys.DEVICE_OFF),
+                    onClick = { device.turnOn { open("links-device", "") } }, chevron = false,
+                )
             } else {
                 StatusRow(own, today, lang, lang.plan["model.status"])
                 Hairline(Modifier.padding(start = Gc.spacing.s16))
-                GcListItem(d["calendar.device.pick"], value = countWords(device.tickedIds().size, lang), onClick = { open("links-device", "") })
+                GcListItem(
+                    d["calendar.device.pick"], Modifier.savedFocus(FocusKeys.DEVICE_CALENDARS),
+                    value = countWords(device.tickedIds().size, lang), onClick = { open("links-device", "") },
+                )
                 Hairline(Modifier.padding(start = Gc.spacing.s16))
                 TurnOffRow(device, own, label, confirm, onRemoveResult)
             }
@@ -150,6 +156,8 @@ private fun TurnOffRow(device: DeviceCalendarStore, own: CalendarFeed?, label: S
         onClick = id?.let { feed ->
             {
                 confirm(d.w("calendar.device.removeTitle", "label" to label), d["calendar.device.turnOff"], d["calendar.device.removeNote"]) {
+                    // #145: "turn on" takes the place of the row that was turned off.
+                    SavedFocus.wanted.value = FocusKeys.DEVICE_OFF
                     device.turnOff(feed, onResult)
                 }
             }
@@ -162,7 +170,7 @@ private fun TurnOffRow(device: DeviceCalendarStore, own: CalendarFeed?, label: S
 internal fun DeviceChecklistPage(device: DeviceCalendarStore, onBack: () -> Unit, debug: String? = null) {
     val lang = LocalLang.current
     val d = lang.deviceCalendar
-    val form = remember { device.refresh(); device.form() }
+    val form = remember { device.refresh(); device.form().apply { focusOnSaved { FocusKeys.DEVICE_CALENDARS } } }
     LaunchedEffect(debug) {
         when (debug) {
             "none" -> { form.ticked.value.forEach(form::toggle); form.save { } }

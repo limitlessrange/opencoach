@@ -279,8 +279,19 @@ class TodayStore(
      */
     val fetchFailure: StateFlow<FetchFailure?> = _fetchFailure.asStateFlow()
 
-    /** "Nu ophalen": POST /api/sync, then poll /api/sync/status (max ~2 min) until it no longer runs, then re-read. */
-    fun fetchNow() {
+    private val _frontFetches = MutableStateFlow(0)
+    /**
+     * Rises when a fetch asked for on Vandaag ([fetchNow]'s `front`) has ended, once and whatever came of it: Vandaag then reads both weeks again
+     * (ADR 0051 H22). Also when it failed, did not start (no answer, fetching switched off) or found someone else's run: the weeks can be read all the
+     * same, and the person asked for what is new.
+     */
+    val frontFetches: StateFlow<Int> = _frontFetches.asStateFlow()
+
+    /**
+     * "Nu ophalen": POST /api/sync, then poll /api/sync/status (max ~2 min) until it no longer runs, then re-read. [front] = asked with ↻, "Nu ophalen"
+     * or ⌘R while Vandaag is shown ([frontFetches]); the pull of Vandaag reads the weeks at once and leaves it false, as Instellingen and Verloop do.
+     */
+    fun fetchNow(front: Boolean = false) {
         if (_syncing.value) return
         _syncing.value = true
         _fetchFailure.value = null
@@ -322,6 +333,7 @@ class TodayStore(
                     }
                     if (!settledAtOnce) reread()
                 }
+                if (front) _frontFetches.value += 1
             } finally {
                 _syncing.value = false
             }
@@ -525,8 +537,11 @@ class AppStores(
     sessionAlive: () -> Boolean = { true },
     /** ADR 0050: the phone's notification services, what the app remembers of them and the way out; none by default (not in this build). */
     pushEnv: PushEnv? = null,
+    /** The server these stores talk to: whose tabs the device keeps for the next start (ADR 0033 E65). */
+    server: String = "",
 ) {
-    val plan =PlanStore(scope, api, todayDate, language, minuteOfDay = minuteOfDay)
+    private val shellMemory = dev.opencoach.mobile.settings.ShellMemory(prefs, server, sessionAlive)
+    val plan = PlanStore(scope, api, todayDate, language, minuteOfDay = minuteOfDay)
     val coach = CoachStore(scope, api, language, onProfileChanged = { profileChanged() })
     /** ADR 0022: Eten and Dagdoel, and the add flow. */
     val food = FoodStore(FoodEnv(scope, api, { dev.opencoach.mobile.i18n.Lang.parse(language()) }, minuteOfDay, todayDate))
@@ -538,7 +553,8 @@ class AppStores(
         warm = { coach.profile.reload(); coach.connection.reload() },
         watch = listOf(coach.profile.state, coach.connection.state),
         photos = photos,
-        drafts = dev.opencoach.mobile.settings.FoodDraftStore(prefs, deviceScope),
+        // Stores of an ended log-in read and write nothing: `deviceScope` already names the next person (ADR 0022 F26).
+        drafts = dev.opencoach.mobile.settings.FoodDraftStore(prefs) { if (sessionAlive()) deviceScope() else null },
     )
     /** ADR 0025 §5: what a DONE card names is read again: `food` = the day and the Vandaag Eten readout, `profile` = the coach profile and the target. */
     val chat = ChatStore(scope, api, todayDate, language, plan, onRefresh = { what -> refreshFor(what) }, photos = photos)
@@ -585,7 +601,7 @@ class AppStores(
         strength.overview.reload()
         // ADR 0022 F25: the weigh days are the profile's; Week draws them and Meldingen echoes them (T2's page and row).
         plan.reload()
-        notifications.settings.reload()
+        notifications.reloadSettings()
         // ADR 0033 section 10: the consent (a profile write) changes the card's "Gaat mee" list and the coach row; the shell reads again.
         functions.view.reload()
     }
@@ -623,11 +639,14 @@ class AppStores(
         scope, api,
         // ADR 0033 section 3.5: a switch or the Garmin answer changes Meldingen's `hidden` rows and the setup steps ("Aan de slag").
         // ADR 0034: Energie on/off changes the effective start screen (`GET /api/display`) and T6's row in Meldingen.
-        onChanged = { notifications.settings.reload(); coach.setup.reload(); display.read() },
+        onChanged = { notifications.reloadSettings(); coach.setup.reload(); display.read() },
         onConsentRequired = { energy.openConsent() },
+        memory = shellMemory,
+        todayDate = todayDate,
+        kept = dev.opencoach.mobile.settings.PlanningKept(prefs),
     )
     /** ADR 0034 section 1.3 and 1.5: large text and the start screen (`GET/PUT /api/display`; the app has no cookie). */
-    val display: DisplayStore = DisplayStore(scope, api, dev.opencoach.mobile.settings.ThemeCache(prefs))
+    val display: DisplayStore = DisplayStore(scope, api, dev.opencoach.mobile.settings.ThemeCache(prefs), shellMemory)
     /** ADR 0049 section 2 (#46): how long the history and the chats are kept (`/api/account/retention`). */
     val retention: RetentionStore = RetentionStore(scope, api)
     /** ADR 0046 section 2.3 (#41): the switch "Routes bewaren" on the same page (`/api/account/routes`). */
@@ -639,7 +658,13 @@ class AppStores(
     val energy: EnergyStore = EnergyStore(scope, api, functions, display)
 
     /** ADR 0034 sections 4-6 (E11b): today's Energie day, polled every 5 minutes while the tab is on show. */
-    val energyDay: EnergyDayStore = EnergyDayStore(scope, api, null, true, hourOf = { minuteOfDay() / 60 }, onCategoryCreated = { energyOwn.adoptFromDay(it) })
+    val energyDay: EnergyDayStore = EnergyDayStore(
+        scope, api, null, true, hourOf = { minuteOfDay() / 60 }, onCategoryCreated = { energyOwn.adoptFromDay(it) },
+        // ADR 0035 section 11.12: the question in the card and the switch at Meldingen are one stored value, each told of the other's change
+        onDayCheckAnswered = { notifications.adopt(it) },
+        // ADR 0035 section 12.12 "Settings": the 200 of "Nooit meer tonen" and its undo says what the switch of Instellingen › Energie is
+        onExercisesSwitch = { energy.exercisesSaid(it) },
+    ).also { day -> notifications.onDayCheck = day::settingsSaid }
 
     /** #94: Instellingen › Energie, "Eigen activiteiten". A list that lands also goes to today's grid; consent withdrawn re-reads the functions. */
     val energyOwn: EnergyOwnStore = EnergyOwnStore(
@@ -651,8 +676,14 @@ class AppStores(
     /** Yesterday's Energie day (`?date=`): a past day does not change by itself, so no poll. A new store per opening. */
     fun energyDayOf(date: String): EnergyDayStore = EnergyDayStore(scope, api, date, false, hourOf = { minuteOfDay() / 60 }, onCategoryCreated = { energyOwn.adoptFromDay(it) })
 
+    /** The open "Gisteren" store, reachable by the shell (#358); the page opens and closes it, never keeping an old day alive. */
+    val energyYesterday: EnergyYesterdayOwner = EnergyYesterdayOwner { energyDayOf(it) }
+
     /** ADR 0034 section 10 (E11b): "Wat je ziet in je gegevens". */
     val energyPatterns: EnergyPatternsStore = EnergyPatternsStore(scope, api)
+
+    /** ADR 0034 section 23 (#241): "Terugkijken", the last seven days and twelve weeks. */
+    val energyWeek: EnergyWeekStore = EnergyWeekStore(scope, api)
     val manual = ManualStore(
         scope, api, todayDate, functions,
         // Weight feeds the Gewicht page, the weigh-in of Week, the Eten target (W) and Vandaag's readout.

@@ -180,6 +180,14 @@ class StateTest {
     }
 
     @Test
+    fun `a release build reads none of the debug launch arguments and a debug build reads all five`() {
+        val args = mapOf("initialTab" to "days", "initialDetail" to "cijfers", "initialScroll" to "2400", "uiTestToday" to "2026-12-01", "uiTestMinute" to "720")
+        fun read(s: AppSettings) = listOf(s.initialTab, s.initialDetail, s.initialScroll, s.pinnedToday, s.pinnedMinute)
+        assertEquals(listOf(null, null, 0, null, null), read(AppSettings(InMemoryStore(args), debugArguments = false)))
+        assertEquals(listOf("days", "cijfers", 2400, "2026-12-01", 720), read(AppSettings(InMemoryStore(args), debugArguments = true)))
+    }
+
+    @Test
     fun `a pinned date and minute are read only when well formed`() {
         assertEquals(null, AppSettings(InMemoryStore()).pinnedToday)
         assertEquals(null, AppSettings(InMemoryStore()).pinnedMinute)
@@ -204,5 +212,25 @@ class StateTest {
         assertEquals("http://192.168.1.20:8080", settings.serverUrl.value)
         settings.setLang(Lang.EN)
         assertEquals(Lang.EN, AppSettings(InMemoryStore(mapOf("lang" to "en"))).lang.value)
+    }
+
+    @Test
+    fun `a read that fails keeps the data and with sameDay only when it was answered on the same local day`() = runTest {
+        val day = 86_400_000L
+        for (sameDay in listOf(true, false)) for (soft in listOf(true, false)) for (gap in listOf(60_000L, day)) {
+            var now = 5 * day + 1_000L
+            var fail = false
+            val loader = Loader(this, { now }, { it.floorDiv(day) }) { if (fail) throw ApiException(ApiException.Kind.NETWORK) else "answer" }
+            val read = { if (soft) loader.reloadIfStale(keepOnError = true, sameDay = sameDay) else loader.reload(keepOnError = true, sameDay = sameDay) }
+            read()
+            advanceUntilIdle()
+            assertIs<LoadState.Data<String>>(loader.state.value)
+            fail = true
+            now += gap
+            read()
+            advanceUntilIdle()
+            val case = "sameDay=$sameDay soft=$soft gap=$gap"
+            if (gap < day || !sameDay) assertIs<LoadState.Data<String>>(loader.state.value, "$case: kept") else assertIs<LoadState.Error>(loader.state.value, "$case: the error shows")
+        }
     }
 }

@@ -23,10 +23,10 @@ class NotificationScopeTest {
     fun `energyLow is hidden and T6 held while Energie is off or the consent is not current, last in the order of the response`() {
         val off = NotificationScope(week = true, weight = true, garmin = true, energy = false)
 
-        assertThat(off.hidden()).containsExactly("energyLow")
+        assertThat(off.hidden()).containsExactly("energyLow", "dayCheck")
         assertThat(off.allows(PushType.ENERGY_LOW)).isFalse()
         assertThat(NotificationScope(week = false, weight = false, garmin = false, energy = false).hidden())
-            .containsExactly("workout", "weighIn", "garmin", "week", "energyLow")
+            .containsExactly("workout", "weighIn", "garmin", "week", "energyLow", "dayCheck")
         assertThat(PushType.entries.first()).describedAs("T6 goes first").isEqualTo(PushType.ENERGY_LOW)
         assertThat(PushType.ENERGY_LOW.wire).isEqualTo("energyLow")
     }

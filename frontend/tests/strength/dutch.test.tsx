@@ -21,14 +21,15 @@ describe("Dutch Kracht", () => {
     expect(screen.getByText("Volgende keer zwaarder")).toBeInTheDocument();
     expect(screen.getByText("Goblet squat 16 → 18 kg")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Voorstellen" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Gedaan: dumbbell bench press" })).toHaveTextContent("Gedaan");
+    expect(screen.getByRole("button", { name: "Aangepast: Kracht Blok 1 - Dag B" })).toHaveTextContent("Aangepast");
+    expect(screen.getByRole("button", { name: "Gedaan: goblet squat" })).toHaveTextContent("Gedaan");
     expect(screen.getByRole("button", { name: "Negeren: dumbbell bench press" })).toHaveTextContent("Negeren");
     const rows = within(screen.getByRole("list", { name: "Oefeningen" })).getAllByRole("link");
     // the bench press is pinned in the real fixture (K16): it sits under Vastgezet, not under Oefeningen
     const pinned = within(screen.getByRole("list", { name: "Vastgezet" })).getAllByRole("link");
     expect(pinned).toHaveLength(1);
     expect(pinned[0].querySelector(".kr-pin-max")?.textContent?.replace(/ /g, " ")).toBe("geschat max 25 kg");
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     expect(rows[0]).toHaveTextContent("9 trainingen · laatst 21 nov");
     expect(rows[0]).toHaveTextContent("gelijk");
     expect(rows[1]).toHaveTextContent("2 trainingen");

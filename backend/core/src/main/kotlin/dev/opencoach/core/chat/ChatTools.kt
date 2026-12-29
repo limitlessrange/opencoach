@@ -835,7 +835,7 @@ internal class ChatTools(
             ToolSpec(GET_WEEK, "The planned workouts and meals of the current week, with the workout ids.", schema(emptyMap(), emptyList())),
             ToolSpec(GET_DAY, "One day: its planned workouts and meals and the busy times of the calendar (no titles).", schema(mapOf("date" to DATE), listOf("date"))),
             ToolSpec(GET_FREE_SLOTS, "The free time slots of one day for a workout (inside the person's hours, around busy times).", schema(mapOf("date" to DATE), listOf("date"))),
-            ToolSpec(SEARCH_RECIPES, "Search the person's recipes by name or tag; an empty query lists some.", schema(mapOf("query" to STRING), listOf("query"))),
+            ToolSpec(SEARCH_RECIPES, "Search all of the person's recipes by name or tag (the context lists only some of them); an empty query lists some.", schema(mapOf("query" to STRING), listOf("query"))),
             ToolSpec(GET_WEIGHT_TREND, "The weight: latest, 7-day average, change per week, goal, and where the 28-day change sits (fat or lean mass).", schema(emptyMap(), emptyList())),
             ToolSpec(
                 PROPOSE_CHANGE,

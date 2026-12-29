@@ -110,7 +110,9 @@ describe("Meldingen with `hidden`", () => {
     await userEvent.click(screen.getByRole("switch", { name: label("workout") }));
     await waitFor(() => expect(puts).toHaveLength(1));
     const body = puts[0] as Settings & { hidden?: unknown };
-    expect(body.types).toEqual({ workout: false, weighIn: false, bodyCheck: true, garmin: true, week: false, energyLow: true });
+    expect(body.types).toEqual({ workout: false, weighIn: false, bodyCheck: true, garmin: true, week: false, energyLow: true }); // dayCheck goes only with a save that moved it (ADR 0035 section 11.16)
     expect("hidden" in body).toBe(false);
+    expect("dayCheckAt" in body).toBe(false); // read-only: never sent
+    expect("reachesDevice" in body).toBe(false);
   });
 });

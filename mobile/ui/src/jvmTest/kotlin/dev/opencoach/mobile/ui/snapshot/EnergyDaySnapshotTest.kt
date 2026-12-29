@@ -46,11 +46,11 @@ class EnergyDaySnapshotTest {
 
     private var zone: TimeZone? = null
     @BeforeTest fun pinZone() { zone = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("Europe/Amsterdam")) }
-    @AfterTest fun restore() { zone?.let { TimeZone.setDefault(it) }; EnergyStart.sheet = null; EnergyStart.flow = null; EnergyStart.flowSaved = false; EnergyStart.flowFailed = null; EnergyStart.flowBusy = null }
+    @AfterTest fun restore() { zone?.let { TimeZone.setDefault(it) }; EnergyStart.sheet = null; EnergyStart.explain = false; EnergyStart.flow = null; EnergyStart.flowSaved = false; EnergyStart.flowFailed = null; EnergyStart.flowBusy = null }
 
     private fun check(files: List<File>) = assertTrue(files.all { it.length() > 10_000 }, files.map { "${it.parentFile.name}/${it.name}=${it.length()}" }.toString())
 
-    private fun day(state: String, fixture: String, v: List<Variant> = full, extra: Map<String, String> = emptyMap(), start: String? = null, detail: String? = null, lang: String = "nl", minute: Int = 12 * 60, flow: Int? = null, prepare: ((dev.opencoach.mobile.ui.AppHost) -> Unit)? = null) {
+    private fun day(state: String, fixture: String, v: List<Variant> = full, extra: Map<String, String> = emptyMap(), start: String? = null, detail: String? = null, lang: String = "nl", minute: Int = 12 * 60, flow: Int? = null, tag: String? = null, prepare: ((dev.opencoach.mobile.ui.AppHost) -> Unit)? = null) {
         EnergyStart.sheet = start
         EnergyStart.flow = flow
         check(
@@ -58,7 +58,7 @@ class EnergyDaySnapshotTest {
                 "energy-day/$state", "energy", v, auth = AuthState.Ready, today = "2026-12-07", lang = lang, detail = detail, minute = minute,
                 routes = mapOf("/api/functions" to functionsEnergyOn, "/api/display" to display, "/api/energy/day" to read(fixture), "/api/energy/categories" to categories) + extra, prepare = prepare,
                 // a flow shot is only taken with the flow on screen: never the tab behind it (design re-review S7)
-                onScreenTag = if (flow != null) BatteryTags.FLOW else null,
+                onScreenTag = if (flow != null) BatteryTags.FLOW else tag,
             ),
         )
     }
@@ -66,6 +66,21 @@ class EnergyDaySnapshotTest {
     @Test fun `the OK day`() = day("ok", "adr34-energy-day-ok-fine")
 
     @Test fun `the OK day with moments and the outlook line`() = day("ok-mixed", "adr34-energy-day-ok-mixed", ax5Long)
+
+    // #340 (ADR 0034 section 22): the sentence under the number, "within an hour", a waiting outlook without its row, the sheet without its like-today line, "Wat is dit?" open
+    @Test fun `the OK day with the look-ahead sentence`() = day("ahead", "adr34-energy-day-ahead", ax5Long)
+
+    @Test fun `the OK day with the look-ahead sentence within the hour`() = day("ahead-soon", "adr34-energy-day-ahead-soon", few)
+
+    @Test fun `the OK day with the look-ahead sentence and a waiting outlook`() = day("ahead-waiting", "adr34-energy-day-ahead-waiting", few)
+
+    @Test fun `the outlook detail while the look-ahead sentence is there`() =
+        day("ahead-outlook", "adr34-energy-day-ahead", listOf(Variant("iphone-light", 393, 852)), start = "outlook", tag = dev.opencoach.mobile.ui.screens.energy.DayTags.OUTLOOK)
+
+    @Test fun `the open explanation with the look-ahead line`() {
+        EnergyStart.explain = true
+        day("ahead-explain", "adr34-energy-day-ahead", listOf(Variant("iphone-light", 393, 1700)), tag = dev.opencoach.mobile.ui.screens.energy.DayTags.EXPLAIN_AHEAD)
+    }
 
     // 17:00 on the device clock (pinned, not the real one): the unanswered check sits under the number.
     @Test fun `the OK day after 16 00 with the check under the number`() = day("ok-evening", "adr34-energy-day-ok-fine", few, minute = 17 * 60)
@@ -155,6 +170,28 @@ class EnergyDaySnapshotTest {
 
     @Test fun `the patterns page`() =
         day("patterns", "adr34-energy-day-ok-mixed", full, extra = mapOf("/api/energy/patterns" to read("adr34-energy-patterns-ok")), detail = "patterns")
+
+    @Test fun `the patterns page names what has no clear difference yet`() =
+        day("patterns-unclear", "adr34-energy-day-ok-mixed", full, extra = mapOf("/api/energy/patterns" to read("adr34-energy-patterns-unclear")), detail = "patterns", tag = dev.opencoach.mobile.ui.screens.energy.PatternsTags.ROOT)
+
+    /** What most people read after #336: no card, a line of names, nothing in progress. */
+    @Test fun `the patterns page without cards`() {
+        val fixture = dev.opencoach.mobile.api.ApiJson.decodeFromString<dev.opencoach.mobile.api.EnergyPatterns>(read("adr34-energy-patterns-unclear"))
+        val body = dev.opencoach.mobile.api.ApiJson.encodeToString(dev.opencoach.mobile.api.EnergyPatterns.serializer(), fixture.copy(cards = emptyList(), progress = emptyList()))
+        day("patterns-none", "adr34-energy-day-ok-mixed", full, extra = mapOf("/api/energy/patterns" to body), detail = "patterns", tag = dev.opencoach.mobile.ui.screens.energy.PatternsTags.ROOT)
+    }
+
+    // #353 "Je horloge en wat jij invulde": the links state (the ADR fixture), the count state and the no-link state with medicine; AX5 at 393 and at 320 wide
+    private val measuredAx5 = listOf(Variant("iphone-ax5", 393, 5200, ax5 = true), Variant("320-ax5", 320, 6400, ax5 = true))
+
+    @Test fun `the patterns page with the watch comparison`() =
+        day("patterns-measured", "adr34-energy-day-ok-mixed", full + measuredAx5, extra = mapOf("/api/energy/patterns" to read("adr34-energy-patterns-measured")), detail = "patterns", tag = dev.opencoach.mobile.ui.screens.energy.PatternsTags.ROOT)
+
+    @Test fun `the patterns page counting the days of the watch comparison`() =
+        day("patterns-measured-count", "adr34-energy-day-ok-mixed", few + measuredAx5, extra = mapOf("/api/energy/patterns" to read("adr34-energy-patterns-measured-count")), detail = "patterns", tag = dev.opencoach.mobile.ui.screens.energy.PatternsTags.ROOT)
+
+    @Test fun `the patterns page with no link in the watch comparison and medicine`() =
+        day("patterns-measured-none", "adr34-energy-day-ok-mixed", few + measuredAx5, extra = mapOf("/api/energy/patterns" to read("adr34-energy-patterns-measured-none")), detail = "patterns", tag = dev.opencoach.mobile.ui.screens.energy.PatternsTags.ROOT)
 
     @Test fun `the patterns page while learning`() =
         day("patterns-learning", "adr34-energy-day-ok-mixed", few, extra = mapOf("/api/energy/patterns" to read("adr34-energy-patterns-learning")), detail = "patterns")

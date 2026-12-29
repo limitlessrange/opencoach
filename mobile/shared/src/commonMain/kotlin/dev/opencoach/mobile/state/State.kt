@@ -65,8 +65,11 @@ class Loader<T>(
     /** Called right after a read landed, in the same step as the state; a cancelled or failed read never calls it. */
     var onLanded: ((T) -> Unit)? = null
 
-    /** The hard read: after a write, on pull to refresh, on Retry. A newer load cancels an older one. */
-    fun reload(keepOnError: Boolean = false) {
+    /**
+     * The hard read: after a write, on pull to refresh, on Retry. A newer load cancels an older one. [keepOnError]: a read that fails keeps the data on
+     * show. [sameDay] narrows that to data answered on this local day (the weeks only, ADR 0051 section 8.3); without it the data stays, however old.
+     */
+    fun reload(keepOnError: Boolean = false, sameDay: Boolean = false) {
         job?.cancel()
         val current = _state.value
         _state.value = if (current is LoadState.Data) current.copy(refreshing = true) else LoadState.Loading
@@ -80,7 +83,8 @@ class Loader<T>(
                 throw e
             } catch (e: ApiException) {
                 // [keepOnError]: a read behind a write (the data on show is right, only its refresh failed) keeps what it had.
-                if (keepOnError && current is LoadState.Data) current.copy(refreshing = false) else LoadState.Error(e)
+                // [sameDay]: another day's week is behind the server, so its error shows; a day of Eten or a list the person works in stays over midnight.
+                if (keepOnError && current is LoadState.Data && (!sameDay || answeredToday())) current.copy(refreshing = false) else LoadState.Error(e)
             }
             landed?.let { onLanded?.invoke(it) }
         }
@@ -112,9 +116,9 @@ class Loader<T>(
      * answer is the one this call wanted) or when the data on show is younger than [maxAgeMs]; else a [reload]. Young data whose refresh never
      * landed ([behind]) is read again too (#285: a write that failed, then its read: the list missed what the server may have stored), and kept if that fails.
      */
-    fun reloadIfStale(maxAgeMs: Long = Freshness.TAB_MS) {
+    fun reloadIfStale(maxAgeMs: Long = Freshness.TAB_MS, keepOnError: Boolean = false, sameDay: Boolean = false) {
         if (job?.isActive == true) return
-        if (isStale(maxAgeMs)) reload() else if (behind) reload(keepOnError = true)
+        if (isStale(maxAgeMs)) reload(keepOnError, sameDay) else if (behind) reload(keepOnError = true, sameDay)
     }
 
     /**
@@ -128,6 +132,15 @@ class Loader<T>(
         val age = now - answeredAt
         // A clock that went backwards (age < 0), a long gap (a night with the device locked) and a new calendar day are all stale.
         return !(age in 0 until maxAgeMs && dayOf(now) == dayOf(answeredAt))
+    }
+
+    /** True while a read is under way. */
+    val reading: Boolean get() = job?.isActive == true
+
+    /** True when the data on show was answered on the device's local day of now (the rule of [isStale] without its age). */
+    private fun answeredToday(): Boolean {
+        val at = answeredAtMs ?: return false
+        return dayOf(nowMs()) == dayOf(at)
     }
 
     /** A mutation answered with the new value (e.g. the Journal after a PUT): show it without another GET. */

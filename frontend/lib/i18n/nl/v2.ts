@@ -8,12 +8,10 @@ const nights = (n: number) => (n === 1 ? "dag" : "dagen");
 
 export const v2 = {
   callAdvice: "Advies voor vandaag",
-  /** Word scale order: REST, EASY, NORMAL, GO (the call's short words, `day.call.short`). */
+  /** Word scale order: REST, EASY, NORMAL, GO. */
   wordScale: ["REST", "EASY", "NORMAL", "GO"] as CallLevel[],
   wordScaleA11y: (word: string, step: number, of: number) => `Advies: ${word}, stap ${step} van ${of}`,
   why: (score: string | null) => (score === null ? "Waarom: gereedheid en je laatste slaap" : `Waarom: gereedheid ${score} en je laatste slaap`),
-  hardBold: (type: string) => `${type} gisteren`,
-  hardRest: " was een zware sessie",
   lastNight: "Je laatste slaap · tegen je normaal",
   readout: { SLEEP: "Slaap", HRV: "HRV", RESTING_HR: "Rusthartslag", BODY_BATTERY: "Body Battery", LOAD: "Belasting" },
   unitScore: "score",
@@ -48,7 +46,6 @@ export const v2 = {
   energyWords: ["Leeg", "Moe", "Oké", "Fris", "Vol"],
   sinceShort: (weekday: string) => `sinds ${weekday}`,
   saveCheckIn: (n: number) => (n === 0 ? "Check-in opslaan" : `Check-in opslaan (${n} ${n === 1 ? "antwoord" : "antwoorden"})`),
-  lastWorkout: "Laatste training",
   all: "Alle",
   yesterdaySuffix: "(gisteren)",
   avgBpm: (bpm: string) => `gem. ${bpm} bpm`,
@@ -87,7 +84,7 @@ export const v2 = {
   howTo: {
     title: "Zo lees je een kaart",
     mean: "Het zwarte label is het gemiddelde verschil de ochtend erna.",
-    band: "De baan in dezelfde kleur is je normaal: binnen die baan is er geen duidelijk verschil.",
+    band: "De baan is je normale schommeling. Duidelijk is een verschil dat erbuiten valt én zo vaak gezien is dat toeval onwaarschijnlijk is.",
     axis: "Links is lager dan normaal, rechts hoger. Wat goed is, staat er in woorden bij.",
     guard: "Een verband, geen bewijs. Een kaart telt pas vanaf 5 keer.",
   },

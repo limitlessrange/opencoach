@@ -89,52 +89,6 @@ val Nl = Dict(
             ),
             short = mapOf(CallLevel.GO to "Goed om te gaan", CallLevel.NORMAL to "Gewone dag", CallLevel.EASY to "Rustige dag", CallLevel.REST to "Rustdag"),
             shortNone = "Nog geen advies",
-            sleepDuration = { size, short -> if (size == null) "Je sliep te kort" else "Je sliep $size ${if (short) "te kort" else "te lang"}" },
-            sleepAgainst = { value, usual -> " ($value tegenover je normale $usual)" },
-            against = { value, usual -> " ($value tegenover $usual)" },
-            hrv = { size, below -> if (size == null) "HRV was lager dan normaal" else "HRV was $size ${if (below) "lager" else "hoger"} dan normaal" },
-            restingHr = { size, below ->
-                if (size == null) "Rusthartslag was hoger dan normaal" else "Rusthartslag was $size ${if (below) "lager" else "hoger"} dan normaal"
-            },
-            sleepScore = { size, below -> if (size == null) "Slaapscore was lager dan normaal" else "Slaapscore was $size ${if (below) "lager" else "hoger"} dan normaal" },
-            bodyBatteryAtWake = { size, below ->
-                if (size == null) "Body Battery bij ontwaken was lager dan normaal" else "Body Battery bij ontwaken was $size ${if (below) "lager" else "hoger"} dan normaal"
-            },
-            recoverySign = "Een herstelsignaal wijkt af van normaal",
-            part = "lichaam",
-            complaintState = { kind, severity, still ->
-                val nog = if (still) "nog " else ""
-                val amount = when (severity) { "BAD" -> "veel "; "MILD" -> "een beetje "; else -> "" }
-                when (kind) {
-                    BodyKind.PAIN -> "doet $nog${amount}pijn"
-                    BodyKind.SORE -> "heeft $nog${amount}spierpijn"
-                    else -> "is $nog${when (severity) { "BAD" -> "erg "; "MILD" -> "een beetje "; else -> "" }}stijf"
-                }
-            },
-            complaintLead = { part, state, worse -> "Je $part $state${if (worse) ", en het is erger geworden" else ""}" },
-            since = { w -> "sinds $w" },
-            sinceToday = "vandaag",
-            hardLead = { what -> "Je $what van gisteren was een zware sessie" },
-            session = "training",
-            aerobic = { v -> "aeroob trainingseffect $v" },
-            anaerobic = { v -> "anaeroob trainingseffect $v" },
-            loadHigh = "Je trainingsbelasting was de laatste tijd hoog",
-            loadHighRest = { ratio, safe -> " ($ratio keer je normale, veilig tot $safe)" },
-            energyLow = "Je gaf aan dat je energie laag is",
-            energyLowRest = { n -> " ($n van 5)" },
-            bandWord = mapOf(ReadinessBand.READY to "hoog", ReadinessBand.MODERATE to "matig", ReadinessBand.TAKE_IT_EASY to "laag"),
-            readiness = { word, score ->
-                when {
-                    word != null && score != null -> "Gereedheid is $word ($score)"
-                    score != null -> "Gereedheid is $score"
-                    word != null -> "Gereedheid is $word"
-                    else -> "Gereedheid is beschikbaar"
-                }
-            },
-            readinessEasing = ", dus bewegen is prima; zware inspanning kan wachten",
-            allInLine = "Je herstelsignalen zijn zoals normaal",
-            restPaidOff = "Rust nemen heeft gewerkt: je bent weer op niveau",
-            restPaidOffRest = { score -> " (gereedheid $score)" },
         ),
         api = ApiErrorsDict(
             networkError = "Netwerkfout",
@@ -217,8 +171,6 @@ val Nl = Dict(
         bodyTitle = "Je lichaam",
         bodyNothing = "Niets gemarkeerd. Dat het goed voelt is ook goed om te weten.",
         energyLegend = "Energie vanochtend (1 leeg, 5 vol)",
-        lastWorkoutTitle = "Laatste training",
-        lastWorkoutEmpty = "Er is nog geen training afgerond. Je laatste verschijnt hier na een synchronisatie.",
     ),
     insights = InsightsDict(
         pageTitle = "Wat werkt voor jou",
@@ -226,9 +178,7 @@ val Nl = Dict(
         loadError = "Kon je patronen niet laden. Probeer het zo opnieuw.",
         emptyNoSessions = { min -> "Nog geen sessies gesynchroniseerd. Patronen verschijnen zodra een sessietype ongeveer $min sessies heeft." },
         guardrail = "Patronen in je eigen gegevens, geen bewezen oorzaak en geen medisch advies.",
-        effectClear = "Duidelijk effect",
-        effectSmall = "Klein effect",
-        effectNone = "Geen effect",
+        fixedDays = "Dit valt bijna altijd op vaste dagen in de week. Het kan ook aan die dagen liggen.",
         kindHeadings = mapOf(
             InsightKind.TYPE to "Per sessietype",
             InsightKind.RECOVERY to "Hoe lang herstel duurt",
@@ -261,11 +211,13 @@ val Nl = Dict(
             notEnough = { subject, n, min -> "$subject: nog te weinig gegevens ($n van $min)" },
             typeClear = { type, change -> "Na $type: $change de volgende ochtend" },
             typeUnclear = { type, metric -> "Na $type: $metric niet duidelijk anders de volgende ochtend" },
-            recovery1 = { type -> "Na $type: geen dip de dag erna" },
+            recovery1 = { type -> "Na $type: geen duidelijke dip de dag erna" },
             recovery2 = { type, metric -> "Na $type: $metric na 2 dagen weer normaal" },
             recovery3 = { type -> "Na $type: sommige waarden zijn twee dagen later nog onder je normale" },
             timeOfDay = { type, change -> "${cap(type)} 's avonds: $change de volgende ochtend, vergeleken met ochtendsessies" },
+            timeOfDayUnclear = { type, metric -> "${cap(type)} 's avonds of 's ochtends: $metric niet duidelijk anders de volgende ochtend" },
             backToBack = { type, change -> "Twee $type-dagen achter elkaar: $change de volgende ochtend" },
+            backToBackUnclear = { type, metric -> "Twee $type-dagen achter elkaar: $metric niet duidelijk anders de volgende ochtend" },
         ),
         journal = InsightsJournalDict(
             sectionTitle = "Dagboek",

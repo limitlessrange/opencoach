@@ -234,6 +234,19 @@ class CoachActionWordsTest {
     }
 
     @Test
+    fun `a dismissed card about how a workout went says not saved, because the workout may well be done (issue 247)`() {
+        val day = LocalDate.parse("2026-11-30")
+        val feel = FeelPayload(7, dev.opencoach.core.notify.Feel.GOOD, day, "running")
+        val status = WorkoutStatusPayload(7, "Rustige duurloop", day, dev.opencoach.core.plan.WorkoutStatus.DONE)
+
+        for (payload in listOf(feel, status)) {
+            assertThat(card(payload, ActionStatus.DISMISSED).doneText).isEqualTo("Niet opgeslagen.")
+            assertThat(card(payload, ActionStatus.DISMISSED, language = "en").doneText).isEqualTo("Not saved.")
+            assertThat(card(payload, ActionStatus.FAILED).doneText).isEqualTo("Dit lukte niet meer; er is niets veranderd.")
+        }
+    }
+
+    @Test
     fun `the done text is the one of the status (DONE, DISMISSED or FAILED) and null while open`() {
         val payload = FoodLogPayload(LocalDate.parse("2026-11-30"), FoodSlot.LUNCH, listOf(bread), 0)
 

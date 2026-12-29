@@ -7,6 +7,7 @@ import dev.opencoach.core.plan.PlanSource
 import dev.opencoach.core.plan.PlanWorkout
 import dev.opencoach.core.plan.WeekPlan
 import dev.opencoach.core.planner.ProposalView
+import dev.opencoach.core.planner.WeekMessage
 import dev.opencoach.core.planner.WeekView
 import java.time.Instant
 import java.time.LocalDate
@@ -30,7 +31,12 @@ data class PlannedWeekResponse(
     val proposals: List<ProposalResponse>,
     val acceptedToday: List<WorkoutResponse>,
     val coach: WeekCoachResponse,
+    /** ADR 0051 section 6.3: the Sunday message of this week; null on every other week and moment. */
+    val message: WeekMessageResponse?,
 )
+
+/** ADR 0051 section 6.3: [kind] PROPOSAL (OPEN, TAKEN or SKIPPED, with [planId]), EMPTY, FIXED (with [fixedCount]) or PAUSE. */
+data class WeekMessageResponse(val kind: String, val state: String, val planId: Long?, val fixedCount: Int?, val madeAt: Instant)
 
 /** [fallbackReason] is set for `source=FALLBACK` plans (R5): the clients render `draft.fallback.*` words. */
 data class PlanResponse(
@@ -41,6 +47,8 @@ data class PlanResponse(
     val focus: String,
     val createdAt: Instant,
     val mealieSync: String,
+    /** ADR 0051 section 6.3: the Sunday job made this plan, whatever became of its message. */
+    val sunday: Boolean,
 )
 
 data class BusyResponse(val start: String, val end: String, val sport: String? = null)
@@ -137,7 +145,9 @@ internal fun PlanWorkout.toResponse(source: PlanSource?, fuel: FuelAdvice? = nul
 
 internal fun PlanMeal.toResponse() = MealResponse(id, slot.name, recipeId, recipeName, servings, kcalPerServing, mealieStatus.name)
 
-internal fun WeekPlan.toResponse() = PlanResponse(id, status.name, source?.name, fallbackReason?.name, focus, createdAt, mealieSync.name)
+internal fun WeekPlan.toResponse(sunday: Boolean) = PlanResponse(id, status.name, source?.name, fallbackReason?.name, focus, createdAt, mealieSync.name, sunday)
+
+internal fun WeekMessage.toResponse() = WeekMessageResponse(kind.name, state.name, planId, fixedCount, madeAt)
 
 internal fun ProposalView.toResponse(): ProposalResponse = ProposalResponse(
     id = proposal.id, workoutId = proposal.workoutId, trigger = proposal.trigger.name, status = proposal.status.name, source = proposal.source.name,
@@ -151,7 +161,7 @@ internal fun WeekView.toResponse(): PlannedWeekResponse {
     val acceptedSource = accepted?.source
     return PlannedWeekResponse(
         week = IsoWeeks.id(weekStart), from = weekStart, to = weekEnd, view = view.name,
-        accepted = accepted?.toResponse(), draft = draft?.toResponse(),
+        accepted = accepted?.let { it.toResponse(it.id == sundayPlanId) }, draft = draft?.let { it.toResponse(it.id == sundayPlanId) },
         days = days.map { d ->
             PlannedDayResponse(
                 d.date, d.busy.map { BusyResponse(it.start.clockTime(), it.end.clockTime(), it.sport?.name) }, d.allDayBusy,
@@ -164,5 +174,6 @@ internal fun WeekView.toResponse(): PlannedWeekResponse {
         proposals = proposals.map { it.toResponse() },
         acceptedToday = acceptedToday.map { it.toResponse(acceptedSource, fuel[it.id]) },
         coach = WeekCoachResponse(coachAvailable, coachEnabled, providerName),
+        message = message?.toResponse(),
     )
 }

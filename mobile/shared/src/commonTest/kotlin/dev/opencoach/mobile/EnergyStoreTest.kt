@@ -7,7 +7,10 @@ import dev.opencoach.mobile.api.FunctionSwitch
 import dev.opencoach.mobile.api.FunctionsView
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.api.StartScreen
+import dev.opencoach.mobile.settings.InMemoryStore
+import dev.opencoach.mobile.settings.ShellMemory
 import dev.opencoach.mobile.state.ActiveFunctions
+import dev.opencoach.mobile.state.AppStores
 import dev.opencoach.mobile.state.DisplayStore
 import dev.opencoach.mobile.state.EnergyFlow
 import dev.opencoach.mobile.state.EnergySection
@@ -94,6 +97,47 @@ class EnergyStoreTest {
         val display = DisplayStore(this, api)
         energy = EnergyStore(this, api, functions, display)
         return Rig(functions, display, energy, server)
+    }
+
+    // ---- ADR 0033 E65 (#328): a next start opens on Energie from the first frame ----
+
+    @Test
+    fun `a start whose last answers said Energie has it first and selected before anything answered and does not say it twice`() = runTest {
+        val prefs = InMemoryStore()
+        fun stores(server: Server) = AppStores(this, server.api(this), prefs = prefs, server = "http://stub")
+        // The display answers before the switches: what is kept does not depend on the order.
+        val answers = mapOf("GET /api/functions" to energyOn, "GET /api/display" to display(start = StartScreen.ENERGY))
+        val first = stores(Server(answers))
+        assertNull(first.display.launchTab.value, "a first start knows nothing")
+        first.display.read()
+        advanceUntilIdle()
+        first.functions.onForeground()
+        advanceUntilIdle()
+
+        val next = stores(Server(answers))
+        assertEquals("energy", next.display.launchTab.value)
+        assertTrue(next.display.view.value.startsOnEnergy && next.functions.active.value.energy)
+        next.display.takeLaunchTab()
+        next.display.read()
+        next.functions.onForeground()
+        advanceUntilIdle()
+        assertNull(next.display.launchTab.value, "the answer does not move the person a second time")
+
+        // The start screen went back to Vandaag on another device: this start still opened on Energie, the one after it does not.
+        val changed = stores(Server(mapOf("GET /api/functions" to energyOn, "GET /api/display" to display())))
+        changed.display.read()
+        advanceUntilIdle()
+        assertNull(stores(Server(emptyMap())).display.launchTab.value)
+    }
+
+    @Test
+    fun `Energie switched off does not start on Energie whatever start screen is kept`() = runTest {
+        val prefs = InMemoryStore()
+        val memory = ShellMemory(prefs, "http://stub")
+        memory.rememberStart(true)
+        memory.remember(ActiveFunctions(energy = false))
+        assertEquals(false, memory.startsOnEnergy)
+        assertNull(AppStores(this, Server(emptyMap()).api(this), prefs = prefs, server = "http://stub").display.launchTab.value)
     }
 
     // ---- the tab ----

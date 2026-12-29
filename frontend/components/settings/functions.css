@@ -11,6 +11,14 @@
 .fn-retry { padding-inline: var(--sp-1); }
 /* Energie's start row: indented under its switch, inside the same hairline block (ADR 0034 section 1.3) */
 .fn-start { padding-left: var(--sp-4); border-top: 1px solid var(--hair); }
+/* ADR 0051 step 2 (look g): the pause under the help switch, its line left and "Weer sturen" right; at large text under each other */
+.fn-pause { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: calc(var(--sp-4) + 10px); }
+.fn-pause > p { flex: 1 1 12rem; min-width: 0; margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink); }
+.fn-pause > .wk-textbtn { margin-inline: -10px; } /* the .wk-textbtn padding: the label ends at the edge beside the line, starts at it under the line */
+/* the pause line on two lines beside "Weer sturen": the row's own air above the hairline */
+@media (min-width: 23rem) and (max-width: 30rem) { html:not([data-display="large"]) .fn-pause { padding-bottom: var(--sp-2); } }
+html[data-display="large"] .fn-pause { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; }
+html[data-display="large"] .fn-pause > p { flex: none; }
 /* B12: the switch-row name leads on Functies (weight 600); Meldingen keeps its D79 rows */
 .fn-panel .nf-toggle-h { font-weight: 600; }
 /* the Functies skeleton (D-W N1): lede band, three 76 px bands, one 48 px */

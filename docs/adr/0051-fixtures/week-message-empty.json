@@ -1,0 +1,86 @@
+{
+  "week" : "2027-W02",
+  "from" : "2027-01-11",
+  "to" : "2027-01-17",
+  "view" : "NONE",
+  "accepted" : null,
+  "draft" : null,
+  "days" : [ {
+    "date" : "2027-01-11",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-12",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-13",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-14",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-15",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-16",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  }, {
+    "date" : "2027-01-17",
+    "busy" : [ ],
+    "allDayBusy" : false,
+    "workouts" : [ ],
+    "meals" : [ ],
+    "checkinEnergy" : null,
+    "callLevel" : null,
+    "weighIn" : null
+  } ],
+  "proposals" : [ ],
+  "acceptedToday" : [ ],
+  "coach" : {
+    "available" : false,
+    "enabled" : false,
+    "providerName" : null
+  },
+  "message" : {
+    "kind" : "EMPTY",
+    "state" : "OPEN",
+    "planId" : null,
+    "fixedCount" : null,
+    "madeAt" : "2027-01-10T17:00:04Z"
+  }
+}

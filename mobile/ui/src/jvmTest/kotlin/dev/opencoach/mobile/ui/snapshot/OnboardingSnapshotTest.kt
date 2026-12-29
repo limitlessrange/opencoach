@@ -96,6 +96,19 @@ class OnboardingSnapshotTest {
     @Test
     fun `Stap 3 after a resume with the coach on`() = shoot("coach-on", "COACH", allOn, phone + ipad.take(1))
 
+    /** #331: the steps of the first setup at the largest text size on the narrowest phone. */
+    @Test
+    fun `the steps at the largest text size on a narrow phone`() {
+        val narrow = listOf(Variant("320-ax5", 320, 7000, ax5 = true))
+        shoot("welcome", "WELCOME", allOn, narrow)
+        shoot("garmin-ask", "GARMIN", fx("adr33-functions-pending-unanswered"), narrow)
+        shoot("garmin-key", "GARMIN", fx("adr33-functions-pending"), narrow)
+        shoot("garmin-none", "GARMIN", fx("adr33-functions-none"), narrow)
+        shoot("garmin-connected", "GARMIN", allOn, narrow)
+        shoot("functions", "FUNCTIONS", allOn, narrow, mapOf("/api/sync/status" to backfill) + noDirection)
+        shoot("coach-consent", "COACH", coachOff, narrow, mapOf("/api/integrations" to integrationsOff, "/api/sync/status" to backfill))
+    }
+
     // ---- the week strip in each state of section 4 (step 2) ----
 
     private fun status(name: String): String = fx("adr33-sync-status-backfill-$name")

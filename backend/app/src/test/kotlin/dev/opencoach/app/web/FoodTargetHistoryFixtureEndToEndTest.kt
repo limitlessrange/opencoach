@@ -132,7 +132,7 @@ class FoodTargetHistoryFixtureEndToEndTest : OnboardingWebTestBase() {
             Files.createDirectories(FIXTURES_0022)
             Files.writeString(FIXTURES_0022.resolve(name), pretty(actual) + "\n")
         }
-        org.springframework.test.json.JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES_0022.resolve(name)), actual)
+        org.springframework.test.json.JsonComparator.of(JsonCompareMode.STRICT).assertIsMatch(Files.readString(FIXTURES_0022.resolve(name)), actual)
     }
 
     private fun pretty(json: String): String {

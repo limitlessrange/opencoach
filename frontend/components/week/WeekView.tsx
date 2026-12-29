@@ -427,7 +427,7 @@ export function WeekView() {
             </div>
           ) : (
             <div className="wk-barrow">
-              <button type="button" className="wk-textbtn wk-flush" disabled={busy} onClick={() => setConfirmDiscard(true)}>
+              <button type="button" className="wk-textbtn wk-del wk-flush" disabled={busy} onClick={() => setConfirmDiscard(true)}>
                 {w("draft.discard")}
               </button>
               <button type="button" className="wk-primary" disabled={busy} onClick={() => void accept()}>

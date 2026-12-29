@@ -18,10 +18,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -278,6 +280,409 @@ class EnergyDayStoreTest {
         val del = r.server.arrivals.toList().first { it.first.startsWith("DELETE") }
         assertTrue(del.second >= 5000, "the DELETE arrived at ${del.second}, before the slow PUT ended")
         assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true)
+    }
+
+    @Test
+    fun `an edit of a moment waits for the first PUT of the same moment and the edit is what shows 355`() = runTest {
+        val put = "PUT /api/energy/moments/id-1"
+        val r = rig(mapOf(dayLine to (200 to day), put to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delays[put] = 5000
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000) // the first PUT is on its way and has its answer
+        r.server.answers[put] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        var done = false
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null); done = true }
+        advanceTimeBy(1000)
+        assertEquals(1, r.server.count(put), "the edit has not been sent while the first PUT is open")
+        assertFalse(done, "the sheet stays busy meanwhile")
+        advanceUntilIdle()
+        assertTrue(done)
+        val puts = r.server.log.toList().filter { it.startsWith(put) }
+        assertEquals(2, puts.size)
+        assertTrue(puts[0].contains("13:50:00Z") && puts[1].contains("13:20:00Z"), "the order of the requests: $puts")
+        val arrivals = r.server.arrivals.toList().filter { it.first == put }
+        assertTrue(arrivals[1].second >= 5000, "the edit arrived at ${arrivals[1].second}, before the first PUT ended")
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at)
+    }
+
+    @Test
+    fun `an edit of a moment still goes when the first PUT of it failed 355`() = runTest {
+        val put = "PUT /api/energy/moments/id-1"
+        val r = rig(mapOf(dayLine to (200 to day), put to (500 to "{}")))
+        r.server.delays[put] = 5000
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000)
+        r.server.answers[put] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceUntilIdle()
+        // the stub's day never holds the moment, so only the requests are asserted (the first test shows what lands)
+        val puts = r.server.log.toList().filter { it.startsWith(put) }
+        assertEquals(2, puts.size)
+        assertTrue(puts[1].contains("13:20:00Z"), "the edit went after the failed first PUT: $puts")
+    }
+
+    private val del1 = "DELETE /api/energy/moments/id-1"
+
+    /** A day with the moment just logged (id-1) whose first PUT is held for 5 s; the edit's answer is at 13:20. */
+    private suspend fun TestScope.heldFirstPut(): Pair<Rig, EnergyMoment> {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delayQueue[put1] = mutableListOf(5000L)
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000)
+        return r to checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+    }
+
+    private fun Rig.requests(vararg prefixes: String) = server.log.toList().filter { l -> prefixes.any { l.startsWith(it) } }
+
+    @Test
+    fun `an edit then an undo with the first PUT held sends the first PUT and the DELETE and never the edit 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(100)
+        r.store.undoLog(r.store.result.value as LogResult.Logged)
+        advanceUntilIdle()
+        val sent = r.requests(put1, del1)
+        assertEquals(2, sent.size, "the first PUT and the DELETE: $sent")
+        assertTrue(sent[0].startsWith(put1) && sent[1].startsWith(del1), "$sent")
+        assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true, "the moment stays gone")
+    }
+
+    @Test
+    fun `an edit then a delete with the first PUT held sends the first PUT and the DELETE and never the edit 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(100)
+        r.store.deleteMoment(m)
+        advanceUntilIdle()
+        val sent = r.requests(put1, del1)
+        assertEquals(2, sent.size, "the first PUT and the DELETE: $sent")
+        assertTrue(sent[0].startsWith(put1) && sent[1].startsWith(del1), "$sent")
+        assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true)
+    }
+
+    @Test
+    fun `two edits with the first PUT held send only the newer one 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        r.server.answers[put1] = saved("id-1", "VISIT", "2026-12-07T13:10:00Z")
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(100)
+        launch { r.store.saveMoment(m, "2026-12-07T13:10:00Z", null) }
+        advanceUntilIdle()
+        val puts = r.requests(put1)
+        assertEquals(2, puts.size, "the first PUT and the newer edit: $puts")
+        assertTrue(puts[1].contains("13:10:00Z"), "$puts")
+        assertEquals("2026-12-07T13:10:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at)
+    }
+
+    @Test
+    fun `putting a deleted moment back waits for the DELETE that is still open 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceUntilIdle()
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        r.server.delayQueue[del1] = mutableListOf(5000L)
+        r.store.deleteMoment(m)
+        advanceTimeBy(1000)
+        r.store.undoDelete(m)
+        advanceUntilIdle()
+        val sent = r.requests(put1, del1)
+        assertEquals(listOf("PUT", "DELETE", "PUT"), sent.map { it.substringBefore(" /") }, "$sent")
+        val at = r.server.arrivals.toList().filter { it.first == put1 }
+        val delAt = r.server.arrivals.toList().first { it.first == del1 }.second
+        assertTrue(at.last().second >= delAt + 5000, "the PUT arrived at ${at.last().second}, the DELETE ended at ${delAt + 5000}")
+        assertTrue(r.store.day.value?.moments?.any { it.id == "id-1" } == true, "the moment is back")
+    }
+
+    @Test
+    fun `an edit whose sheet was closed while it waited still shows its answer 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        r.server.answers[put1] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        val sheet = launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(100)
+        sheet.cancel() // Cancel or a swipe: the sheet's coroutine is gone, the PUT still goes
+        advanceUntilIdle()
+        assertEquals(2, r.requests(put1).size, "the edit was sent after the first PUT: ${r.requests(put1)}")
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the row shows the edit")
+    }
+
+    @Test
+    fun `a new moment whose sheet was closed while its PUT was open still gets its row and its line 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:20:00Z")))
+        r.server.delayQueue[put1] = mutableListOf(5000L)
+        r.store.load()
+        advanceUntilIdle()
+        val sheet = launch { r.store.saveNewMoment(LogTarget(EnergyCategory.VISIT, null), "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(1000)
+        sheet.cancel()
+        advanceTimeBy(5000)
+        runCurrent()
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the row stands")
+        val line = r.store.result.value
+        assertTrue(line is LogResult.Logged && line.id == "id-1" && line.undo, "the logged line with its undo: $line")
+    }
+
+    @Test
+    fun `the same tile tapped again after an edit is a new moment and never puts now over the edit 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        r.server.answers[put1] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        r.server.answers["PUT /api/energy/moments/id-2"] = saved("id-2", "VISIT", "2026-12-07T13:55:00Z")
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(100)
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null)) // within the retry time of the first tap
+        advanceUntilIdle()
+        assertEquals(2, r.requests(put1).size, "the first PUT and the edit, nothing else for id-1: ${r.requests(put1)}")
+        assertEquals(1, r.requests("PUT /api/energy/moments/id-2").size, "the second tap is a moment of its own")
+    }
+
+    @Test
+    fun `a failed delete brings back the edit that was already sent and not the row at the tap 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delayQueue[put1] = mutableListOf(1L, 5000L)
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000)
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        r.server.answers[put1] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(1000) // the edit is on the wire (held), the row still shows 13:50
+        r.server.answers[del1] = 500 to "{}"
+        r.server.delays[dayLine] = 1_000_000 // the read a failure owes lands later: the row is looked at before it
+        r.store.deleteMoment(m)
+        advanceTimeBy(6000)
+        runCurrent()
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the server has the edit")
+        assertEquals(LogResult.Error, r.store.result.value)
+    }
+
+    @Test
+    fun `a delete that fails after a skipped edit brings back the row of the first PUT 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        r.server.answers[del1] = 500 to "{}"
+        r.server.delays[dayLine] = 1_000_000
+        launch { runCatching { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(100)
+        r.store.deleteMoment(m) // the edit is overtaken and never sent
+        advanceTimeBy(6000)
+        runCurrent()
+        assertEquals(1, r.requests(put1).size, "the edit was not sent")
+        assertEquals("2026-12-07T13:50:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the first PUT's row")
+    }
+
+    // ---- ADR 0034 section 20.14, "What the server has" (#355, review round 3) ----
+
+    /** A logged moment (id-1, 13:50) whose edit to 13:20 is on the wire (held 2 s) when "Verwijderen" is tapped; the DELETE then waits for it. */
+    private suspend fun TestScope.editOnTheWireThenDelete(deleteHeld: Long? = null): Pair<Rig, EnergyMoment> {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delayQueue[put1] = mutableListOf(1L, 2000L)
+        if (deleteHeld != null) r.server.delayQueue[del1] = mutableListOf(deleteHeld)
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000)
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        r.server.answers[put1] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        launch { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) }
+        advanceTimeBy(100)
+        r.store.deleteMoment(m)
+        return r to m
+    }
+
+    @Test
+    fun `an undo of a delete puts back the edit that had arrived and not the row at the tap 355`() = runTest {
+        val (r, m) = editOnTheWireThenDelete()
+        advanceTimeBy(3000) // the edit is answered, the DELETE has ended
+        r.store.undoDelete(m)
+        advanceUntilIdle()
+        assertTrue(r.requests(put1).last().contains("13:20:00Z"), "the put-back sends the edit: ${r.requests(put1)}")
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the row shows the edit")
+    }
+
+    @Test
+    fun `an undo tapped while the DELETE is still open shows and sends the edit that had arrived 355`() = runTest {
+        val (r, m) = editOnTheWireThenDelete(deleteHeld = 5000)
+        advanceTimeBy(2500) // the edit is answered, the DELETE is open
+        r.store.undoDelete(m)
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the row at the tap shows what the server has")
+        advanceUntilIdle()
+        assertTrue(r.requests(put1).last().contains("13:20:00Z"), "the put-back sends the edit: ${r.requests(put1)}")
+    }
+
+    @Test
+    fun `an undo tapped before the edit has arrived still sends the edit when its turn comes 355`() = runTest {
+        val (r, m) = editOnTheWireThenDelete(deleteHeld = 5000)
+        r.store.undoDelete(m) // the edit is still on the wire: the row at the tap is the old one
+        advanceUntilIdle()
+        assertTrue(r.requests(put1).last().contains("13:20:00Z"), "what the server has when the turn comes: ${r.requests(put1)}")
+    }
+
+    @Test
+    fun `a read with another time is what a failed delete brings back 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceUntilIdle()
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        val other = ApiJson.decodeFromString(dev.opencoach.mobile.api.EnergyDay.serializer(), day).copy(moments = listOf(EnergyMoment("id-1", EnergyCategory.VISIT, at = "2026-12-07T13:30:00Z")))
+        r.server.answers[dayLine] = 200 to ApiJson.encodeToString(dev.opencoach.mobile.api.EnergyDay.serializer(), other)
+        r.store.read() // applied: the server now says 13:30
+        advanceUntilIdle()
+        r.server.answers[del1] = 500 to "{}"
+        r.server.delays[dayLine] = 1_000_000
+        r.store.deleteMoment(m)
+        advanceTimeBy(6000)
+        runCurrent()
+        assertEquals("2026-12-07T13:30:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the read's time stands, not the answer of the PUT")
+    }
+
+    @Test
+    fun `a moment of another date does not land on the page when a delete fails 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to (200 to """{"id":"id-1","category":"VISIT","ownCategory":null,"at":"2026-12-06T13:50:00Z","minutes":null,"date":"2026-12-06"}""")))
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        advanceUntilIdle() // the answer says it belongs to another date: the row goes
+        r.server.answers[del1] = 500 to "{}"
+        r.server.delays[dayLine] = 1_000_000
+        r.store.deleteMoment(m)
+        advanceTimeBy(6000)
+        runCurrent()
+        assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true, "a moment of another date stays off this page")
+    }
+
+    // ---- 20.14 "A save that fails when its sheet is closed" ----
+
+    private val fail = 500 to "{}"
+
+    @Test
+    fun `a new moment that fails after its sheet was closed is said on the page and leaves no row 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to fail), poll = false)
+        r.server.delayQueue[put1] = mutableListOf(5000L)
+        r.store.load()
+        advanceUntilIdle()
+        val sheet = launch { runCatching { r.store.saveNewMoment(LogTarget(EnergyCategory.VISIT, null), "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(1000)
+        sheet.cancel()
+        advanceTimeBy(5000)
+        runCurrent()
+        assertEquals(LogResult.Failed, r.store.result.value, "the line of the page says it")
+        assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true)
+    }
+
+    @Test
+    fun `a new moment that fails with its sheet open is said only by the sheet 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to fail), poll = false)
+        r.store.load()
+        advanceUntilIdle()
+        val outcome = runCatching { r.store.saveNewMoment(LogTarget(EnergyCategory.VISIT, null), "2026-12-07T13:20:00Z", null) }
+        assertTrue(outcome.isFailure, "the sheet gets the error")
+        assertNull(r.store.result.value, "the page says nothing")
+        assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true)
+    }
+
+    @Test
+    fun `an edit that fails after its sheet was closed is said on the page and the row stays 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delayQueue[put1] = mutableListOf(1L, 3000L)
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000)
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        r.server.answers[put1] = fail
+        r.server.delays[dayLine] = 1_000_000 // the read a failure owes lands later: the row is looked at before it
+        val sheet = launch { runCatching { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(500)
+        sheet.cancel()
+        advanceTimeBy(4000)
+        runCurrent()
+        assertEquals(LogResult.Error, r.store.result.value)
+        assertEquals("2026-12-07T13:50:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the server has the first PUT: the row stays")
+    }
+
+    @Test
+    fun `an edit that fails after an earlier edit had arrived shows the time the server has and says it was not saved 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceUntilIdle()
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        r.server.delays[dayLine] = 1_000_000 // the read a failure owes lands later: the row is looked at before it
+        // edit 1 to 13:20 is on its way (the server answers it at 1000 ms) with its sheet closed, edit 2 to 13:40 waits behind it
+        r.server.answers[put1] = saved("id-1", "VISIT", "2026-12-07T13:20:00Z")
+        r.server.delayQueue[put1] = mutableListOf(1000L)
+        val first = launch { runCatching { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(100)
+        first.cancel()
+        r.server.answers[put1] = fail
+        val second = launch { runCatching { r.store.saveMoment(m, "2026-12-07T13:40:00Z", null) } }
+        advanceTimeBy(100)
+        second.cancel()
+        advanceTimeBy(5000)
+        runCurrent()
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "what the server has: edit 1, not the 13:40 that was typed and not the row at the tap")
+        assertEquals(LogResult.Error, r.store.result.value)
+    }
+
+    @Test
+    fun `the first save of a tap fails and then the waiting edit too with its sheet closed 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to fail))
+        r.server.delayQueue[put1] = mutableListOf(5000L)
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(1000)
+        val m = checkNotNull(r.store.day.value?.moments?.firstOrNull { it.id == "id-1" })
+        val sheet = launch { runCatching { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(100)
+        sheet.cancel()
+        advanceUntilIdle()
+        assertEquals(2, r.requests(put1).size, "the first save and the edit both went: ${r.requests(put1)}")
+        assertEquals(LogResult.Failed, r.store.result.value, "the server never had this moment")
+        assertTrue(r.store.day.value?.moments?.none { it.id == "id-1" } == true, "its row is gone")
+    }
+
+    @Test
+    fun `an edit that a newer act overtook says nothing when its sheet was closed 355`() = runTest {
+        val (r, m) = heldFirstPut()
+        val sheet = launch { runCatching { r.store.saveMoment(m, "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(100)
+        sheet.cancel()
+        r.store.deleteMoment(m) // the edit is overtaken and never sent
+        advanceUntilIdle()
+        assertIs<LogResult.Deleted>(r.store.result.value)
+    }
+
+    // ---- 20.14 "The late line" ----
+
+    @Test
+    fun `the late line of a closed sheet does not take a newer line away but its row comes 355`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:20:00Z")), poll = false)
+        r.server.delayQueue[put1] = mutableListOf(5000L)
+        r.store.load()
+        advanceUntilIdle()
+        val sheet = launch { runCatching { r.store.saveNewMoment(LogTarget(EnergyCategory.VISIT, null), "2026-12-07T13:20:00Z", null) } }
+        advanceTimeBy(1000)
+        sheet.cancel()
+        r.store.deleteMoment(EnergyMoment("other", EnergyCategory.VISIT, at = "2026-12-07T12:00:00Z")) // another moment is deleted meanwhile
+        advanceTimeBy(5000)
+        runCurrent()
+        val line = r.store.result.value
+        assertTrue(line is LogResult.Deleted && line.moment.id == "other", "Verwijderd with its undo still stands: $line")
+        assertEquals("2026-12-07T13:20:00Z", r.store.day.value?.moments?.single { it.id == "id-1" }?.at, "the row comes always")
     }
 
     @Test

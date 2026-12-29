@@ -237,6 +237,9 @@ class DemoEndToEndTest {
             // D15
             "PUT" to "/api/functions/food",
             "PUT" to "/api/functions/garmin",
+            // ADR 0051 section 6.1: the answer to "Hulp bij plannen" and the report that the question was on a screen (H7.6).
+            "PUT" to "/api/functions/planning",
+            "PUT" to "/api/functions/planning/asked",
             "DELETE" to "/api/energy",
             // ADR 0049 rule 6: every POST, PUT and DELETE under /api/account (the shared demo account is neither exported nor deleted).
             "POST" to "/api/account/export",

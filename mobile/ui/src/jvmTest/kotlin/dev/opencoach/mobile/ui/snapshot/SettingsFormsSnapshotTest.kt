@@ -107,6 +107,27 @@ class SettingsFormsSnapshotTest {
         check(files)
     }
 
+    /** #331: every variant of Koppelingen at the largest text size on the narrowest phone. */
+    @Test
+    fun `the Koppelingen variants at the largest text size`() {
+        val narrow = listOf(Variant("320-ax5", 320, 5200, ax5 = true))
+        val files = listOf(
+            shoot("links-failed-feed", "calendars", vs = narrow),
+            shoot("links-ok", "mealie", mapOf("/api/integrations" to integrationsOk), narrow),
+            shoot("links-not-configured", "mealie", mapOf("/api/integrations" to integrationsNone), narrow),
+            shoot("links-secrets-missing", "mealie", mapOf("/api/integrations" to integrationsSecrets), narrow),
+            shoot("links-server-env", "mealie", mapOf("/api/integrations" to integrationsOk, "/api/admin/setup" to adminSetupEnv), narrow),
+            shoot("feed-empty", "links-feed", vs = narrow),
+            shoot("feed-error", "links-feed!error", vs = narrow),
+            shoot("feed-saving", "links-feed!saving", vs = narrow),
+            shoot("mealie-empty", "links-mealie", mapOf("/api/integrations" to integrationsNone), narrow),
+            shoot("mealie-error", "links-mealie!error", mapOf("/api/integrations" to integrationsOk), narrow),
+            shoot("mealie-saving", "links-mealie!saving", vs = narrow),
+            shoot("mealie-server", "mealie-server", vs = narrow),
+        ).flatten()
+        check(files)
+    }
+
     @Test
     fun `the Coach page and the model form render linked and not linked`() {
         val files = listOf(

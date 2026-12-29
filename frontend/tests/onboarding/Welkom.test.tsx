@@ -311,7 +311,8 @@ describe("step 2: Functies", () => {
     const fetch = await step2(connected(), { "PUT /api/coach/profile": json(profile({ weightDirection: "LOSE" })) });
     const track = await screen.findByRole("radiogroup", { name: O()["fn.dir.title"] });
     expect(within(track).getAllByRole("radio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
-    expect(screen.getByText(O()["fn.dir.later"])).toBeInTheDocument();
+    // ADR 0051: the help question under the switches says "Can wait." too until it is answered; the weight question's own line is the one in its section
+    expect(within(document.querySelector(".ob-dir") as HTMLElement).getByText(O()["fn.dir.later"])).toBeInTheDocument();
     await userEvent.click(within(track).getByRole("radio", { name: dictionaries.en.food.words["profile.direction.short.LOSE"] }));
     await waitFor(() => expect(writes(fetch).some((w) => w.startsWith("PUT /api/coach/profile"))).toBe(true));
     const sent = JSON.parse(writes(fetch).find((w) => w.startsWith("PUT /api/coach/profile"))!.replace("PUT /api/coach/profile ", ""));

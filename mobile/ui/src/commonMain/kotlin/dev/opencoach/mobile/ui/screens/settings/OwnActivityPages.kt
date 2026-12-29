@@ -94,10 +94,13 @@ internal fun OwnActivitiesGroup(app: AppStores, open: (String, String) -> Unit) 
             }
             return@Column
         }
-        GcListSection(header = model.header) {
+        GcListSection(
+            header = model.header,
+            headerModifier = Modifier.savedFocus(FocusKeys.OWN, present = model.rows.map { FocusKeys.own(it.id) }, own = true),
+        ) {
             model.rows.forEach { o ->
                 GcListItem(
-                    o.name, Modifier.heightIn(min = 56.dp).testTag(OwnActivityTags.ROW + o.id), spoken = o.name,
+                    o.name, Modifier.savedFocus(FocusKeys.own(o.id)).heightIn(min = 56.dp).testTag(OwnActivityTags.ROW + o.id), spoken = o.name,
                     leading = { Ring { EnergyPictureIcon(o.icon, Gc.colors.ink, 20.dp) } }, leadingSize = 36.dp,
                     onClick = { open("energy-own", o.id.toString()) },
                 )
@@ -138,7 +141,12 @@ internal fun OwnActivityPage(store: EnergyOwnStore, id: String, onBack: () -> Un
         return
     }
     val scope = rememberCoroutineScope()
-    val form = remember(wanted) { EnergyOwnForm(scope, store, found) }
+    val form = remember(wanted) {
+        EnergyOwnForm(scope, store, found).apply {
+            val known = (store.list.state.value as? LoadState.Data)?.value?.own?.map { it.id }
+            focusOnSaved { if (wanted != null) FocusKeys.own(wanted) else FocusKeys.added("own", known, FocusKeys.OWN) }
+        }
+    }
     val name by form.name.collectAsState()
     val icon by form.icon.collectAsState()
     val problems by form.problems.collectAsState()
@@ -165,9 +173,15 @@ internal fun OwnActivityPage(store: EnergyOwnStore, id: String, onBack: () -> Un
         if (OwnProblem.DEMO in problems) ResultLine(lang.forms["err.DEMO_READ_ONLY"], Modifier.testTag(OwnActivityTags.FAILED), rule = false)
         if (found != null) {
             ConfirmCard(confirmer)
+            val listed = (state as? LoadState.Data)?.value?.own.orEmpty()
             SetApartAction(words["energy.delete"], words["energy.own.delete.note"], {
                 // "Verwijderen · Kleinkinderen", as the web; the text names what stays.
-                confirmer.ask(words["energy.delete"] + " · " + found.name, words["energy.delete"],words["energy.own.delete.note"]) { deleteAsked = true; form.delete(onFailed = { deleteAsked = false }, onDone = onBack) }
+                confirmer.ask(words["energy.delete"] + " · " + found.name, words["energy.delete"],words["energy.own.delete.note"]) {
+                    deleteAsked = true
+                    // #145: the next activity, else the previous one, else the list's heading.
+                    val wish = FocusKeys.afterRemoval(listed, found, { FocusKeys.own(it.id) }, FocusKeys.OWN)
+                    form.delete(onFailed = { deleteAsked = false }, onDone = { SavedFocus.wanted.value = wish; onBack() })
+                }
             }, Modifier.testTag(OwnActivityTags.DELETE))
         }
     }

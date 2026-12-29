@@ -322,7 +322,7 @@ export function WorkoutSheet({
                 </span>
               </div>
             ) : (
-              <button type="button" className="wk-textbtn ng-del-sheet" onClick={() => setConfirming(true)}>
+              <button type="button" className="wk-textbtn wk-del ng-del-sheet" onClick={() => setConfirming(true)}>
                 {n("nog.workout.delete")}
               </button>
             ))}

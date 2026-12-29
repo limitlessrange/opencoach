@@ -215,7 +215,7 @@ function FixedMealEditor({ meal, others, busy, failed, onSave, onRemove, onCance
                     )
                   )}
                   {rows.length > 1 && (
-                    <button type="button" className="wk-textbtn wk-flush cs-fitemremove" disabled={busy} onClick={() => setRows((cur) => cur.filter((c) => c.key !== r.key))}>
+                    <button type="button" className="wk-textbtn wk-del wk-flush cs-fitemremove" disabled={busy} onClick={() => setRows((cur) => cur.filter((c) => c.key !== r.key))}>
                       {f("food.fixedItems.remove", { name: r.opened.name })}
                     </button>
                   )}
@@ -255,7 +255,7 @@ function FixedMealEditor({ meal, others, busy, failed, onSave, onRemove, onCance
           {x.save}
         </button>
       </div>
-      <button type="button" className="wk-textbtn wk-flush" disabled={busy} onClick={onRemove}>
+      <button type="button" className="wk-textbtn wk-del wk-flush" disabled={busy} onClick={onRemove}>
         {f("fixedMeal.remove")}
       </button>
     </form>

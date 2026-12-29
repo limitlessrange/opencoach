@@ -232,6 +232,13 @@ class NovaTest {
     }
 
     @Test
+    fun `a recent row has a chip only for a product and a quick entry and an estimate`() {
+        val set = NovaDto(3, NovaSource.USER)
+        val with = FoodSource.entries.filter { Nova.recentChip(set, it, Lang.NL) != null }
+        assertEquals(listOf(FoodSource.OFF, FoodSource.ESTIMATE, FoodSource.QUICK), with)
+    }
+
+    @Test
     fun `every group has the same look and only its digit and name differ`() {
         val one = assertNotNull(Nova.chip(NovaDto(1, NovaSource.OFF), FoodSource.OFF, Lang.NL))
         val four = assertNotNull(Nova.chip(NovaDto(4, NovaSource.OFF), FoodSource.OFF, Lang.NL))

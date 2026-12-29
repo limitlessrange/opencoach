@@ -4,6 +4,34 @@ What changed in each release of OpenCoach, and what a server needs. One version 
 app (`MAJOR.MINOR.PATCH`; beta is `0.x`). A MINOR release may need a server update first; a PATCH never does. The images:
 `:X.Y.Z` and `:X.Y` for a release, `:latest` for the newest release, `:edge` for everything on main between releases.
 
+## Next (not released; in `:edge`)
+
+- Help with planning your week, only if you want it: OpenCoach asks once, in the setup or on Vandaag, and Instellingen › Functies has the
+  switch. After a yes a proposal for the next week stands on Vandaag on Sunday around 18:00, with "Neem dit plan" and "Niet deze week". **Until
+  you say yes there is no proposal on Sunday any more**, also when you got one before; the question and the message need this version of the
+  app or the browser. Three Sundays without an answer pause it.
+- Eten says why a day does not count ("niet volledig", "niets opgeschreven") and lets you say "Ik heb alles ingevuld", also
+  without a Garmin.
+- The NOVA group of a product stands with the search results, before you add it.
+- A strength suggestion you tapped "Gedaan" or "Negeren" on can be put back, as long as the suggestion still applies.
+- The time of a moment on Energie is chosen with the phone's own time picker (app). A date you choose no longer stands in a black box in
+  the dark, and stays whole at the largest text sizes.
+- "Wat je ziet in je gegevens" on Energie shows a link only when chance is unlikely. It looks 26 weeks back instead of 8, and
+  names what has no clear link yet. Many links it showed until now can be chance, so they go away; a new one can take a few months.
+- Energie asks about a moment that stands out: a dot with a question mark in the chart and a row under it, "Wat deed je hier?", at most two
+  a day and on many days none. One tap answers it or puts it aside. It says what happened, not why; the answers stay in Energie and
+  the coach never sees them. It is on for who uses Energie; Instellingen › Energie has the switch.
+- After a save on Instellingen the focus of VoiceOver and the keyboard goes to the row you changed (app).
+- What you typed to add food and did not send yet waits for its own day when you look at another one.
+- An estimate says when it could not look a product up, instead of quietly guessing, and keeps the kcal you typed yourself.
+- The coach is cheaper: a chat and the daily note carry 20 recipes instead of the whole list. Instellingen › Coach says a price
+  rise beforehand when one is known.
+- The first calorie target that is learned from your weight starts from Garmin's average, so it no longer jumps.
+- A failed save on Instellingen › Coach can be tried again (app), and the tabs no longer change just after the start (app).
+- One look for buttons, one colour for text buttons, and more room for large text, in the app and in the browser.
+- The server keeps how much stress Garmin counted so far at every fetch, to show stress through the day later. Nothing shows it yet.
+- For who runs a server: Spring Boot 4.2, and the test stack can start with a login (`STUB_AUTH=true`). Nothing to do.
+
 ## 0.2.0
 
 **Before you update: make a backup** (`backup.sh now`, deploy/README.md) **and copy it somewhere else.** This release changes

@@ -89,52 +89,6 @@ val En = Dict(
             ),
             short = mapOf(CallLevel.GO to "Good to go", CallLevel.NORMAL to "Normal day", CallLevel.EASY to "Easy day", CallLevel.REST to "Rest day"),
             shortNone = "No call yet",
-            sleepDuration = { size, short -> if (size == null) "Sleep was short" else "Sleep was $size ${if (short) "short" else "long"}" },
-            sleepAgainst = { value, usual -> " ($value against your usual $usual)" },
-            against = { value, usual -> " ($value against $usual)" },
-            hrv = { size, below -> if (size == null) "HRV was below your usual" else "HRV was $size ${if (below) "below" else "above"} your usual" },
-            restingHr = { size, below ->
-                if (size == null) "Resting heart rate was above your usual" else "Resting heart rate was $size ${if (below) "below" else "above"} your usual"
-            },
-            sleepScore = { size, below -> if (size == null) "Sleep score was below your usual" else "Sleep score was $size ${if (below) "below" else "above"} your usual" },
-            bodyBatteryAtWake = { size, below ->
-                if (size == null) "Body Battery at wake was below your usual" else "Body Battery at wake was $size ${if (below) "below" else "above"} your usual"
-            },
-            recoverySign = "A recovery sign is off your usual",
-            part = "body",
-            complaintState = { kind, severity, still ->
-                if (kind == BodyKind.PAIN) {
-                    val state = when (severity) { "BAD" -> "hurts a lot"; "MILD" -> "hurts a little"; else -> "hurts" }
-                    if (still) "still $state" else state
-                } else {
-                    val grade = when (severity) { "BAD" -> "very "; "MILD" -> "a little "; else -> "" }
-                    "is ${if (still) "still " else ""}$grade${if (kind == BodyKind.STIFF) "stiff" else "sore"}"
-                }
-            },
-            complaintLead = { part, state, worse -> "Your $part $state${if (worse) ", and it got worse" else ""}" },
-            since = { w -> "since $w" },
-            sinceToday = "today",
-            hardLead = { what -> "Yesterday's $what was a hard session" },
-            session = "session",
-            aerobic = { v -> "aerobic training effect $v" },
-            anaerobic = { v -> "anaerobic training effect $v" },
-            loadHigh = "Your training load has been high lately",
-            loadHighRest = { ratio, safe -> " ($ratio times your usual, safe up to $safe)" },
-            energyLow = "You said your energy is low",
-            energyLowRest = { n -> " ($n of 5)" },
-            bandWord = mapOf(ReadinessBand.READY to "high", ReadinessBand.MODERATE to "moderate", ReadinessBand.TAKE_IT_EASY to "low"),
-            readiness = { word, score ->
-                when {
-                    word != null && score != null -> "Readiness is $word ($score)"
-                    score != null -> "Readiness is $score"
-                    word != null -> "Readiness is $word"
-                    else -> "Readiness is available"
-                }
-            },
-            readinessEasing = ", so moving is fine; hard efforts can wait",
-            allInLine = "Your recovery signs are in line with your usual",
-            restPaidOff = "Rest paid off: you are back on form",
-            restPaidOffRest = { score -> " (readiness $score)" },
         ),
         api = ApiErrorsDict(
             networkError = "Network error",
@@ -203,8 +157,6 @@ val En = Dict(
         bodyTitle = "Your body",
         bodyNothing = "Nothing marked. Feeling fine is worth knowing too.",
         energyLegend = "Energy this morning (1 flat, 5 full)",
-        lastWorkoutTitle = "Last workout",
-        lastWorkoutEmpty = "No workout has finished yet. Your last one shows up here after a sync.",
     ),
     insights = InsightsDict(
         pageTitle = "What works for you",
@@ -212,9 +164,7 @@ val En = Dict(
         loadError = "Could not load your patterns. Try again in a moment.",
         emptyNoSessions = { min -> "No sessions synced yet. Patterns appear once a session type has about $min sessions." },
         guardrail = "Patterns in your own data, not proof of cause and not medical advice.",
-        effectClear = "Clear effect",
-        effectSmall = "Small effect",
-        effectNone = "No effect",
+        fixedDays = "This nearly always falls on fixed days of the week. It may also be those days.",
         kindHeadings = mapOf(
             InsightKind.TYPE to "By session type",
             InsightKind.RECOVERY to "How long recovery takes",
@@ -247,11 +197,13 @@ val En = Dict(
             notEnough = { subject, n, min -> "$subject: not enough data yet ($n of $min)" },
             typeClear = { type, change -> "After $type: $change the next morning" },
             typeUnclear = { type, metric -> "After $type: $metric not clearly different the next morning" },
-            recovery1 = { type -> "After $type: no dip the day after" },
+            recovery1 = { type -> "After $type: no clear dip the day after" },
             recovery2 = { type, metric -> "After $type: $metric back to your normal after 2 days" },
             recovery3 = { type -> "After $type: some measures still below your normal two days after" },
             timeOfDay = { type, change -> "$type in the evening: $change the next morning compared with morning sessions" },
+            timeOfDayUnclear = { type, metric -> "$type in the evening or the morning: $metric not clearly different the next morning" },
             backToBack = { type, change -> "Two $type days in a row: $change the next morning" },
+            backToBackUnclear = { type, metric -> "Two $type days in a row: $metric not clearly different the next morning" },
         ),
         journal = InsightsJournalDict(
             sectionTitle = "Journal",

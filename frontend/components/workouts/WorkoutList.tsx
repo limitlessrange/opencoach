@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getManualWorkouts, getWorkouts, type ManualWorkout, type WorkoutList as WorkoutListData, type WorkoutSummary } from "@/lib/api";
 import { useQuiet } from "@/components/week/useQuiet";
@@ -59,7 +60,11 @@ export function WorkoutList() {
   const [connected, setConnected] = useState(false);
   const own = ownFresh ?? (manualRead.state === "ready" ? manualRead.data.workouts : null);
   const ownFirst = mode !== null && mode !== "CONNECTED";
-  const [type, setType] = useState("");
+  // #204: the filter lives in the address (`?type=`), so Back and a reload keep it; `picked.url` notices an address that changed under us
+  const urlType = useSearchParams()?.get("type") ?? "";
+  const [picked, setPicked] = useState({ url: urlType, type: urlType });
+  if (picked.url !== urlType) setPicked({ url: urlType, type: urlType });
+  const type = picked.type;
   const [types, setTypes] = useState<WorkoutListData["types"]>([]);
   // These belong to the request key they were started for; a filter change makes them stale, so they read as unset.
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -75,12 +80,20 @@ export function WorkoutList() {
         nextBefore: page.nextBefore,
         types: page.types,
       })),
-    (loaded) => setTypes(loaded.types),
+    (loaded) => {
+      setTypes(loaded.types);
+      // an address with a type nobody has (`types` lists every one) reads as "all"
+      if (type !== "" && type === urlType && !loaded.types.some((x) => x.typeKey === type)) changeType("");
+    },
   );
-  const changeType = (next: string) => {
-    setType(next);
+  function changeType(next: string) {
+    setPicked({ url: urlType, type: next });
     retry();
-  };
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("type", next);
+    else url.searchParams.delete("type");
+    window.history.replaceState(null, "", url.pathname + url.search); // no navigation, so no jump to the top
+  }
   const busy = busyKey === key;
   const moreFailed = failedKey === key;
   const shown = shownFor?.key === key ? shownFor.n : PAGE;

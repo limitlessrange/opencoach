@@ -130,6 +130,8 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
             "PUT" to ("/api/energy/settings" to """{"threshold":7}"""),
             "PUT" to ("/api/energy/settings" to """{"threshold":"high","heartRateMedication":"x"}"""),
             "PUT" to ("/api/energy/settings" to """{}"""),
+            "PUT" to ("/api/energy/settings" to """{"questions":false}"""),
+            "PUT" to ("/api/energy/settings" to """{"questions":"off"}"""),
         )
         for ((method, call) in writes) {
             val (path, json) = call
@@ -222,6 +224,34 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
     }
 
     @Test
+    fun `the questions switch starts on, is kept when absent and refuses null and anything that is not a boolean`() {
+        get("/api/energy/settings").andExpect { jsonPath("$.questions") { value(true) } }
+        consent()
+        put("/api/energy/settings", """{"questions":false}""").andExpect {
+            status { isOk() }
+            jsonPath("$.questions") { value(false) }
+            jsonPath("$.threshold") { value(25) }
+        }
+        put("/api/energy/settings", """{"threshold":35}""").andExpect { jsonPath("$.questions") { value(false) } }
+        for (bad in listOf("null", "\"true\"", "1", "[]")) {
+            put("/api/energy/settings", """{"questions":$bad,"threshold":40}""").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("ENERGY_SETTINGS_INVALID") }
+                jsonPath("$.field") { value("questions") }
+            }
+        }
+        get("/api/energy/settings").andExpect {
+            jsonPath("$.questions") { value(false) }
+            jsonPath("$.threshold") { value(35) }
+        }
+
+        // The wipe takes the row, and with it the switch: on again.
+        delete("/api/energy").andExpect { status { isNoContent() } }
+        consent()
+        get("/api/energy/settings").andExpect { jsonPath("$.questions") { value(true) } }
+    }
+
+    @Test
     fun `a threshold outside 5 to 60 in steps of 5 or a wrong type is 400 ENERGY_SETTINGS_INVALID with the field and changes nothing`() {
         consent()
         put("/api/energy/settings", """{"heartRateMedication":true,"threshold":45}""").andExpect { status { isOk() } }
@@ -260,6 +290,10 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
         val ours = LoggerFactory.getLogger("dev.opencoach") as Logger
         val previousOurs = ours.level
         ours.level = Level.DEBUG
+        // INFO as in production: a class with `logging.level.org.springframework.web=DEBUG` that ran earlier in this JVM leaves it at DEBUG
+        val springWeb = LoggerFactory.getLogger("org.springframework.web") as Logger
+        val previousSpringWeb = springWeb.level
+        springWeb.level = Level.INFO
         logger.addAppender(appender)
         try {
             ours.debug("canary")
@@ -271,6 +305,7 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
         } finally {
             logger.detachAppender(appender)
             ours.level = previousOurs
+            springWeb.level = previousSpringWeb
         }
 
         assertThat(appender.list.map { it.formattedMessage }).describedAs("the capture works at DEBUG (canary)").contains("canary")
@@ -279,7 +314,7 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
         assertThat(text).doesNotContain("heartRateMedication", "threshold", "EnergySettings")
         assertThat(text).doesNotContainPattern("\\b55\\b").doesNotContainPattern("\\b56\\b")
         assertThat(text).doesNotContainPattern("(?i)medication\\W{0,4}(true|false)")
-        assertThat(EnergySettingsResponse(true, 55).toString()).doesNotContain("55", "true")
+        assertThat(EnergySettingsResponse(true, 55, true, true).toString()).doesNotContain("55", "true")
     }
 
     // ------------------------------------------------------------------------------------------------ display and the gc-display cookie
@@ -455,7 +490,7 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
         storeKey()
         foodDays(3)
         weighInDaysAgo(1)
-        db.update("INSERT INTO daily_progress (user_id, calendar_date, observed_at, body_battery_latest) VALUES (?, ?, now(), 55)", owner, today)
+        db.update("INSERT INTO daily_progress (user_id, calendar_date, observed_at, body_battery_latest, stress_high_seconds) VALUES (?, ?, now(), 55, 900)", owner, today)
         put("/api/display", """{"largeText":true}""").andExpect { status { isOk() } }
         energyOn()
 
@@ -463,7 +498,7 @@ class EnergyFunctionEndToEndTest : OnboardingWebTestBase() {
 
         assertThat(count("garmin_food_day")).isEqualTo(3)
         assertThat(count("weight_entry")).isEqualTo(1)
-        assertThat(count("daily_progress")).isEqualTo(1)
+        assertThat(db.queryForList("SELECT stress_high_seconds FROM daily_progress", Int::class.java)).containsExactly(900) // ADR 0005 "Stress totals"
         assertThat(db.queryForObject("SELECT large_text FROM user_display WHERE user_id = ?", Boolean::class.java, owner)).isTrue()
     }
 }

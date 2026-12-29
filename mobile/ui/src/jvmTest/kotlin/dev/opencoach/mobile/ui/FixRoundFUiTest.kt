@@ -158,7 +158,7 @@ class FixRoundFUiTest {
     ).ranked.first { it.clear }
 
     @Test
-    fun `F10 at xxxl the meta line of an effect is one text and no drawn line starts with the dot, at the default it is parts in a flow`() {
+    fun `F10 at xxxl and at the default the meta line of an effect is one text and no drawn line starts with the dot`() {
         val e = card()
         val spoken = (listOf(e.sizeWord) + listOfNotNull(e.valenceWord, e.countText, e.consistencyText)).joinToString(" · ")
         for (w in 150..393 step 7) {
@@ -167,15 +167,14 @@ class FixRoundFUiTest {
                 assertDotsOk(spoken, checkNotNull(laid) { "the meta line was laid out at $w" }, "effect meta xxxl $w")
             }
         }
-        run(393, null, { EffectMeta(e) }) {
-            val drawn = collectTexts(onRoot(useUnmergedTree = true).fetchSemanticsNode())
-            assertTrue(drawn.any { it.startsWith("· ") }, "at the default size each part carries its own dot: $drawn")
-            assertTrue(drawn.none { it == spoken }, "and is no single text: $drawn")
+        // 14f (#330): at the usual size too (separate parts in a flow started a wrapped line with the dot).
+        for (w in 150..393 step 27) {
+            var laid: TextLayoutResult? = null
+            run(w, null, { CompositionLocalProvider(LocalTextLayoutProbe provides { s, r -> if (s == spoken) laid = r }) { EffectMeta(e) } }) {
+                assertDotsOk(spoken, checkNotNull(laid) { "the meta line is one text at $w" }, "effect meta $w")
+            }
         }
     }
-
-    private fun collectTexts(n: SemanticsNode): List<String> =
-        (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()) + n.children.flatMap { collectTexts(it) }
 
     // ---- F2: the check-in line's failed save, as the one part of FailedRetry ----
 

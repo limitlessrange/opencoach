@@ -207,6 +207,8 @@ describe("placement and reach", () => {
     ["components/nogarmin/nogarmin.css", ".ng-wtable .ng-rowtxt > b", /grid-column: 1 \/ 3/],
     // a long word gets the browser's hyphen instead of a loose last letter ("Intensiteitsminute / n") or a cut end
     ["components/status/status.css", ".v3-kv dt", /hyphens: auto/],
+    ["components/status/status.css", ".v5-why .v3-because", /overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14/], // #344
+    ["components/status/status.css", ".v3-top .v4-date", /white-space: normal/], // #344
     ["app/ui.css", ".ui-band-label", /overflow-wrap: anywhere; hyphens: auto/],
     ["components/settings/own-data.css", ".od-text", /hyphens: auto/],
   ])("#321: on a phone with a much bigger text, %s %s keeps its words inside", (file, selector, layout) => {

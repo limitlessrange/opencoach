@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.OpenCoachApi
@@ -94,7 +93,8 @@ class WorkoutsSnapshotTest {
     @OptIn(ExperimentalComposeUiApi::class)
     private fun render(screen: String, id: Long, v: Variant): File {
         val api = OpenCoachApi("http://fixtures", fixtureClient())
-        val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
+        Snapshots.fresh(File(outDir, screen))
+        val scene = SnapshotScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             Shell(api, id, v)
         }
         try {

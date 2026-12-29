@@ -23,6 +23,8 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { List } from "@/components/ui/List";
 import { ProgressLine } from "@/components/ui/ProgressLine";
 import { Section } from "@/components/ui/Section";
+import { fixedDaysText } from "@/lib/insights";
+import { FindingLine } from "./FindingLine";
 import { FindingTally } from "./FindingTally";
 import "./insights.css";
 
@@ -42,7 +44,7 @@ function JournalCardRow({ card }: { card: JournalCard }) {
         tone="row"
         summary={
           <>
-            <span className="wk-finding">{journalFinding(card)}</span>
+            <FindingLine note={fixedDaysText(card)}>{journalFinding(card)}</FindingLine>
             {tally && (
               <span className="wk-sum-end">
                 <FindingTally on={tally.on} n={tally.n} />

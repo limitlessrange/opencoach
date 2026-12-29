@@ -175,13 +175,16 @@ internal fun FormTextField(
     help: String? = null,
     suffix: String? = null,
     lines: IntRange = 1..1,
+    prefix: String? = null,
+    /** The field's spoken name where it has to say more than the visible [label]; null = the label. */
+    a11yLabel: String? = null,
 ) {
     // The shared field (R19): Material's outlined decoration over the same BasicTextField, so editing is unchanged. A secret is secure
     // entry; the AutoFill content type is only what the caller names (login, Wachtwoord wijzigen), never for an API key.
     GcTextField(
         label, flow, onChange, error = error, help = help, placeholder = placeholder, suffix = suffix, keyboard = keyboard,
         secret = if (secret) Secret.ApiKey else Secret.None, contentType = contentType, capitalization = capitalization, lines = lines,
-        ime = ime, onDone = onDone, enabled = enabled, focusOnStart = focusOnStart,
+        ime = ime, onDone = onDone, enabled = enabled, focusOnStart = focusOnStart, prefix = prefix, a11yLabel = a11yLabel,
     )
 }
 
@@ -261,11 +264,7 @@ internal fun ConfirmActions(verb: String, onCancel: () -> Unit, onVerb: () -> Un
         }
     }
     val verbBox: @Composable (Modifier) -> Unit = { m ->
-        Box(
-            m.heightIn(min = 44.dp).clip(Gc.shapes.control).border(1.dp, confirmLabelColor(enabled, c.edge, c.hair), Gc.shapes.control)
-                .gcClickable(role = Role.Button, enabled = enabled, shape = Gc.shapes.control, onClick = onVerb).testTag(CONFIRM_VERB_TAG).padding(horizontal = 14.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(verb, style = Gc.type.body.inShape().copy(fontWeight = FontWeight(600), textAlign = TextAlign.Center), color = confirmLabelColor(enabled, c.ink, c.ink3)) }
+        dev.opencoach.mobile.ui.components.GcButton(verb, onVerb, m.testTag(CONFIRM_VERB_TAG), kind = dev.opencoach.mobile.ui.components.ActionKind.Secondary, enabled = enabled)
     }
     if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         cancel(Modifier.fillMaxWidth())
@@ -292,6 +291,15 @@ typealias DatePicker = @Composable (String, (String) -> Unit, String, DateBounds
 /** The iOS shell provides UIDatePicker through UIKit interop; elsewhere a plain stepper. */
 val LocalDatePicker = compositionLocalOf<DatePicker> { { v, change, label, bounds -> StepperDate(v, change, label, bounds) } }
 
+/** Draws the picker of one time of day "HH:mm" `(value, onChange, label)` (ADR 0034 section 18). */
+typealias TimePicker = @Composable (String, (String) -> Unit, String) -> Unit
+
+/** The iOS shell provides UIDatePicker in time mode; null = off iOS, where the typed field stays. */
+val LocalTimePicker = compositionLocalOf<TimePicker?> { null }
+
+/** Whether a native picker's value stands at the end of its room (beside a row's label) or, as under a label, at the start. */
+internal val LocalPickerAtEnd = compositionLocalOf { false }
+
 /** The stepper never steps past [bounds] (A10): its ‹ or › goes quiet (ink3, no action) at an end. */
 @Composable
 internal fun StepperDate(value: String, onChange: (String) -> Unit, label: String, bounds: DateBounds? = null) {
@@ -308,7 +316,8 @@ internal fun StepperDate(value: String, onChange: (String) -> Unit, label: Strin
             Modifier.size44().gcClickable(role = Role.Button, enabled = back != null, shape = Gc.shapes.control) { back?.let(onChange) }.semantics { contentDescription = "$label −" }.testTag(DATE_BACK_TAG),
             contentAlignment = Alignment.Center,
         ) { Text("‹", style = Gc.type.title3, color = if (back != null) c.ink else c.ink3) }
-        Text(dateWords(value, lang), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(horizontal = 4.dp))
+        // The date takes only the room the two steps leave: beside a date that wraps the › fell off at 320 (14f).
+        Text(dateWords(value, lang), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 4.dp))
         Box(
             Modifier.size44().gcClickable(role = Role.Button, enabled = on != null, shape = Gc.shapes.control) { on?.let(onChange) }.semantics { contentDescription = "$label +" }.testTag(DATE_ON_TAG),
             contentAlignment = Alignment.Center,
@@ -348,13 +357,13 @@ internal fun DateRow(label: String, value: String?, enabled: Boolean, onChange: 
     } else {
         Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = Gc.type.body, color = Gc.colors.ink, modifier = Modifier.weight(1f))
-            trailing()
+            androidx.compose.runtime.CompositionLocalProvider(LocalPickerAtEnd provides true) { trailing() }
         }
     }
     if (value != null) {
         Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
         // The verb is flush (design pass S6): its label lines up with the row label above at the panel's inset.
-        Box(Modifier.padding(horizontal = Gc.spacing.panel)) { dev.opencoach.mobile.ui.components.GcButton(lang.plan["feed.remove"], { onChange(null) }, enabled = enabled) }
+        Box(Modifier.padding(horizontal = Gc.spacing.panel)) { dev.opencoach.mobile.ui.components.GcButton(lang.plan["feed.remove"], { onChange(null) }, enabled = enabled, destructive = true) }
     }
 }
 

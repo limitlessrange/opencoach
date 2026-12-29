@@ -106,8 +106,8 @@ describe("Taalmodel: the backup model row", () => {
 
   it("the backup and the model's price travel in the same PUT; the backup is not priced on its own (no field, no estimate for it)", async () => {
     const fetch = await open(connection(), { "POST /api/coach/connection/estimate": json({ cost: null }) });
-    await userEvent.type(screen.getByLabelText("Invoer, dollar per miljoen tokens"), "0,5");
-    await userEvent.type(screen.getByLabelText("Uitvoer, dollar per miljoen tokens"), "3");
+    await userEvent.type(screen.getByLabelText("Invoer per miljoen tokens, in dollar"), "0,5");
+    await userEvent.type(screen.getByLabelText("Uitvoer per miljoen tokens, in dollar"), "3");
     await userEvent.click(row());
     await userEvent.click(await screen.findByRole("option", { name: "gemini-2.5-pro" }));
     await new Promise((r) => setTimeout(r, 600));
@@ -120,10 +120,10 @@ describe("Taalmodel: the backup model row", () => {
 
   it("switching Soort clears the backup AND the price fields together", async () => {
     await open(connection({ fallbackModel: "gemini-2.0-flash", price: { inputUsdPerMillion: 0.35, outputUsdPerMillion: 2.8 } }));
-    expect(screen.getByLabelText("Invoer, dollar per miljoen tokens")).toHaveValue("0,35");
+    expect(screen.getByLabelText("Invoer per miljoen tokens, in dollar")).toHaveValue("0,35");
     await userEvent.click(screen.getByRole("radio", { name: "Lokaal (Ollama)" }));
     expect(row()).toHaveTextContent("Geen");
-    expect(screen.getByLabelText("Invoer, dollar per miljoen tokens")).toHaveValue("");
-    expect(screen.getByLabelText("Uitvoer, dollar per miljoen tokens")).toHaveValue("");
+    expect(screen.getByLabelText("Invoer per miljoen tokens, in dollar")).toHaveValue("");
+    expect(screen.getByLabelText("Uitvoer per miljoen tokens, in dollar")).toHaveValue("");
   });
 });

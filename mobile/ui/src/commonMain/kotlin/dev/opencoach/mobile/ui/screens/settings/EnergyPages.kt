@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.EnergyLimit
 import dev.opencoach.mobile.api.StartScreen
+import dev.opencoach.mobile.i18n.batteries
 import dev.opencoach.mobile.i18n.energy
 import dev.opencoach.mobile.i18n.notify
 import dev.opencoach.mobile.i18n.onboarding
@@ -60,6 +61,7 @@ import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.GcToggleRow
 import dev.opencoach.mobile.ui.components.LocalListInset
 import dev.opencoach.mobile.ui.components.ResultLine
+import dev.opencoach.mobile.ui.components.RuledText
 import dev.opencoach.mobile.ui.components.StepGlyph
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.platform.Haptics
@@ -92,6 +94,8 @@ object EnergyTags {
     const val MED_SETTING = "energy-med-setting"
     const val MED_NOTE = "energy-med-note"
     const val PUSH = "energy-push"
+    const val QUESTIONS = "energy-questions"
+    const val EXERCISES = "energy-exercises"
     const val CONSENT_ROW = "energy-consent-row"
     const val WIPE = "energy-wipe"
     const val WIPE_CONFIRM = "energy-wipe-confirm"
@@ -171,7 +175,7 @@ private fun ConsentText(changed: Boolean, key: Any, actions: @Composable () -> U
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s16)) {
         StepTitle(words["energy.consent.title"], key)
         // the one sentence that says why the page is back: the ruled line of the app's error look (design review S8)
-        if (changed) dev.opencoach.mobile.ui.screens.energy.RuledText(words["energy.consent.changed"], Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true)
+        if (changed) RuledText(words["energy.consent.changed"], Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true)
         EnergyText.consentParts.forEach { (label, text) ->
             Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) {
                 Text(words[label], style = ET.smallStrong, color = c.ink2, modifier = Modifier.semantics { heading() })
@@ -282,7 +286,7 @@ private fun EnergySettingsBody(app: AppStores, open: (String, String) -> Unit) {
     val failed by store.failed.collectAsState()
     val wipe by store.wipe.collectAsState()
     val notify = (app.notifications.settings.state.collectAsState().value as? LoadState.Data)?.value
-    LaunchedEffect(app.notifications) { app.notifications.settings.reloadIfStale() }
+    LaunchedEffect(app.notifications) { app.notifications.reloadSettingsIfStale() }
 
     // The low-energy push: the same stored switch as Meldingen (T6), editable here too. Under it the door to turning notifications on for this
     // phone (ADR 0050 A2): in every state but "on" and "busy", and only once the state is known (the row does not appear late).
@@ -326,6 +330,40 @@ private fun EnergySettingsBody(app: AppStores, open: (String, String) -> Unit) {
         }
         GroupNote(EnergyText.limitLine(edge, lang), polite = true)
         if (failed == EnergySection.LIMIT) GroupNote(words["energy.saveFailed"], polite = true)
+    }
+
+    // #339: the questions switch. Only when the settings carry `questions` (an older server sends none: no switch). It saves by itself.
+    val questionsOn = settings?.questions
+    if (questionsOn != null) {
+        Column(Modifier.padding(top = Gc.spacing.s16)) {
+            GcListSection {
+                Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(EnergyTags.QUESTIONS)) {
+                    GcToggleRow(
+                        words["energy.questions.switch"], questionsOn, { on -> Haptics.selection(); store.setQuestions(on) },
+                        supporting = words[if (questionsOn) "energy.questions.on" else "energy.questions.off"],
+                    )
+                }
+            }
+            if (failed == EnergySection.QUESTIONS) GroupNote(words["energy.saveFailed"], polite = true)
+        }
+    }
+
+    // ADR 0035 section 12.7: something small at a very low score, a section of its own under the questions switch (its failure line cannot belong to the switch above).
+    // Only when the settings carry `exercises`; it saves by itself, as the questions switch does.
+    val exercisesOn = settings?.exercises
+    if (exercisesOn != null) {
+        val small = lang.batteries
+        Column(Modifier.padding(top = Gc.spacing.s16)) {
+            GcListSection {
+                Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(EnergyTags.EXERCISES)) {
+                    GcToggleRow(
+                        small["battery.small.switch"], exercisesOn, { on -> Haptics.selection(); store.setExercises(on) },
+                        supporting = small["battery.small.switch.sub"],
+                    )
+                }
+            }
+            if (failed == EnergySection.EXERCISES) GroupNote(words["energy.saveFailed"], polite = true)
+        }
     }
 
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {

@@ -1,0 +1,20 @@
+{
+  "state" : "OK",
+  "loggingDays" : 12,
+  "since" : "2026-11-24",
+  "lookback" : {
+    "weeks" : 26,
+    "loggingDays" : 12
+  },
+  "cards" : [ ],
+  "progress" : [ ],
+  "unclear" : [ ],
+  "momentEffects" : [ ],
+  "measured" : {
+    "neededDays" : 30,
+    "days" : 12,
+    "excluded" : [ ],
+    "cards" : [ ],
+    "unclear" : [ ]
+  }
+}

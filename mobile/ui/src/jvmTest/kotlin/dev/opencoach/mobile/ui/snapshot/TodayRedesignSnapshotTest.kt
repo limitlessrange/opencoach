@@ -15,6 +15,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
+import dev.opencoach.mobile.settings.TodayPrefs
 import dev.opencoach.mobile.ui.App
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
@@ -207,6 +208,28 @@ class TodayRedesignSnapshotTest {
         if (png != null) file.apply { parentFile.mkdirs(); writeBytes(png) }
         check(listOf(file))
     }
+
+    /** #315: Vandaag at 375 on a good day. */
+    @Test
+    fun `a good day at 375`() = check(shoot("good-375", "adr-t1-good-day", emptyMap(), listOf(Variant("375-light", 375, 812), Variant("375-long-light", 375, 2300))))
+
+    /** #315: the why card in the evening, after a session of a day without a night. */
+    @Test
+    fun `the why card in the evening after a session without a night`() = check(
+        Snapshots.render(
+            "today-redesign/why-evening-no-night", "today", listOf(Variant("iphone-long-light", 393, 2300), Variant("iphone-long-ax5", 393, 5200, ax5 = true)),
+            status = "adr-t2-night-missing", lang = "nl", routes = mapOf("/api/food" to lunchOpen), minute = 21 * 60,
+        ),
+    )
+
+    /** #315: "Training, herstel en slaap" open at the largest text size, the picture tall enough for all of it. */
+    @Test
+    fun `Training, herstel en slaap open at the largest text size`() = check(
+        Snapshots.render(
+            "today-redesign/more-open", "today", listOf(Variant("iphone-long-ax5", 393, 12_000, ax5 = true)),
+            lang = "nl", routes = mapOf("/api/food" to lunchOpen), prefs = mapOf(TodayPrefs.MORE_OPEN to "true"),
+        ),
+    )
 
     @Test
     fun `the Gewicht page renders`() = check(

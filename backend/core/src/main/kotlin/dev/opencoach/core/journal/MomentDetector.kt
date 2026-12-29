@@ -45,9 +45,23 @@ internal object MomentDetector {
         // The output field is an int: a NAP without impact is not a moment.
         val impact = e.impact ?: return null
         return MomentCandidate(
-            "${e.type}-${e.start.epochSecond}", e.date, kind, e.type, e.start, e.start.plusSeconds(duration), duration, impact,
+            idOf(e), e.date, kind, e.type, e.start, e.start.plusSeconds(duration), duration, impact,
         )
     }
+
+    /**
+     * The times of the moments the person acted on (ADR 0034 section 20.6). A `journal_moment` row holds no times: the start is in its id (as [classify]
+     * writes it), the end is that of the event with that id in [events], else [MomentRules.ACTED_MINUTES] after the start.
+     */
+    fun actedWindows(states: List<MomentState>, events: List<StoredBbEvent>): List<Window> {
+        val ends = events.mapNotNull { e -> e.durationSeconds?.let { idOf(e) to e.start.plusSeconds(it) } }.toMap()
+        return states.mapNotNull { state ->
+            val start = state.id.substringAfterLast('-').toLongOrNull()?.let(Instant::ofEpochSecond) ?: return@mapNotNull null
+            Window(start, ends[state.id] ?: start.plusSeconds(MomentRules.ACTED_MINUTES * 60))
+        }
+    }
+
+    private fun idOf(e: StoredBbEvent): String = "${e.type}-${e.start.epochSecond}"
 
     /** All detected moments not intersecting an activity, newest first. */
     fun detect(events: List<StoredBbEvent>, activities: List<Window>): List<MomentCandidate> =

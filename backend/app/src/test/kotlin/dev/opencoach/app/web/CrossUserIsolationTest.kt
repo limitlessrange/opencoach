@@ -325,6 +325,10 @@ class CrossUserIsolationTest {
         // ADR 0034 E9 (EB6): A has no consent here (CONSENT_MISSING, nothing else); the patterns with both users' data and A's consent are the test
         // `A's Energie patterns use only A's logs...` below. The route has no id, so it has no Foreign case.
         Read("/api/energy/patterns", "/api/energy/patterns"),
+        // ADR 0034 section 23 (EB6): A has no consent here (CONSENT_MISSING, nothing else read); the week with both users' data and A's consent is the test
+        // `A's Energie week shows only A's rows...` below. The route has no id, so it has no Foreign case.
+        Read("/api/energy/week", "/api/energy/week"),
+        Read("/api/energy/week", "/api/energy/week?end=${CrossUserData.YESTERDAY}"),
         Read("/api/food/body", "/api/food/body"), // ADR 0033 section 5.4: A has no body data, B has a row
         Read("/api/workouts/manual", "/api/workouts/manual"), // ADR 0033 section 5.5: A's own manual workout only, never B's "B-secret-title"
     )
@@ -422,6 +426,19 @@ class CrossUserIsolationTest {
         Foreign(
             "POST", "/api/week/plans/{id}/discard", "/api/week/plans/${CrossUserData.B_ONLY_DRAFT_ID}/discard", "/api/week/plans/424242/discard",
             "${CrossUserData.B_ONLY_DRAFT_ID}" to "424242", 404,
+        ),
+        // ADR 0051 step 2: skipping, marking as seen and undoing B's Sunday proposal (B has its message row) is a plan nobody has.
+        Foreign(
+            "POST", "/api/week/plans/{id}/skip", "/api/week/plans/${CrossUserData.B_ONLY_DRAFT_ID}/skip", "/api/week/plans/424242/skip",
+            "${CrossUserData.B_ONLY_DRAFT_ID}" to "424242", 404,
+        ),
+        Foreign(
+            "PUT", "/api/week/plans/{id}/looked", "/api/week/plans/${CrossUserData.B_ONLY_DRAFT_ID}/looked", "/api/week/plans/424242/looked",
+            "${CrossUserData.B_ONLY_DRAFT_ID}" to "424242", 404,
+        ),
+        Foreign(
+            "POST", "/api/week/plans/{id}/reopen", "/api/week/plans/${CrossUserData.B_ONLY_PLAN_ID}/reopen", "/api/week/plans/424242/reopen",
+            "${CrossUserData.B_ONLY_PLAN_ID}" to "424242", 404, """{"answer":"TAKEN"}""",
         ),
         Foreign(
             "POST", "/api/week/plans/{id}/mealie-sync", "/api/week/plans/${CrossUserData.B_ONLY_PLAN_ID}/mealie-sync", "/api/week/plans/424242/mealie-sync",
@@ -612,6 +629,22 @@ class CrossUserIsolationTest {
             "PUT", "/api/energy/batteries/{date}", "/api/energy/batteries/2026-11-16", "/api/energy/batteries/2026-11-16", "" to "", 409,
             """{"answers":{"BODY_STRENGTH":0,"MIND_CLEAR":0},"overLimit":false}""",
         ),
+        // ADR 0035 section 12.6 (EB6, EB14): the exercise PUT names no id: B's row (MIND, number 3, offered today) is reachable by nothing A sends. A has no consent
+        // here, so the same body answers 409 as for a person with nothing; the 409 EXERCISE_GONE after A consents is a mutation case below. B's row stays byte-identical.
+        Foreign(
+            "PUT", "/api/energy/exercise/{date}", "/api/energy/exercise/2026-11-17", "/api/energy/exercise/2026-11-17", "" to "", 409,
+            """{"state":"NEVER","part":"MIND","number":3}""",
+        ),
+        // ADR 0034 section 20.9 (EB6): B's open question. A has no consent here, so B's id and an unknown one answer 409 alike; the 204 that changes nothing of B
+        // (after A consents) is in the mutation cases below.
+        Foreign(
+            "PUT", "/api/energy/questions/{id}/nothing", "/api/energy/questions/${CrossUserData.B_QUESTION_ID}/nothing",
+            "/api/energy/questions/${CrossUserData.UNKNOWN_MOMENT_ID}/nothing", "${CrossUserData.B_QUESTION_ID}" to "${CrossUserData.UNKNOWN_MOMENT_ID}", 409,
+        ),
+        Foreign(
+            "DELETE", "/api/energy/questions/{id}/nothing", "/api/energy/questions/${CrossUserData.B_NOTHING_ID}/nothing",
+            "/api/energy/questions/${CrossUserData.UNKNOWN_MOMENT_ID}/nothing", "${CrossUserData.B_NOTHING_ID}" to "${CrossUserData.UNKNOWN_MOMENT_ID}", 409,
+        ),
     )
 
     /** A mutation as A, and the check that A's change landed (over the owner connection, A's rows only). */
@@ -633,6 +666,17 @@ class CrossUserIsolationTest {
         Mutation("POST", "/api/week/plans/{id}/mealie-sync", "/api/week/plans/${CrossUserData.A_DRAFT_ID}/mealie-sync", null, 202) {
             coachExecutor.submit {}.get(60, TimeUnit.SECONDS)
             assertThat(rows("week_plan", a, "id = ${CrossUserData.A_DRAFT_ID}")).singleElement().asString().contains("\"mealie_sync\":\"NONE\"")
+        },
+        // ADR 0051 step 2: A undoes the plan just taken, marks the message as seen and skips the week.
+        Mutation("POST", "/api/week/plans/{id}/reopen", "/api/week/plans/${CrossUserData.A_DRAFT_ID}/reopen", """{"answer":"TAKEN"}""", 200) {
+            coachExecutor.submit {}.get(60, TimeUnit.SECONDS)
+            assertThat(rows("week_plan", a, "id = ${CrossUserData.A_DRAFT_ID}")).singleElement().asString().contains("\"status\":\"DRAFT\"", "\"accepted_at\":null")
+        },
+        Mutation("PUT", "/api/week/plans/{id}/looked", "/api/week/plans/${CrossUserData.A_DRAFT_ID}/looked", null, 204) {
+            assertThat(rows("week_message", a, "tapped_at IS NOT NULL")).hasSize(1)
+        },
+        Mutation("POST", "/api/week/plans/{id}/skip", "/api/week/plans/${CrossUserData.A_DRAFT_ID}/skip", null, 204) {
+            assertThat(rows("week_plan", a, "id = ${CrossUserData.A_DRAFT_ID}")).singleElement().asString().contains("\"status\":\"DISCARDED\"")
         },
         Mutation("POST", "/api/coach/proposals/{id}/accept", "/api/coach/proposals/${CrossUserData.A_PROPOSAL_ID}/accept", null, 200) {
             assertThat(rows("coach_proposal", a, "id = ${CrossUserData.A_PROPOSAL_ID}")).singleElement().asString().contains("\"status\":\"ACCEPTED\"")
@@ -916,6 +960,11 @@ class CrossUserIsolationTest {
         Mutation("PUT", "/api/notifications/settings", "/api/notifications/settings", NOTIFY_SETTINGS, 200) {
             assertThat(rows("notification_settings", a)).singleElement().asString().contains("\"daily_cap\":3", "\"weigh_cadence\":\"BIWEEKLY\"", "\"language\":\"en\"")
         },
+        // ADR 0035 section 11: the day-check yes writes A's own column only; B's settings row (and its NULL) stays as it was.
+        Mutation("PUT", "/api/notifications/day-check", "/api/notifications/day-check", """{"on":true}""", 200) {
+            assertThat(owner.queryForObject("SELECT type_day_check FROM notification_settings WHERE user_id = ?", Boolean::class.java, a)).isTrue()
+            assertThat(owner.queryForList("SELECT type_day_check FROM notification_settings WHERE user_id = ?", Boolean::class.javaObjectType, b)).singleElement().isNull()
+        },
         Mutation("POST", "/api/notifications/pause", "/api/notifications/pause", """{"until":"7d"}""", 200) {
             val pausedUntil = owner.queryForObject("SELECT paused_until FROM notification_settings WHERE user_id = ?", OffsetDateTime::class.java, a)?.toInstant()
             assertThat(pausedUntil).isEqualTo(NOW.plus(java.time.Duration.ofDays(7)))
@@ -981,6 +1030,16 @@ class CrossUserIsolationTest {
             assertThat(rows("user_onboarding", a)).singleElement().asString().contains("\"step\":\"COACH\"", "\"completed_via\":\"DONE\"")
             assertThat(rows("user_onboarding", b)).singleElement().asString().contains("\"step\":\"FUNCTIONS\"", "\"completed_at\":null", "\"garmin_answer\":\"NO\"")
         },
+        // ADR 0051 section 6.1 (after A's setup is done: a report changes nothing before that): A reports the question of Friday 13 Nov (never answered), then answers no; B keeps its yes and its Friday.
+        Mutation("PUT", "/api/functions/planning/asked", "/api/functions/planning/asked", """{"friday":"2026-11-13"}""", 200) {
+            assertThat(rows("user_functions", a)).singleElement().asString().contains("\"planning_asked_on\":\"2026-11-13\"", "\"planning_chosen_at\":null")
+            assertThat(rows("user_functions", b)).singleElement().asString().contains("\"planning_on\":true", "\"planning_asked_on\":\"2026-11-06\"")
+        },
+        Mutation("PUT", "/api/functions/planning", "/api/functions/planning", """{"on":false}""", 200) {
+            assertThat(rows("user_functions", a)).singleElement().asString().contains("\"planning_on\":false", "\"planning_asked_on\":\"2026-11-13\"")
+                .doesNotContain("\"planning_chosen_at\":null")
+            assertThat(rows("user_functions", b)).singleElement().asString().contains("\"planning_on\":true", "\"planning_asked_on\":\"2026-11-06\"")
+        },
         // ADR 0033 section 9: A stores and removes A's own body data; B's row (178, 1988, UNSAID, SITTING) stays byte-identical.
         Mutation("PUT", "/api/food/body", "/api/food/body", """{"heightCm":191,"birthYear":1970,"sex":"MALE","activity":"HEAVY"}""", 200) {
             assertThat(rows("body_profile", a)).singleElement().asString().contains("\"height_cm\":191", "\"birth_year\":1970", "\"sex\":\"MALE\"", "\"activity\":\"HEAVY\"")
@@ -1044,6 +1103,30 @@ class CrossUserIsolationTest {
             assertThat(rows("energy_moment", a, "id = '${CrossUserData.B_MOMENT_ID}'")).describedAs("A's own row of that id").isEmpty()
             assertThat(rows("energy_moment", a)).hasSize(1)
         },
+        // ADR 0034 section 20 (EB6): A's own question goes to NOTHING and back; B's ids answer 204 as unknown ones and B's questions (one open, one put aside, one
+        // answered) stay byte-identical (the loop), also when a moment of A names one and is undone.
+        Mutation("PUT", "/api/energy/questions/{id}/nothing", "/api/energy/questions/${CrossUserData.A_QUESTION_ID}/nothing", null, 204) {
+            assertThat(rows("energy_question", a)).singleElement().asString().contains("\"status\":\"NOTHING\"").doesNotContain("\"nothing_at\":null")
+        },
+        Mutation("DELETE", "/api/energy/questions/{id}/nothing", "/api/energy/questions/${CrossUserData.A_QUESTION_ID}/nothing", null, 204) {
+            assertThat(rows("energy_question", a)).singleElement().asString().contains("\"status\":\"OPEN\"", "\"nothing_at\":null")
+        },
+        Mutation("PUT", "/api/energy/questions/{id}/nothing", "/api/energy/questions/${CrossUserData.B_QUESTION_ID}/nothing", null, 204) {
+            assertThat(rows("energy_question", a)).singleElement().asString().contains("\"status\":\"OPEN\"")
+        },
+        Mutation("DELETE", "/api/energy/questions/{id}/nothing", "/api/energy/questions/${CrossUserData.B_NOTHING_ID}/nothing", null, 204) {
+            assertThat(rows("energy_question", a)).singleElement().asString().contains("\"status\":\"OPEN\"")
+        },
+        Mutation(
+            "PUT", "/api/energy/moments/{id}", "/api/energy/moments/${CrossUserData.UNKNOWN_MOMENT_ID}",
+            """{"category":"REST","ownCategory":null,"at":"2026-11-16T15:10:00Z","minutes":50,"question":"${CrossUserData.B_QUESTION_ID}"}""", 200,
+        ) {
+            assertThat(rows("energy_moment", a, "id = '${CrossUserData.UNKNOWN_MOMENT_ID}'")).singleElement().asString().contains("\"question\":\"${CrossUserData.B_QUESTION_ID}\"")
+        },
+        Mutation("DELETE", "/api/energy/moments/{id}", "/api/energy/moments/${CrossUserData.UNKNOWN_MOMENT_ID}?undo=true", null, 204) {
+            assertThat(rows("energy_moment", a)).hasSize(1)
+            assertThat(rows("energy_question", a)).singleElement().asString().contains("\"status\":\"OPEN\"")
+        },
         // ADR 0035 (EB10): the old check is 410 and changes nothing; A's seeded check (level 2) stays as it was.
         Mutation("PUT", "/api/energy/check/{date}", "/api/energy/check/2026-11-16", """{"level":4,"overLimit":true}""", 410) {
             assertThat(rows("fatigue_check", a, "calendar_date = '2026-11-16'")).singleElement().asString().contains("\"level\":2", "\"over_limit\":null")
@@ -1062,6 +1145,17 @@ class CrossUserIsolationTest {
         },
         Mutation("PUT", "/api/energy/batteries/{date}", "/api/energy/batteries/2026-11-16", """{"answers":{"BODY_STRENGTH":"x"}}""", 400) {
             assertThat(rows("energy_battery_answer", a, "calendar_date = '2026-11-16'")).singleElement().asString().contains("\"answer\":4")
+        },
+        // ADR 0035 section 12.6 and 12.7 (EB6): A's own row says nothing is served today (opened yesterday), so the very body that B's row would accept is 409
+        // EXERCISE_GONE for A and neither row changes; A's switch is A's own column, B's stays on (the loop).
+        Mutation("PUT", "/api/energy/exercise/{date}", "/api/energy/exercise/2026-11-17", """{"state":"NEVER","part":"MIND","number":3}""", 409) {
+            assertThat(rows("energy_exercise", a)).singleElement().asString().contains("\"state\":\"OPENED\"", "\"part\":\"BODY\"", "\"number\":2")
+        },
+        Mutation("PUT", "/api/energy/exercise/{date}", "/api/energy/exercise/2026-11-17", """{"state":"NEVER","part":"MIND","number":"3"}""", 400) {
+            assertThat(rows("energy_exercise", a)).singleElement().asString().contains("\"state\":\"OPENED\"")
+        },
+        Mutation("PUT", "/api/energy/settings", "/api/energy/settings", """{"exercises":false}""", 200) {
+            assertThat(rows("energy_settings", a)).singleElement().asString().contains("\"exercises\":false")
         },
         // A's category is used by A's moment: deleting it archives it.
         Mutation("DELETE", "/api/energy/categories/{id}", "/api/energy/categories/${CrossUserData.A_CATEGORY_ID}", null, 204) {
@@ -1103,7 +1197,7 @@ class CrossUserIsolationTest {
             .contains("\"backfill\":{\"daysPlanned\":3,\"daysIn\":0,\"daysWithData\":1,\"normalNeeds\":14,\"complete\":false,\"active\":false}")
         // ADR 0033 section 5.5 (O2): A's own manual workout, never B's.
         assertThat(alone.getValue("/api/workouts/manual")).contains("A-manual-title", "\"distanceKm\":4.5").doesNotContain("B-secret-title")
-        assertThat(alone.getValue("/api/notifications/settings")).contains("\"hidden\":[\"energyLow\"]")
+        assertThat(alone.getValue("/api/notifications/settings")).contains("\"hidden\":[\"energyLow\",\"dayCheck\"]")
         assertThat(alone.getValue("/api/weight")).contains("\"latestKg\":84.0", "\"goalKg\":79.0", "\"goalSource\":\"PROFILE\"")
         assertThat(alone.getValue("/api/integrations")).contains("A-calendar", "A-mealie.example", "\"secretsReady\":true").doesNotContain("B-calendar")
         assertThat(alone.getValue("/api/week?week=2026-W47")).contains("A-plan-run", "A-soup", "\"view\":\"ACCEPTED\"").doesNotContain("B-plan")
@@ -1349,9 +1443,14 @@ class CrossUserIsolationTest {
         val paths = listOf("/api/energy/day", "/api/energy/day?date=${CrossUserData.YESTERDAY}")
         val alone = paths.associateWith { answer(call("GET", it, cookieA)) }
         assertThat(alone.getValue(paths[0])).startsWith("200 ").contains("\"minutes\":20", "A-walk").doesNotContain("B-secret-cat", "\"minutes\":90")
+        assertThat(alone.getValue(paths[0])).describedAs("ADR 0034 section 22: A's seed has no 28 days to look ahead from, B's lines are not A's: the key is there and null").contains("\"lookAhead\":null")
         assertThat(alone.getValue(paths[1])).startsWith("200 ").contains("\"state\":\"OK\"", "\"check\":{\"level\":2,\"overLimit\":null,").doesNotContain("\"level\":5")
+        assertThat(alone.getValue(paths[1])).describedAs("A's own question (section 20)").contains("\"questions\":[{\"id\":\"${CrossUserData.A_QUESTION_ID}\",\"kind\":\"NAP\",")
+        val journalAlone = answer(call("GET", "/api/journal", cookieA))
 
         addB()
+        // Section 20.6: B's put aside question covers A's open nap of 13:00, and B's questions of that date would fill both places: neither reaches A.
+        assertThat(answer(call("GET", "/api/journal", cookieA))).describedAs("A's diary after B put a question aside").isEqualTo(journalAlone).contains(CrossUserData.A_ONLY_MOMENT)
         val ofB = paths.associateWith { answer(call("GET", it, cookieB)) }
         assertThat(ofB.getValue(paths[0])).contains("B-secret-cat", "\"minutes\":90").doesNotContain("A-walk")
         assertThat(ofB.getValue(paths[1])).contains("\"check\":{\"level\":5,\"overLimit\":true,")
@@ -1367,7 +1466,7 @@ class CrossUserIsolationTest {
     fun `A's Energie patterns use only A's logs, also after B logged more days`() {
         assertThat(call("POST", "/api/energy/consent", cookieA, """{"version":"energie-2"}""").status).isEqualTo(200)
         val alone = answer(call("GET", "/api/energy/patterns", cookieA))
-        assertThat(alone).startsWith("200 ").contains("\"state\":\"OK\"", "\"loggingDays\":2,\"since\":\"2026-11-16\"")
+        assertThat(alone).startsWith("200 ").contains("\"state\":\"OK\"", "\"loggingDays\":2,\"since\":\"2026-11-16\"", "\"lookback\":{\"weeks\":26,\"loggingDays\":2}", "\"unclear\":[]")
 
         addB()
         val logged = OffsetDateTime.parse("2026-11-17T07:30:00Z")
@@ -1390,8 +1489,37 @@ class CrossUserIsolationTest {
         }
         val ofB = answer(call("GET", "/api/energy/patterns", cookieB))
 
-        assertThat(ofB).startsWith("200 ").contains("\"loggingDays\":12,\"since\":\"2026-11-05\"")
+        assertThat(ofB).startsWith("200 ").contains("\"loggingDays\":12,\"since\":\"2026-11-05\"", "\"lookback\":{\"weeks\":26,\"loggingDays\":12}")
+        assertThat(ofB).describedAs("B's six visit days are B's unclear item (no card, 5 days or more); A's page never names it")
+            .contains("\"unclear\":[{\"item\":{\"kind\":\"CATEGORY\",\"code\":\"VISIT\"")
         assertThat(answer(call("GET", "/api/energy/patterns", cookieA))).describedAs("A's patterns after B logged").isEqualTo(alone)
+    }
+
+    /**
+     * ADR 0034 section 23 (EB6): A's week is made of A's rows only. A has the current consent, a battery day without an over-limit answer and a level 2 check
+     * on 2026-11-16, and a moment on 2026-11-15 in A's own category. B (consent, a level 5 check and a battery day "over the limit" on the same 16 November)
+     * logs a moment in "B-secret-cat" on the 15th too. B's week shows the over-limit answer and that name; A's shows neither, before and after B read theirs.
+     */
+    @Test
+    fun `A's Energie week shows only A's rows, also after B read their own`() {
+        assertThat(call("POST", "/api/energy/consent", cookieA, """{"version":"energie-2"}""").status).isEqualTo(200)
+        val at = OffsetDateTime.parse("2026-11-15T10:00:00Z")
+        owner.update(
+            "INSERT INTO energy_moment (user_id, id, local_date, at, own_category, minutes, created_at, updated_at) VALUES (?, ?, '2026-11-15', ?, ?, 25, ?, ?)",
+            a, java.util.UUID.randomUUID(), at, CrossUserData.A_CATEGORY_ID, at, at,
+        )
+        val alone = answer(call("GET", "/api/energy/week", cookieA))
+        assertThat(alone).startsWith("200 ").contains("\"state\":\"OK\"", "\"to\":\"${CrossUserData.YESTERDAY}\"", "A-walk", "\"minutes\":25").doesNotContain("B-secret-cat", "\"overLimit\":true")
+
+        addB()
+        owner.update(
+            "INSERT INTO energy_moment (user_id, id, local_date, at, own_category, minutes, created_at, updated_at) VALUES (?, ?, '2026-11-15', ?, ?, 40, ?, ?)",
+            b, java.util.UUID.randomUUID(), at, CrossUserData.B_ONLY_CATEGORY_ID, at, at,
+        )
+        val ofB = answer(call("GET", "/api/energy/week", cookieB))
+
+        assertThat(ofB).startsWith("200 ").contains("B-secret-cat", "\"minutes\":40", "\"overLimit\":true").doesNotContain("A-walk", "\"minutes\":25")
+        assertThat(answer(call("GET", "/api/energy/week", cookieA))).describedAs("A's week after B read theirs").isEqualTo(alone)
     }
 
     /**
@@ -1401,6 +1529,7 @@ class CrossUserIsolationTest {
      * so the comparison is exact, no field is removed. When an O-step adds a field here on purpose, this test fails and the fixtures
      * are re-captured from the current code for that field only. O2 task A did so for `call.basis` (ADR 0033 section 9): both
      * files differ from the first capture by exactly `"basis":"GARMIN"` at the end of the `call` object, nothing else.
+     * `home` also lost `lastWorkout` (#308): no app release draws it (ADR 0044 section 4), so it may go without an `api` raise.
      */
     @Test
     fun `home and status of a connected user with every function on are byte-identical to the capture of the code before ADR 0033`() {
@@ -1481,7 +1610,7 @@ class CrossUserIsolationTest {
         // A switches Weekplan off and Gewicht on; A's hidden changes, B's does not, and neither flow, switch nor answer of B moves.
         call("PUT", "/api/functions/week", cookieA, """{"on":false}""").also { assertThat(it.status).isEqualTo(200) }
         call("PUT", "/api/functions/weight", cookieA, """{"on":true}""").also { assertThat(it.status).isEqualTo(200) }
-        assertThat(call("GET", "/api/notifications/settings", cookieA).contentAsString).contains("\"hidden\":[\"week\",\"energyLow\"]")
+        assertThat(call("GET", "/api/notifications/settings", cookieA).contentAsString).contains("\"hidden\":[\"week\",\"energyLow\",\"dayCheck\"]")
         assertThat(call("GET", "/api/notifications/settings", cookieB).contentAsString).contains("\"hidden\":[\"weighIn\"]")
         assertThat(call("GET", "/api/functions", cookieB).contentAsString)
             .contains("\"garminAnswer\":\"NO\"", "\"fixed\":true", "\"week\":{\"on\":true", "\"food\":{\"on\":false", "\"weight\":{\"on\":false")
@@ -1834,6 +1963,12 @@ internal object CrossUserData {
     val B_MOMENT_ID: java.util.UUID = java.util.UUID.fromString("b0b0b0b0-0000-4000-8000-00000000b601")
     val UNKNOWN_MOMENT_ID: java.util.UUID = java.util.UUID.fromString("c0c0c0c0-0000-4000-8000-00000000c601")
 
+    /** V73 (ADR 0034 section 20), all of YESTERDAY: A's open nap question; B's open one, one put aside (over A's nap) and an answered one. */
+    val A_QUESTION_ID: java.util.UUID = java.util.UUID.fromString("a0a0a0a0-0000-4000-8000-00000000a701")
+    val B_QUESTION_ID: java.util.UUID = java.util.UUID.fromString("b0b0b0b0-0000-4000-8000-00000000b701")
+    val B_NOTHING_ID: java.util.UUID = java.util.UUID.fromString("b0b0b0b0-0000-4000-8000-00000000b702")
+    val B_ANSWERED_ID: java.util.UUID = java.util.UUID.fromString("b0b0b0b0-0000-4000-8000-00000000b703")
+
     /**
      * ADR 0031 (V36): each user's push device, both on the same endpoint (a dead loopback port: a test push fails, never reaches a
      * service), with a valid P-256 key so that a push gets as far as the network.
@@ -1886,6 +2021,13 @@ internal object CrossUserData {
 
     private fun at(text: String): OffsetDateTime = OffsetDateTime.parse(text)
 
+    private fun question(o: JdbcTemplate, u: Long, id: java.util.UUID, kind: String, start: String, end: String, status: String) {
+        o.update(
+            "INSERT INTO energy_question (user_id, id, local_date, kind, start_at, end_at, status, nothing_at, shown_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            u, id, YESTERDAY, kind, at(start), at(end), status, SYNCED.takeIf { status == "NOTHING" }, SYNCED, SYNCED,
+        )
+    }
+
     fun seedA(o: JdbcTemplate, u: Long) {
         wellness(
             o, u, steps = YESTERDAY to 1111, otherSteps = A_ONLY_DAY to 1112, sleepScore = 81, hrv = YESTERDAY to 60, highest = 90, lowest = 10,
@@ -1929,6 +2071,9 @@ internal object CrossUserData {
         // ADR 0035 V53: A's battery answers of 2026-11-16 (the same date as B's): one answer, over-limit not answered.
         o.update("INSERT INTO energy_battery_day (user_id, calendar_date, over_limit, created_at, updated_at) VALUES (?, '2026-11-16', NULL, ?, ?)", u, SYNCED, SYNCED)
         o.update("INSERT INTO energy_battery_answer (user_id, calendar_date, item, answer, answered_at) VALUES (?, '2026-11-16', 'BODY_STRENGTH', 2, ?)", u, SYNCED)
+        question(o, u, A_QUESTION_ID, "NAP", "2026-11-16T13:00:00Z", "2026-11-16T13:30:00Z", "OPEN")
+        // ADR 0035 V75: A's one row of something small, opened yesterday (so not served today: 2026-11-17 is the fixed clock's date).
+        o.update("INSERT INTO energy_exercise (user_id, offered_on, part, number, state, updated_at) VALUES (?, '2026-11-16', 'BODY', 2, 'OPENED', ?)", u, SYNCED)
         weight(o, u, baseKg = 84.0, goal = 80_000.0)
         food(o, u, "A", kcal = 1800, quickId = A_FOOD_ID)
         integrations(o, u, "A", A_FEED_ID)
@@ -2058,6 +2203,8 @@ internal object CrossUserData {
         o.update("INSERT INTO energy_settings (user_id, consent_version, consent_at, heart_rate_medication, threshold, updated_at) VALUES (?, 'energie-2', ?, true, 35, ?)", u, SYNCED, SYNCED)
         o.update("INSERT INTO user_display (user_id, large_text, start_screen, colour_mode, accent, updated_at) VALUES (?, true, 'ENERGY', 'DARK', 'FLARE', ?)", u, SYNCED)
         o.update("UPDATE user_functions SET energy_on = true, energy_chosen = true WHERE user_id = ?", u)
+        // ADR 0051 V70: B said yes to "Hulp bij plannen" (after being asked on Friday 6 Nov); A's writes never touch it.
+        o.update("UPDATE user_functions SET planning_on = true, planning_chosen_at = ?, planning_asked_on = DATE '2026-11-06' WHERE user_id = ?", SYNCED, u)
         // ADR 0049 V62: B keeps 24 months of history and 3 of chats, and has one day, one workout and one message older than 12 and 3 months (all outside the windows of the reads).
         o.update("INSERT INTO data_retention (user_id, history_months, chat_months, updated_at) VALUES (?, 24, 3, ?)", u, SYNCED)
         // ADR 0046 V65: B has chosen routes off (A, the owner of the migrated database, has them on).
@@ -2083,6 +2230,11 @@ internal object CrossUserData {
         o.update("INSERT INTO energy_battery_day (user_id, calendar_date, over_limit, created_at, updated_at) VALUES (?, '2026-11-16', true, ?, ?)", u, SYNCED, SYNCED)
         o.update("INSERT INTO energy_battery_answer (user_id, calendar_date, item, answer, answered_at) VALUES (?, '2026-11-16', 'BODY_STRENGTH', 4, ?)", u, SYNCED)
         o.update("INSERT INTO energy_battery_answer (user_id, calendar_date, item, answer, answered_at) VALUES (?, '2026-11-16', 'MIND_CLEAR', 3, ?)", u, SYNCED)
+        question(o, u, B_QUESTION_ID, "REST", "2026-11-16T15:10:00Z", "2026-11-16T16:00:00Z", "OPEN")
+        // ADR 0035 V75: B's one row of something small, offered today: A naming the same part and number must find nothing of it.
+        o.update("INSERT INTO energy_exercise (user_id, offered_on, part, number, state, updated_at) VALUES (?, '2026-11-17', 'MIND', 3, 'OFFERED', ?)", u, SYNCED)
+        question(o, u, B_NOTHING_ID, "NAP", "2026-11-16T13:00:00Z", "2026-11-16T13:30:00Z", "NOTHING")
+        question(o, u, B_ANSWERED_ID, "NAP", "2026-11-16T11:00:00Z", "2026-11-16T11:30:00Z", "ANSWERED")
         // ADR 0033 V47: B has entered a weight, a workout and body data by hand; the O2 endpoints add their own cases. A has no manual weigh-in and no
         // body data, and one manual workout of its own (A_MANUAL_ID, seeded with A's data above).
         o.update("INSERT INTO manual_weigh_in (user_id, calendar_date, weight_kg, entered_at) VALUES (?, ?, 81.4, ?)", u, YESTERDAY, SYNCED)
@@ -2299,6 +2451,8 @@ internal object CrossUserData {
             "INSERT INTO week_plan (user_id, id, week_start, status, source, focus, mealie_sync, created_at, updated_at) VALUES (?, ?, ?::date, 'DRAFT', 'MODEL', ?, 'NONE', ?, ?)",
             u, draft, draftWeek, "$who-draft-focus", SYNCED, SYNCED,
         )
+        // ADR 0051 step 2 (V71): the draft came as the Sunday message, not looked at yet.
+        o.update("INSERT INTO week_message (user_id, week_start, kind, plan_id, made_at) VALUES (?, ?::date, 'PROPOSAL', ?, ?)", u, draftWeek, draft, SYNCED)
         o.update(
             "INSERT INTO planned_workout (user_id, id, plan_id, plan_date, kind, title, intensity, start_time, minutes, why) VALUES (?, ?, ?, '2026-11-17', 'RUN', ?, 'NORMAL', '18:00', 45, ?)",
             u, workout, accepted, "$who-plan-run", "$who-why",

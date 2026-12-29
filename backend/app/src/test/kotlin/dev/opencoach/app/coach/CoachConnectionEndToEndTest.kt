@@ -806,7 +806,7 @@ class CoachConnectionEndToEndTest {
         postgres.owner.queryForList("SELECT purpose, model, input_tokens, output_tokens, cached_tokens FROM coach_model_usage ORDER BY id")
 
     @Test
-    fun `the six connection states equal the ADR 0043 fixtures strictly`() {
+    fun `the seven connection states equal the ADR 0043 fixtures strictly`() {
         assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("unlinked").isEqualTo(fixture("connection-unlinked.json"))
 
         // 214 calls over 18 days of the gemini-3.5-flash-lite table price: 0.87 euro a month
@@ -832,6 +832,11 @@ class CoachConnectionEndToEndTest {
         seedConnection("http://localhost:11434/v1/", "llama3.1:8b", null, "Ollama", keySet = false, structured = true)
         seedUsage("llama3.1:8b", calls = 96, days = 10, input = 5000, output = 100)
         assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("local").isEqualTo(fixture("connection-local.json"))
+
+        // #225: a model whose table price doubles on 2027-01-01, no call recorded yet
+        clearConnection()
+        seedConnection(google, "gemini-3.8-flash", "gemini-3.5-flash-lite", "Google Gemini", keySet = true, structured = true)
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("price rise").isEqualTo(fixture("connection-price-rise.json"))
     }
 
     @Test

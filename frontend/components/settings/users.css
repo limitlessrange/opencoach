@@ -44,15 +44,15 @@
 .usr-off .usr-name { color: var(--ink2); }
 .usr-off .usr-status .usr-v { font-weight: 650; }
 
-/* Verbs: ink 600 text rows as elsewhere in Settings (v4 §5), >= 44 px tall, >= 8 px apart. Delete goes last and to the
+/* Verbs: accent-text 600 (#220, system.md §2.7), >= 44 px tall, >= 8 px apart. Delete goes last and to the
    far end, apart from the everyday verbs (v4: destructive = ink verb, last, set apart, consequence in the confirm). */
 .usr-actions { grid-column: 1 / -1; }
 .usr-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-5); margin-top: calc(-1 * var(--sp-2)); }
 .ui-shell button.usr-act {
-  min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink);
+  min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--accent-text);
   font-size: var(--fs-sub); font-weight: 600; cursor: pointer;
 }
-.ui-shell button.usr-del { margin-left: auto; }
+.ui-shell button.usr-del { margin-left: auto; color: var(--ink); }
 /* #319, a phone with a much bigger text: the verbs one under the other on the card's edge, not as a staircase */
 @media (max-width: 18rem) {
   .usr-btns { flex-direction: column; align-items: flex-start; }

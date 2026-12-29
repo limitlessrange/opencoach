@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { useN } from "@/components/notify/useN";
 import { useW } from "@/components/week/useW";
@@ -33,7 +33,8 @@ export function NoteFeel({ activityId, answer, onAnswer }: { activityId: number;
   const swapped = useRef(Number.NEGATIVE_INFINITY);
   const resting = () => performance.now() - swapped.current < SWAP_REST_MS;
 
-  useEffect(() => {
+  // in the same commit as the swap: with a passive effect the page is on screen for a moment with the focus nowhere
+  useLayoutEffect(() => {
     if (answer === null || !tapped.current) return;
     tapped.current = false;
     line.current?.focus({ preventScroll: true });

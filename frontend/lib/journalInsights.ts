@@ -46,7 +46,7 @@ export const journalCompared = (): string => T().insights.journal.compared;
 /** "5 of 6 went the same way" as numbers for the tally: the WITH days of the headline metric; null when absent. */
 export function journalTally(card: JournalCard): { on: number; n: number } | null {
   const h = card.headline;
-  if (card.status !== "OK" || h === null) return null;
+  if (card.status !== "OK" || h === null || card.strength !== "CLEAR") return null; // not clear: no count beside the sentence (as findingTally)
   const e = effectOf(card, "WITH", h.metric);
   return e?.sameDirection != null && e.sampleSize > 0 ? { on: e.sameDirection, n: e.sampleSize } : null;
 }

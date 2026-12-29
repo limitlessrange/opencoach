@@ -111,6 +111,14 @@ class CostDecodeTest {
     }
 
     @Test
+    fun `a known price rise decodes and a cost of an older server without the key has none`() {
+        val rise = ApiJson.decodeFromString(CoachCost.serializer(), """{"basis":"ESTIMATE","state":"PRICED","eurPerMonth":2.67,"nextPrice":{"from":"2027-01-01","eurPerMonth":5.34}}""")
+        assertEquals("2027-01-01", rise.nextPrice?.from)
+        assertEquals(5.34, rise.nextPrice?.eurPerMonth)
+        assertNull(ApiJson.decodeFromString(CoachCost.serializer(), """{"basis":"ESTIMATE","state":"PRICED","eurPerMonth":2.67}""").nextPrice)
+    }
+
+    @Test
     fun `the connection of the older server without price and cost still decodes`() {
         val c = ApiJson.decodeFromString(CoachConnection.serializer(), """{"provider":"openai-compatible","model":"m"}""")
         assertNull(c.price)

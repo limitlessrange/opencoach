@@ -18,7 +18,10 @@ enum class OutlookState { WAITING, LEARNING, READY }
 /** Valence-free: the person's morning compared with their own usual, never good or bad. */
 enum class OutlookLevel { LOWER, USUAL, HIGHER }
 
-/** One signal of the outlook. [cmp] is null without a z (no value or no valid baseline) and for an [excluded] signal. */
+/**
+ * One signal of the outlook. [cmp] says on which side of the person's usual the value itself lies, never what is better (a raised resting HR is `ABOVE`);
+ * null without a z (no value or no valid baseline) and for an [excluded] signal.
+ */
 data class OutlookSignalReading(val key: OutlookSignal, val cmp: EnergyComparison?, val excluded: Boolean)
 
 /** "On mornings like this ..." (section 10.1): [lowestAtMedian] is the local `HH:mm`. */
@@ -48,8 +51,9 @@ data class SignalInput(
 
 /**
  * ADR 0034 section 10.1 (pure): the morning outlook from the person's OWN baselines and the fixed margins only; no population norm. `z = (value - mean) /
- * margin`, signed so that positive is better; margin = the 28-day SD when valid and above 0, else the fixed one. `BELOW` at z <= -0.5, `ABOVE` at z >= 0.5.
- * With medication yes, HRV and resting HR are excluded and never counted. `level` = the mean z of the counted signals.
+ * margin`; margin = the 28-day SD when valid and above 0, else the fixed one. The word of a signal comes from z: `BELOW` at z <= -0.5, `ABOVE` at z >= 0.5.
+ * `level` = the mean over the counted signals of z signed so that positive is better (resting HR: -z). With medication yes, HRV and resting HR are excluded
+ * and never counted.
  */
 object EnergyOutlook {
     const val CMP_THRESHOLD = 0.5
@@ -77,7 +81,7 @@ object EnergyOutlook {
             val days = needing.filter { it.z == null && it.input.value != null }.minOfOrNull { it.input.days } ?: 0
             return Outlook(OutlookState.LEARNING, null, signals.map { it.copy(cmp = null) }, null, days)
         }
-        val counted = readings.filter { !it.excluded }.mapNotNull { it.z }
+        val counted = readings.filter { !it.excluded }.mapNotNull { it.better }
         val mean = counted.sum() / counted.size
         val level = when {
             mean <= -CMP_THRESHOLD -> OutlookLevel.LOWER
@@ -87,14 +91,16 @@ object EnergyOutlook {
         return Outlook(OutlookState.READY, level, signals, null, null)
     }
 
-    private class Reading(val input: SignalInput, val excluded: Boolean, val z: Double?)
+    /** [z] is above 0 when the value is above the usual; [better] is above 0 when the value is better than the usual. */
+    private class Reading(val input: SignalInput, val excluded: Boolean, val z: Double?) {
+        val better: Double? = z?.let { if (input.signal.higherIsBetter) it else -it }
+    }
 
     private fun z(input: SignalInput): Double? {
         val value = input.value ?: return null
         val mean = input.mean ?: return null
         val margin = input.sd?.takeIf { it > 0.0 } ?: input.fallbackMargin
-        val sign = if (input.signal.higherIsBetter) 1.0 else -1.0
-        return sign * (value - mean) / margin
+        return (value - mean) / margin
     }
 
     private fun cmpOf(z: Double): EnergyComparison = when {

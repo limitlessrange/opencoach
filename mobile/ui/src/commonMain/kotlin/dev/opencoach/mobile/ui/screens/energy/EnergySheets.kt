@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -33,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import dev.opencoach.mobile.ui.screens.strength.TextAction
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,12 +47,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import dev.opencoach.mobile.ui.screens.settings.LocalTimePicker
+import dev.opencoach.mobile.ui.screens.settings.TimePicker
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.api.ApiException
 import dev.opencoach.mobile.api.EnergyCategories
 import dev.opencoach.mobile.api.EnergyCategory
@@ -64,6 +74,7 @@ import dev.opencoach.mobile.text.EnergyChart
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.verbColor
 import dev.opencoach.mobile.ui.components.GcTextField
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.components.spokenOnce
@@ -74,16 +85,20 @@ import kotlinx.coroutines.launch
 internal const val SHEET_SCRIM_TAG = "energy-sheet-scrim"
 internal const val MOMENT_TIME_TAG = "energy.moment.time"
 internal const val MOMENT_TIME_LABEL_TAG = "energy.moment.time.label"
+internal const val MOMENT_PICK_TAG = "energy.moment.pickTime"
 internal const val OWN_NAME_LABEL_TAG = "energy.own.name.label"
 internal const val SHEET_TITLE_TAG = "energy.sheet.title"
 internal const val SHEET_VERB_TAG = "energy.sheet.verb"
+internal const val SHEET_FOOTER_TAG = "energy.sheet.footer"
+internal const val QUESTION_GRID_TAG = "energy.question.grid"
+internal const val QUESTION_PROMISE_TAG = "energy.question.promise"
 
 /**
  * A sheet inside the Energie screen (design section 4): a scrim and a panel from the bottom with a title and one text button ("Sluiten",
  * "Annuleren"). Drawn by Compose over the screen, so the same code serves the app and the JVM snapshots. The panel is one scroll.
  */
 @Composable
-internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit, tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit, tag: String, footer: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Gc.colors
     // VoiceOver: the page behind is hidden while the sheet is up (the caller), and the sheet is its own traversal group that takes the focus
     // with its heading, as a native sheet does.
@@ -98,18 +113,14 @@ internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit,
     BoxWithConstraints(Modifier.fillMaxSize().testTag(tag), contentAlignment = Alignment.BottomCenter) {
         // The dimmed backdrop closes by touch or mouse; for the keyboard it is no stop (it has no name and its ring would run round the screen):
         // Annuleren / Sluiten closes (#217).
-        Box(Modifier.fillMaxSize().background(c.ink.copy(alpha = 0.45f)).testTag(SHEET_SCRIM_TAG).focusProperties { canFocus = false }.gcClickable(role = Role.Button, onClick = onClose).clearAndSetSemantics { })
-        Column(
-            Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight * 0.92f).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(c.bg)
-                .semantics { isTraversalGroup = true; traversalIndex = -1f; paneTitle = title }
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = Gc.spacing.gutter, end = Gc.spacing.gutter, top = Gc.spacing.s16, bottom = Gc.spacing.s16 + (if (sheets != null) 0.dp else dev.opencoach.mobile.ui.LocalBottomClearance.current)),
-            verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12),
-        ) {
+        // Its own source: the scrim is no row and shows nothing while the finger is down.
+        Box(Modifier.fillMaxSize().background(c.ink.copy(alpha = 0.45f)).testTag(SHEET_SCRIM_TAG).focusProperties { canFocus = false }.gcClickable(role = Role.Button, interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, onClick = onClose).clearAndSetSemantics { })
+        val clearance = if (sheets != null) 0.dp else dev.opencoach.mobile.ui.LocalBottomClearance.current
+        val head: @Composable ColumnScope.() -> Unit = {
             // At an accessibility size the verb stands on its own line above the title, at the left, and the title has the whole line (C13, S3).
             if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.testTag(SHEET_VERB_TAG)) { GcButton(closeLabel, onClose, Modifier.heightIn(min = 56.dp).testTag(DayTags.SHEET_CLOSE)) }
+                // In the title's size: a button's label grows on past it and would stand larger than the sheet's name.
+                Box(Modifier.testTag(SHEET_VERB_TAG)) { TextAction(closeLabel, onClose, style = ET.head, flush = true, modifier = Modifier.heightIn(min = 56.dp).testTag(DayTags.SHEET_CLOSE)) }
                 Text(title, style = ET.head, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(SHEET_TITLE_TAG).focusRequester(heading).focusable().semantics { heading() })
             } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = ET.head, color = c.ink, modifier = Modifier.weight(1f).testTag(SHEET_TITLE_TAG).focusRequester(heading).focusable().semantics { heading() })
@@ -117,7 +128,40 @@ internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit,
             }
             content()
         }
+        val panel = Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight * 0.92f).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(c.bg)
+            .semantics { isTraversalGroup = true; traversalIndex = -1f; paneTitle = title }
+            .imePadding()
+        if (footer == null) Column(
+            panel.verticalScroll(rememberScrollState())
+                .padding(start = Gc.spacing.gutter, end = Gc.spacing.gutter, top = Gc.spacing.s16, bottom = Gc.spacing.s16 + clearance),
+            verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12),
+        ) { head() }
+        // With a footer (a question's sheet): the head and the body scroll, the footer stays at the bottom of the sheet however long the body is.
+        // the panel itself takes a touch in the footer's padding or its hairline: else it falls through to the scrim and closes the sheet
+        else Column(panel.pointerInput(Unit) { detectTapGestures { } }) {
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    .padding(start = Gc.spacing.gutter, end = Gc.spacing.gutter, top = Gc.spacing.s16, bottom = Gc.spacing.s12),
+                verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12),
+            ) { head() }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.hair))
+            Column(
+                Modifier.fillMaxWidth().testTag(SHEET_FOOTER_TAG).padding(start = Gc.spacing.gutter, end = Gc.spacing.gutter, top = Gc.spacing.s12, bottom = Gc.spacing.s16 + clearance),
+                verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12),
+            ) { footer() }
+        }
     }
+}
+
+/**
+ * A plain verb in a sheet's body. At an accessibility size it is drawn in the title's size, as the sheet's close verb: a button's label grows
+ * on past it and would stand larger than the sheet's name. [destructive]: ink, not the verb colour (#220).
+ */
+@Composable
+private fun SheetBodyVerb(text: String, onClick: () -> Unit, modifier: Modifier, destructive: Boolean = false) {
+    val sized = modifier.heightIn(min = 56.dp)
+    if (Gc.a11y.accessibilitySize) TextAction(text, onClick, style = ET.head, flush = true, color = if (destructive) Gc.colors.ink else verbColor(), modifier = sized)
+    else GcButton(text, onClick, sized, destructive = destructive)
 }
 
 /** "Wat deed je?" (design 4.1): six fixed tiles, the own ones (oldest first), then the add tile; one tap logs. */
@@ -128,26 +172,69 @@ internal fun LogGridSheet(cats: EnergyCategories?, yesterday: Boolean, onPick: (
     val own = cats?.own ?: emptyList()
     val full = cats != null && own.size >= cats.ownMax
     EnergySheet(words[if (yesterday) "energy.log.askYesterday" else "energy.log.ask"], words["energy.close"], onClose, DayTags.GRID) {
-        val tiles = buildList<@Composable (Modifier) -> Unit> {
-            EnergyCategory.entries.filter { it != EnergyCategory.UNKNOWN }.forEach { cat ->
-                add { m -> Tile(words["energy.cat.${cat.name}"], m, { onPick(LogTarget(cat, null)) }) { EnergyCategoryIcon(cat, c.ink, 28.dp) } }
-            }
-            own.forEach { o -> add { m -> Tile(o.name, m, { onPick(LogTarget(null, o.id, o)) }) { EnergyPictureIcon(o.icon, c.ink, 28.dp) } } }
-            if (!full) add { m -> Tile(words["energy.cat.add"], m.testTag(DayTags.ADD_OWN), onAdd) { EnergyPathIcon(EnergyPaths.PLUS, c.ink, 28.dp) } }
-        }
-        // two tiles a row, one a row at an accessibility size (a label is never broken inside a word: "Boodscha/ppen", design review M4)
-        tiles.chunked(if (Gc.a11y.accessibilitySize) 1 else 2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
-                pair.forEach { t -> t(Modifier.weight(1f)) }
-                if (pair.size == 1 && !Gc.a11y.accessibilitySize) Box(Modifier.weight(1f))
-            }
-        }
+        GridTiles(cats, onPick, onAdd)
         if (full) {
             Text(words["energy.log.limit"], style = ET.small, color = c.ink2)
             // #94: the sentence names a page; here is the way to it (Instellingen › Energie, where one can be removed).
-            GcButton(words["energy.settingsDoor"], onSettings, Modifier.heightIn(min = 56.dp).testTag(DayTags.GRID_DOOR), kind = ActionKind.Plain)
+            SheetBodyVerb(words["energy.settingsDoor"], onSettings, Modifier.testTag(DayTags.GRID_DOOR))
         }
         Text(words["energy.log.hint"], style = ET.small, color = c.ink2)
+    }
+}
+
+/**
+ * The tiles of "Wat deed je?" and of a question's sheet (design 4.1, 4.4): the six fixed ones, the own ones (oldest first), then the add tile while there
+ * is room for one more. Two a row, one a row at an accessibility size.
+ */
+@Composable
+private fun ColumnScope.GridTiles(cats: EnergyCategories?, onPick: (LogTarget) -> Unit, onAdd: () -> Unit) {
+    val words = LocalLang.current.energy
+    val c = Gc.colors
+    val own = cats?.own ?: emptyList()
+    val full = cats != null && own.size >= cats.ownMax
+    val tiles = buildList<@Composable (Modifier) -> Unit> {
+        EnergyCategory.entries.filter { it != EnergyCategory.UNKNOWN }.forEach { cat ->
+            add { m -> Tile(words["energy.cat.${cat.name}"], m, { onPick(LogTarget(cat, null)) }) { EnergyCategoryIcon(cat, c.ink, 28.dp) } }
+        }
+        own.forEach { o -> add { m -> Tile(o.name, m, { onPick(LogTarget(null, o.id, o)) }) { EnergyPictureIcon(o.icon, c.ink, 28.dp) } } }
+        if (!full) add { m -> Tile(words["energy.cat.add"], m.testTag(DayTags.ADD_OWN), onAdd) { EnergyPathIcon(EnergyPaths.PLUS, c.ink, 28.dp) } }
+    }
+    // two tiles a row, one a row at an accessibility size (a label is never broken inside a word: "Boodscha/ppen", design review M4)
+    tiles.chunked(if (Gc.a11y.accessibilitySize) 1 else 2).forEach { pair ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
+            pair.forEach { t -> t(Modifier.weight(1f)) }
+            if (pair.size == 1 && !Gc.a11y.accessibilitySize) Box(Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * A question's sheet (design 4, brief 339-E point 5): "Wat deed je hier?" with "Sluiten", the time and what stood out, `private` and `after`, the same grid
+ * as "Wat deed je?" (with five own activities no add tile and no limit line: neither helps to answer), and "Niets bijzonders, of weet ik niet" in the
+ * footer, which stays at the bottom of the sheet however long the grid is. [question] is the sheet's own copy: a read that drops the question leaves it open.
+ */
+@Composable
+internal fun QuestionSheet(
+    question: dev.opencoach.mobile.api.EnergyQuestion,
+    yesterday: Boolean,
+    cats: EnergyCategories?,
+    onPick: (LogTarget) -> Unit,
+    onAdd: () -> Unit,
+    onNothing: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val lang = LocalLang.current
+    val words = lang.energy
+    val c = Gc.colors
+    EnergySheet(
+        words["energy.question.ask"], words["energy.close"], onClose, DayTags.Q_SHEET,
+        footer = { GcButton(words["energy.question.nothing"], onNothing, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(DayTags.Q_NOTHING), kind = ActionKind.Secondary, fill = true) },
+    ) {
+        Text(dev.opencoach.mobile.text.EnergyQuestions.whenText(lang, question, yesterday), style = ET.text, color = c.ink)
+        Text(dev.opencoach.mobile.text.EnergyQuestions.sentence(lang, question), style = ET.textStrong, color = c.ink)
+        Column(Modifier.fillMaxWidth().testTag(QUESTION_GRID_TAG), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) { GridTiles(cats, onPick, onAdd) }
+        // under the grid, in one paragraph, the last of what scrolls (design 4): the activities come first at large text
+        Text(words["energy.question.private"] + " " + words["energy.question.after"], style = ET.small, color = c.ink2, modifier = Modifier.testTag(QUESTION_PROMISE_TAG))
     }
 }
 
@@ -295,7 +382,11 @@ internal fun MomentSheet(
     }
     EnergySheet(title, words["energy.cancel"], onCancel, DayTags.MOMENT) {
         if (moment != null) EffectSection(moment.effect)
-        GcTextField(words["energy.moment.time"], time, { time = it }, error = if (problem == "time") words["energy.moment.error.time"] else null, placeholder = "14:45", keyboard = KeyboardType.Number, maxLength = 5,
+        val picker = LocalTimePicker.current
+        val timeError = if (problem == "time") words["energy.moment.error.time"] else null
+        if (picker != null) {
+            MomentTimeRow(picker, time, { time = it; problem = null }, timeError)
+        } else GcTextField(words["energy.moment.time"], time, { time = it }, error = timeError, placeholder = "14:45", keyboard = KeyboardType.Number, maxLength = 5,
             labelTag = MOMENT_TIME_LABEL_TAG, modifier = Modifier.testTag(MOMENT_TIME_TAG),
             // At an accessibility size the field speaks in Energie's own roles and its label stands at the field's edge (C12).
             labelStyle = if (Gc.a11y.accessibilitySize) ET.textStrong else null,
@@ -314,10 +405,39 @@ internal fun MomentSheet(
         if (problem == "failed") Text(words["energy.saveFailed"], style = ET.smallStrong, color = c.ink)
         if (onDelete != null) {
             Column(Modifier.padding(top = Gc.spacing.s8), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4)) {
-                GcButton(words["energy.delete"], onDelete, Modifier.heightIn(min = 56.dp).testTag(DayTags.MOMENT_DELETE))
+                SheetBodyVerb(words["energy.delete"], onDelete, Modifier.testTag(DayTags.MOMENT_DELETE), destructive = true)
                 Text(words["energy.moment.delete.note"], style = ET.small, color = c.ink2)
             }
         }
+    }
+}
+
+/** The room of the native time picker: the compact `UIDatePicker` follows Dynamic Type, so the box follows the text ("12:00" whole at AX5). */
+@Composable
+internal fun momentPickerSize(): DpSize = DpSize(gcIconSize(120.dp), maxOf(56.dp, gcIconSize(44.dp)))
+
+/**
+ * The native time picker of a moment (#242, ADR 0034 section 18). Without a time (a new moment of yesterday) one button stands in its
+ * place: it sets 12:00 and the picker takes the focus.
+ */
+@Composable
+private fun MomentTimeRow(picker: TimePicker, time: String, onTime: (String) -> Unit, error: String?) {
+    val words = LocalLang.current.energy
+    val c = Gc.colors
+    val label = words["energy.moment.time"]
+    val focus = remember { FocusRequester() }
+    var picked by remember { mutableStateOf(false) }
+    LaunchedEffect(picked) { if (picked) runCatching { focus.requestFocus() } }
+    Column(Modifier.testTag(MOMENT_TIME_TAG), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+        if (time.isEmpty()) {
+            Text(label, style = ET.textStrong, color = c.ink, modifier = Modifier.testTag(MOMENT_TIME_LABEL_TAG).clearAndSetSemantics { })
+            val pick = words["energy.moment.pickTime"]
+            GcButton(pick, { onTime("12:00"); picked = true }, Modifier.heightIn(min = 56.dp).testTag(MOMENT_PICK_TAG), kind = ActionKind.Secondary, spoken = "$label $pick")
+        } else {
+            Text(label, style = ET.textStrong, color = c.ink, modifier = Modifier.testTag(MOMENT_TIME_LABEL_TAG).semantics { heading() })
+            Box(Modifier.focusRequester(focus).focusable()) { picker(time, onTime, label) }
+        }
+        if (error != null) Text(error, style = ET.small, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
@@ -373,7 +493,7 @@ internal fun LeadText(text: String, modifier: Modifier = Modifier) {
 
 /** The outlook detail (design 9.1): the level sentence, the four signals in words, the medication note, the days like today, the basis. */
 @Composable
-internal fun OutlookSheet(outlook: EnergyOutlook, onClose: () -> Unit) {
+internal fun OutlookSheet(outlook: EnergyOutlook, ahead: Boolean = false, onClose: () -> Unit) {
     val words = LocalLang.current.energy
     val c = Gc.colors
     EnergySheet(words["energy.outlook.title"], words["energy.close"], onClose, DayTags.OUTLOOK) {
@@ -392,10 +512,11 @@ internal fun OutlookSheet(outlook: EnergyOutlook, onClose: () -> Unit) {
         }
         if (outlook.signals.any { it.excluded }) Text(words["energy.outlook.excluded"], style = ET.small, color = c.ink2)
         val like = outlook.likeToday
-        Text(
+        // while the look-ahead sentence stood on the page at opening, it says the same thing better: no like-today line (ADR 0034 section 22.5)
+        if (!ahead) Text(
             if (like != null) words.fill("energy.outlook.likeToday", "level" to like.lowestMedian.toString(), "time" to like.lowestAtMedian)
             else words["energy.outlook.likeToday.none"],
-            style = ET.text, color = c.ink,
+            style = ET.text, color = c.ink, modifier = Modifier.testTag(DayTags.OUTLOOK_LIKE),
         )
         Text(words["energy.outlook.basis"], style = ET.small, color = c.ink2)
     }

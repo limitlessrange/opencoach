@@ -199,6 +199,9 @@
 .ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { padding: 0 18px; border: 1px solid var(--edge); background: transparent; color: var(--ink); }
 .ui-btn2:hover:not(:disabled):not([aria-disabled="true"]), .wk-outline:hover:not(:disabled), .st-outline:hover:not(:disabled), .kr-done:hover:not(:disabled), .kr-save:hover:not(:disabled), .kr-reset:hover:not(:disabled), .wh-done:hover:not(:disabled), .bm-actions button:not(.bm-primary):hover:not(:disabled) { background: var(--surface2); }
 .wk-textbtn, .v4-textbtn, .v3-linkbtn, .kr-dismiss, .dp-today, .bm-whole { padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: inherit; font-weight: 600; }
+/* #220: a verb that removes, unlinks, discards or throws away something of the person is ink (system.md §2.7); the doubled class outranks
+   the accent-text rules of the other sheets, whatever the load order. Disabled keeps the quiet rules. */
+.ui-shell button.wk-del.wk-del:not(:disabled), button.wk-del.wk-del:not(:disabled) { color: var(--ink); }
 @media (max-width: 18rem) { .wk-textbtn, .v4-textbtn, .v3-linkbtn { text-align: left; } } /* #319: words on the column's edge stay there when they wrap */
 .wk-textbtn:hover:not(:disabled), .v4-textbtn:hover:not(:disabled), .v3-linkbtn:hover:not(:disabled), .kr-dismiss:hover:not(:disabled), .dp-today:hover:not(:disabled), .bm-whole:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .ui-shell .ui-btn:disabled, .ui-shell .wk-primary:disabled, .ui-shell .v3-btn:disabled, .ui-shell .bm-actions .bm-primary:disabled { border: 0; background: var(--surface2); color: var(--ink2); box-shadow: none; cursor: default; }
@@ -383,7 +386,8 @@ a.ui-tile:hover { background: var(--surface2); }
 @media (max-width: 18rem) {
   .ui-band-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "label label" "scale scale" "val word"; }
   .ui-band-word { white-space: normal; }
-  .ui-band-label { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14; } /* #321: "Trainingsbelasting" was cut off at 320 px */
+  .ui-band-label { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14; align-items: flex-start; } /* #321: "Trainingsbelasting" was cut off at 320 px */
+  .ui-band-label > :is(.mk, .sev) { margin-block: 0.7em -0.7em; translate: 0 -50%; } /* #324: the mark beside the first line of a name of two (status.css has the same rule) */
 }
 
 /* ---------------------------------------------------------------- "Wat zie je?" (§7 WatZieJe) */

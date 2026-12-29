@@ -46,6 +46,9 @@
 .ed-when.ed-stale span { color: var(--ink); font-weight: 640; }
 .ed-sentences { display: grid; gap: var(--sp-1); }
 .ed-sentences .en-p { margin: 0; }
+/* ADR 0034 section 22: the sentence that looks ahead is body text; one step of air above it, and its time never breaks over two lines */
+.ed-sentences .la-ahead { margin-top: var(--sp-1); }
+.la-time { white-space: nowrap; }
 .ed-explain > summary { min-height: var(--en-tap); font-size: var(--en-small); font-weight: 600; }
 .ed-explain .ui-explain-body { display: grid; gap: var(--sp-2); max-width: 34rem; }
 .ed-explain .ui-explain-body p { margin: 0; font-size: var(--en-small); line-height: 1.45; color: var(--ink); }
@@ -69,6 +72,11 @@
 .ed-marker { position: absolute; width: 36px; height: 36px; min-height: 0; margin: -18px 0 0 -18px; padding: 0; border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); display: grid; place-items: center; z-index: 1; cursor: pointer; }
 .ed-marker::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; } /* the 56 px hit area */
 .ed-marker svg { width: 22px; height: 22px; stroke-width: 2; }
+/* a question's dot (ADR 0034 section 20; design section 2): 24 px, a broken ring and a drawn question mark; the 3 px edge of `surface` is
+   required (ink on the blue line is only 2.5 to 2.7:1); a 56 px hit area; it keeps 24 at large text, as markers keep 36 */
+.ed-qdot { position: absolute; display: block; width: 24px; height: 24px; min-height: 0; margin: -12px 0 0 -12px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 3px var(--surface); color: var(--ink); z-index: 1; cursor: pointer; }
+.ed-qdot::after { content: ""; position: absolute; inset: -16px; border-radius: 50%; } /* the 56 px hit area */
+.ed-qdot svg { display: block; width: 24px; height: 24px; }
 .ed-axis { position: relative; height: 1.6em; margin-top: var(--sp-2); font-size: var(--en-small); color: var(--ink2); }
 .ed-axis span { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .ed-done { margin-top: var(--sp-4); border-top: 1px solid var(--hair); padding-top: var(--sp-3); }
@@ -83,10 +91,23 @@
 .ed-mrow .ed-nm span { font-size: var(--en-small); color: var(--ink2); }
 .ed-mrow .ed-tm { font-size: var(--en-text); font-variant-numeric: tabular-nums; }
 .ed-mrow .ui-chev { width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); color: var(--ink2); }
+/* a question's row (design section 3): the dot's own sign, "Wat deed je hier?", what stood out, the time; its line and its failure stand under it */
+.ed-mrow .ed-ic.ed-qic { border: 0; }
+/* as big as the dot in the chart, in the middle of the 36 column: a question is never heavier than what was logged */
+.ed-mrow .ed-ic.ed-qic svg { width: calc(24 * var(--gl)); height: calc(24 * var(--gl)); }
+.ed-done > h2 ~ .ed-qline:not(:is(.ed-mrow, .ed-qitem, .ed-qline) ~ .ed-qline) { padding-top: var(--sp-2); }
+.ed-qitem .ed-mrow { border-top: 0; }
+.ed-done > :is(.ed-mrow, .ed-qitem, .ed-qline) + :is(.ed-mrow, .ed-qitem) { border-top: 1px solid var(--hair); }
+.ed-qline { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); min-height: var(--en-tap); padding: 0 0 var(--sp-2) calc(36 * var(--gl) + var(--sp-3)); font-size: var(--en-text); line-height: 1.3; }
+.ed-qline .en-textbtn { margin: 0; padding: 0; }
+/* the verb goes after 10 seconds but its room stays: nothing under it moves */
+.ed-undo-room { visibility: hidden; display: inline-flex; align-items: center; min-height: var(--en-tap); font-size: var(--en-text); font-weight: 600; }
+.ed-qfail { margin: 0 0 var(--sp-2) calc(36 * var(--gl) + var(--sp-3)); padding-left: var(--sp-3); border-left: 3px solid var(--ink); font-size: var(--en-small); font-weight: 600; line-height: 1.35; color: var(--ink); }
 /* #318, a phone with a much bigger text: the time under the name, and the axis without its middle hour (the three run into each other) */
 @media (max-width: 18rem) {
   .ed-mrow { grid-template-columns: calc(36 * var(--gl)) minmax(0, 1fr) calc(22 * var(--gl)); row-gap: 0; }
   .ed-mrow .ed-tm { grid-row: 2; grid-column: 2; }
+  .ed-mrow .ed-ic { align-self: start; } /* beside the name, not beside the third line */
   .ed-axis span:nth-child(2) { display: none; }
 }
 /* a small phone with 200 % text: the ring around the sign stays small, so "Wandelen" stays whole (#320) */
@@ -94,6 +115,8 @@
   .ed-mrow { grid-template-columns: max(36px, calc(24 * var(--gl))) minmax(0, 1fr) calc(22 * var(--gl)); column-gap: var(--sp-2); }
   .ed-mrow .ed-ic { width: max(36px, calc(24 * var(--gl))); height: max(36px, calc(24 * var(--gl))); }
   .ed-mrow .ed-ic svg { width: max(22px, calc(17 * var(--gl))); height: max(22px, calc(17 * var(--gl))); }
+  /* a question's sign stays inside its box (it is more specific than the line above) */
+  .ed-mrow .ed-ic.ed-qic svg { width: max(24px, calc(16 * var(--gl))); height: max(24px, calc(16 * var(--gl))); }
 }
 .ed-none { margin: 0; font-size: var(--en-text); color: var(--ink2); padding: var(--sp-2) 0; }
 .ed-morebtn { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--en-tap); padding: var(--sp-2) 0; border: 0; border-top: 1px solid var(--hair); border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--en-text); font-weight: 600; cursor: pointer; }
@@ -152,11 +175,32 @@
 .ed-find .ed-lab svg { flex: none; width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); stroke-width: 2; color: var(--ink); }
 .ed-find p { margin: 0; font-size: var(--en-text); line-height: 1.35; }
 .ed-find .ed-n { font-size: var(--en-small); color: var(--ink2); }
+.ed-find p, .ed-find .ed-n { text-wrap: pretty; }
 .ed-prog { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-3); min-height: var(--en-tap); border-bottom: 1px solid var(--hair); font-size: var(--en-text); }
+.ed-prog > span:first-child { overflow-wrap: anywhere; }
+/* large text in a narrow list (a phone under 390, the right column at 1100): "Boodschappen" does not fit beside the squares and ran under them; the name takes its own row */
+.ed-progs { container-type: inline-size; }
+@container (max-width: 336px) {
+  :root[data-display="large"] .ed-prog { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: var(--sp-2) 0; }
+  :root[data-display="large"] .ed-prog > span:first-child { grid-column: 1 / -1; }
+}
 .ed-tally { display: inline-flex; gap: 3px; }
 .ed-tally i { width: 14px; height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--edge); }
 .ed-tally i[data-on] { background: var(--ink); box-shadow: none; }
 .ed-prog .ed-c { font-size: var(--en-small); color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* "Je horloge en wat jij invulde" (ADR 0034 section 21.8, #353). The count of the learning state: one small square per day, the tally of
+   "Nog niet genoeg dagen" (14 px high, ink or an `edge` ring), 30 on one line that takes the width there is. Never a filled bar: that is the sign of a score on Energie */
+.ms-learn { display: grid; gap: var(--sp-2); max-width: 34rem; margin: var(--sp-2) 0; }
+.ms-row { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); font-size: var(--en-text); line-height: 1.35; }
+.ms-row b { font-weight: 640; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ms-strip { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; }
+.ms-strip i { height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.ms-strip i[data-on] { background: var(--ink); box-shadow: none; }
+/* the lines under the cards: one step of air, so they read as one closing block */
+.ms-under { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
+.ms-part > .en-p2 + .en-p2 { margin-top: var(--sp-2); }
+/* the explanation under the last list stands free of its hairline or its line of names */
+.ed-progs + .en-p2, .ed-unclear + .en-p2 { margin-top: var(--sp-2); }
 
 /* ------------------------------------------------------------ states: loading, error, consent missing */
 .ed-skel { background: var(--surface2); border-radius: var(--r-panel); }
@@ -175,6 +219,15 @@
 .ed-tile.ed-span { grid-column: 1 / -1; }
 @media (min-width: 43.75rem) { .en-sheet-in .ed-tile, .en-sheet-in .ed-opt, .en-sheet-in .ed-input, .en-sheet-in .ed-pick label { background: var(--surface2); } }
 .ed-limit-line { grid-column: 1 / -1; margin: 0; }
+/* a question's sheet: the time and the sentence, and the way out, which stays at the bottom of the screen while the grid is longer than the screen */
+.ed-qtext { display: grid; gap: var(--sp-1); }
+.ed-qtext .en-p { margin: 0; }
+.ed-nothing { position: sticky; bottom: 0; z-index: 1; margin: 0 calc(-1 * var(--gutter)); padding: var(--sp-3) var(--gutter); border-top: 1px solid var(--hair); background: var(--bg); }
+/* at the largest text the way out takes two lines, not three: a first row of activities stays in view above it */
+.ed-nothing .en-secondary { font-size: min(var(--en-text), 34px); line-height: 1.2; }
+/* the sticky way out covers the bottom: a focused tile that scrolls into view stops above it */
+.en-scrim:has(.ed-nothing) { scroll-padding-bottom: 8rem; }
+@media (min-width: 43.75rem) { .en-sheet-in .ed-nothing { margin: 0 calc(-1 * var(--sp-7)); padding: var(--sp-3) var(--sp-7); background: var(--surface); } }
 .ed-field { display: grid; gap: var(--sp-2); border: 0; margin: 0; padding: 0; min-width: 0; }
 .ed-field > label, .ed-field > legend, .ed-field .ed-lab { font-size: var(--en-small); font-weight: 600; color: var(--ink2); padding: 0; }
 .ed-field legend { margin-bottom: var(--sp-2); }

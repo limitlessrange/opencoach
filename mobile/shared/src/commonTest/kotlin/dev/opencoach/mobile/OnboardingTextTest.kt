@@ -275,6 +275,18 @@ class OnboardingTextTest {
         assertFalse(OnboardingText.coachReading(b(), GarminMode.NONE, true))
     }
 
+    /** #187.2: the iPad preview shows the words Vandaag will show, and a promise only where weigh-ins were found. */
+    @Test
+    fun `the preview lines say the empty words and the promise of found weigh ins`() {
+        assertEquals("Nog niets vandaag", OnboardingText.previewFood(Lang.NL).value)
+        val found = dev.opencoach.mobile.api.FunctionsView(weight = dev.opencoach.mobile.api.FunctionSwitch(why = dev.opencoach.mobile.api.FunctionWhy("FOUND")))
+        val promise = OnboardingText.previewWeight(found, GarminMode.CONNECTED, Lang.NL)
+        assertEquals("Je laatste weegmoment komt hier" to true, promise.value to promise.quiet)
+        val none = OnboardingText.previewWeight(null, GarminMode.CONNECTED, Lang.NL)
+        assertFalse(none.quiet)
+        assertNotEquals(none.value, OnboardingText.previewWeight(null, GarminMode.NONE, Lang.NL).value, "without Garmin the words differ")
+    }
+
     @Test
     fun `the captions name the step and Welkom has none`() {
         assertNull(OnboardingText.caption(OnboardingStep.WELCOME, Lang.NL))

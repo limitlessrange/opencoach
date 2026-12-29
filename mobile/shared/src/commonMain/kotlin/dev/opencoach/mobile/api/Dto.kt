@@ -430,6 +430,8 @@ data class InsightCard(
     val recoveredBy: RecoveredBy? = null,
     val groups: List<InsightGroup> = emptyList(),
     val sessions: List<InsightSession> = emptyList(),
+    /** ADR 0008 amendment 2026-12-28 point 5: true only for a CLEAR card whose sessions nearly always fall on fixed days of the week; a missing field is false. */
+    val fixedDays: Boolean = false,
 )
 
 @Serializable
@@ -443,6 +445,8 @@ data class JournalCard(
     val headline: InsightHeadline? = null,
     val groups: List<InsightGroup> = emptyList(),
     val days: List<String> = emptyList(),
+    /** As on [InsightCard]. */
+    val fixedDays: Boolean = false,
 )
 
 @Serializable
@@ -609,16 +613,12 @@ data class PainPartPatterns(
 data class PainPatterns(val minObservations: Int = 0, val parts: List<PainPartPatterns> = emptyList())
 
 @Serializable
-data class HomeLastWorkout(val workout: WorkoutSummary, val response: WorkoutResponse, val route: Route? = null)
-
-@Serializable
 data class Home(
     val date: String,
     val lastSyncedAt: String? = null,
     val checkin: CheckIn? = null,
     val body: Body = Body(),
     val call: TodaysCall,
-    val lastWorkout: HomeLastWorkout? = null,
     val painPatterns: PainPatterns = PainPatterns(),
     /** Always 5 (SLEEP, HRV, RESTING_HR, BODY_BATTERY, LOAD). */
     val ranges: List<FactorRange> = emptyList(),
@@ -775,7 +775,15 @@ data class StrengthExercise(
 data class StrengthOverview(
     val advice: List<StrengthAdvice> = emptyList(),
     val exercises: List<StrengthExercise> = emptyList(),
+    /** ADR 0015, amendment 2026-12-26: decided suggestions that are still candidates; an older server sends none. */
+    val decided: List<DecidedAdvice> = emptyList(),
 )
+
+@Serializable
+enum class AdviceState { DONE, DISMISSED, UNKNOWN }
+
+@Serializable
+data class DecidedAdvice(val advice: StrengthAdvice, val decision: AdviceState = AdviceState.UNKNOWN)
 
 @Serializable
 data class StrengthSettings(

@@ -38,6 +38,11 @@ data class NotificationTypes(
     val week: Boolean = false,
     /** T6 (ADR 0034 section 7); absent (an older server) = on, the stored default; a PUT carries it back as read. */
     val energyLow: Boolean = true,
+    /**
+     * T7, the evening reminder of the daily check (ADR 0035 section 11.7): the server reads NULL (not asked) as false. Null here = an older server that
+     * sends none: a PUT then leaves the key out, so it is what it is today. A PUT carries the value as read (`false` never turns a NULL into a no).
+     */
+    val dayCheck: Boolean? = null,
 )
 
 /** `GET/PUT /api/notifications/settings`; GET answers the effective values (defaults filled in). Times are "HH:mm", `pausedUntil` an instant. */
@@ -64,6 +69,10 @@ data class NotificationSettings(
      * key). Their stored values stay and a PUT still carries them; absent (an older server) = nothing hidden.
      */
     val hidden: List<String> = emptyList(),
+    /** GET only (ADR 0035 section 11.7): "HH:mm" of the reminder; absent (an older server) = no row at Meldingen. A PUT leaves it out. */
+    val dayCheckAt: String? = null,
+    /** GET only (section 11.7): notifications are on and at least one device is enabled (a pause does not count); absent = unknown. A PUT leaves it out. */
+    val reachesDevice: Boolean? = null,
 )
 
 /** A device id arrives as a number or a string; the app only hands it back in a path. */

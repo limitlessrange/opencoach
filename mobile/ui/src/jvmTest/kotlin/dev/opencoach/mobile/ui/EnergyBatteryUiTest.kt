@@ -220,9 +220,11 @@ class EnergyBatteryUiTest {
         val show = mutableStateOf(true)
         val store = cardOnly("adr35-battery-day-old-check", show)
         waitUntil(timeoutMillis = 5_000) { tagged(BatteryTags.OLD) }
+        assertFalse(tagged(BatteryTags.OLD_LINE), "alone in the card the old block has no hairline")
         assertFalse(tagged(BatteryTags.HEADING), "an old day alone has no heading")
         store.forSnapshotDateError()
         waitUntil(timeoutMillis = 5_000) { tagged(BatteryTags.ALERT) }
+        assertTrue(tagged(BatteryTags.OLD_LINE), "#185.2: a hairline above the old block, under the heading and the line")
         assertTrue(tagged(BatteryTags.HEADING), "the heading stays")
         assertTrue(tagged(BatteryTags.OLD), "so does the old answer")
         assertFalse(tagged(BatteryTags.VERB), "no verb")

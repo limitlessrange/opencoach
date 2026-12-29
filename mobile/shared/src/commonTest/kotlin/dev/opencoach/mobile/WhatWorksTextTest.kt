@@ -37,13 +37,13 @@ class WhatWorksTextTest {
     private fun card(id: String) = nl.ranked.single { it.id == id }
 
     @Test
-    fun `clear cards come first ranked by effect size and small ones follow`() {
+    fun `clear cards come first ranked by effect size and the ones that are not clear follow`() {
         assertEquals(
             listOf("BACK_TO_BACK:basketball", "RECOVERY:running", "TYPE:basketball", "TYPE:yoga", "TYPE:strength_training", "BACK_TO_BACK:yoga"),
             nl.clear.map { it.id },
         )
-        assertEquals(listOf("TYPE:running", "TIME_OF_DAY:strength_training", "RECOVERY:strength_training", "TYPE:cycling"), nl.small.map { it.id })
-        assertTrue(nl.clear.all { it.clear } && nl.small.none { it.clear })
+        assertEquals(listOf("TYPE:running", "TIME_OF_DAY:strength_training", "RECOVERY:strength_training", "TYPE:cycling"), nl.notClear.map { it.id })
+        assertTrue(nl.clear.all { it.clear } && nl.notClear.none { it.clear })
     }
 
     @Test
@@ -71,11 +71,12 @@ class WhatWorksTextTest {
     }
 
     @Test
-    fun `a small card says klein and nog geen duidelijk effect and a time-of-day card counts both groups without consistency`() {
+    fun `a card that is not clear says nog geen duidelijk effect once and names no change and a time-of-day card counts both groups without consistency`() {
         val t = card("TIME_OF_DAY:strength_training")
         assertEquals("Tijdstip · Krachttraining 's avonds vs. 's ochtends", t.kindLine)
-        assertEquals("klein", t.sizeWord)
-        assertEquals("nog geen duidelijk effect", t.valenceWord)
+        assertEquals("nog geen duidelijk effect", t.sizeWord)
+        assertNull(t.valenceWord, "one phrase, not two")
+        assertEquals("HRV niet duidelijk anders", t.headline)
         assertEquals("14 en 14 keer", t.countText)
         assertNull(t.consistencyText)
     }
@@ -84,7 +85,7 @@ class WhatWorksTextTest {
     fun `recovery cards carry when the metric came back`() {
         assertEquals("HRV is na 2 dagen weer normaal.", card("RECOVERY:running").note)
         assertEquals("Herstel · Hardlopen", card("RECOVERY:running").kindLine)
-        assertEquals("Geen dip de dag erna.", card("RECOVERY:strength_training").note)
+        assertEquals("Geen duidelijke dip de dag erna.", card("RECOVERY:strength_training").note)
         assertTrue(card("RECOVERY:running").leftOut!!.startsWith("15 sessies weggelaten"))
     }
 
@@ -103,8 +104,9 @@ class WhatWorksTextTest {
         assertTrue(running.cardSpoken.contains("duidelijk, "), running.cardSpoken)
         assertEquals(1, Regex("na 2 dagen weer normaal").findAll(running.cardSpoken).count(), "the note once")
         assertTrue(running.rowSpoken.contains("duidelijk, ") && !running.rowSpoken.contains("weer normaal"), running.rowSpoken)
-        val small = card("TYPE:running")
-        assertTrue(small.cardSpoken.contains("klein, nog geen duidelijk effect"), small.cardSpoken)
+        val notClear = card("TYPE:running")
+        assertTrue(notClear.cardSpoken.contains("niet duidelijk anders de ochtend erna. nog geen duidelijk effect. 29 keer"), notClear.cardSpoken)
+        assertTrue(!notClear.cardSpoken.contains("klein"), notClear.cardSpoken)
     }
 
     @Test
@@ -113,9 +115,9 @@ class WhatWorksTextTest {
         assertEquals(
             listOf(
                 "Herstel, Hardlopen. HRV 5,7 milliseconden lager de ochtend erna. HRV is na 2 dagen weer normaal. duidelijk, teken van belasting. 14 keer. 12 van 14 lager.",
-                "Training, Hardlopen. Slaapscore 2,4 punten hoger de ochtend erna. klein, nog geen duidelijk effect. 29 keer. 19 van 29 hoger.",
+                "Training, Hardlopen. Slaapscore niet duidelijk anders de ochtend erna. nog geen duidelijk effect. 29 keer.",
                 "Recovery, Running. HRV 5.7 milliseconds lower the morning after. HRV is back to normal after 2 days. clear, sign of strain. 14 times. 12 of 14 lower.",
-                "Workout, Running. Sleep score 2.4 points higher the morning after. small, no clear effect yet. 29 times. 19 of 29 higher.",
+                "Workout, Running. Sleep score not clearly different the morning after. no clear effect yet. 29 times.",
             ),
             listOf(card("RECOVERY:running"), card("TYPE:running"), en.getValue("RECOVERY:running"), en.getValue("TYPE:running")).map { it.cardSpoken },
         )

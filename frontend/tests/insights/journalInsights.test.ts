@@ -69,6 +69,7 @@ describe("metric labels and sizes for the new metrics", () => {
 describe("tally, details, table", () => {
   it("tally = the WITH days that went the headline's way", () => {
     expect(journalTally(j.cardAlcohol)).toEqual({ on: 6, n: 6 });
+    expect(journalTally({ ...j.cardAlcohol, strength: "SMALL" })).toBeNull(); // no count beside "no clear difference yet" (#337)
     expect(journalTally(j.cardSaunaWaiting)).toBeNull();
   });
   it("metric table: 7 rows in order, signed, null as an em dash", () => {

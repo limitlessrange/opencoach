@@ -38,6 +38,8 @@ class DeviceCalendarUiTest {
     private fun androidx.compose.ui.test.ComposeUiTest.page(
         device: FakeDeviceCalendars?, feeds: String, prefs: Map<String, String> = emptyMap(), detail: String = "calendars", routes: Map<String, String> = emptyMap(),
         a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null,
+        /** Told each probed line with its layout ([dev.opencoach.mobile.ui.components.LocalTextLayoutProbe]). */
+        probe: ((String, androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
     ): MutableList<String> {
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val writes = mutableListOf<String>()
@@ -50,7 +52,9 @@ class DeviceCalendarUiTest {
             val host = androidx.compose.runtime.remember {
                 AppHost(settings, { api }, scope, initialAuth = dev.opencoach.mobile.state.AuthState.Ready, todayDate = { "2026-12-01" }).also { h -> device?.let { h.deviceCalendars.target = it } }
             }
-            App(settings, apiFor = { api }, host = host, darkOverride = false, a11yOverride = a11y, todayDate = { "2026-12-01" })
+            androidx.compose.runtime.CompositionLocalProvider(dev.opencoach.mobile.ui.components.LocalTextLayoutProbe provides probe) {
+                App(settings, apiFor = { api }, host = host, darkOverride = false, a11yOverride = a11y, todayDate = { "2026-12-01" })
+            }
         }
         return writes
     }
@@ -125,6 +129,16 @@ class DeviceCalendarUiTest {
         val ok = feed(dev.opencoach.mobile.api.FeedStatus.OK)
         assertTrue(dev.opencoach.mobile.ui.screens.settings.deviceStatusLine(ok, "2026-12-01", lang, here = true).endsWith(" · bijwerken lukt nu niet"))
         assertTrue(dev.opencoach.mobile.ui.screens.settings.deviceStatusLine(ok, "2026-12-01", lang, here = false).endsWith(" · open de app op je iPhone"))
+    }
+
+    @Test
+    fun `a feed error line on a 320 pt phone keeps each dot with the word before it`() = runDesktopComposeUiTest(320, 2400) {
+        val failed = """{"id":3,"label":"Werk","status":"FAILED","errorCode":"UNREACHABLE","lastFetchedAt":null,"kind":"ICS","stale":false,"installId":null}"""
+        var drawn: String? = null
+        page(FakeDeviceCalendars(), integrations(failed), onPrefs, probe = { line, layout -> if (line.startsWith("niet bereikbaar")) drawn = layout.layoutInput.text.text })
+        waitUntil(timeoutMillis = 10_000) { drawn != null }
+        val nbsp = Char(0xA0)
+        assertEquals("niet bereikbaar$nbsp· we gebruiken de laatst opgehaalde tijden", drawn)
     }
 
     @Test

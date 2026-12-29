@@ -58,6 +58,45 @@ class ProgressSnapshotTest {
     }
 
     @Test
+    fun `the four stress totals of the running day are kept, each in its own field`() {
+        recorder().record(TEST_USER, listOf(summary(today)))
+
+        val row = repo.rows.single()
+        assertThat(listOf(row.stressRestSeconds, row.stressLowSeconds, row.stressMediumSeconds, row.stressHighSeconds))
+            .containsExactly(30000, 12000, 4000, 900)
+    }
+
+    @Test
+    fun `a snapshot with only one changed stress total is recorded`() {
+        val first = summary(today)
+        recorder("2026-11-18T08:07:42Z").record(TEST_USER, listOf(first))
+
+        val changes = listOf(
+            first.copy(stressRestSeconds = 30060),
+            first.copy(stressRestSeconds = 30060, stressLowSeconds = 12060),
+            first.copy(stressRestSeconds = 30060, stressLowSeconds = 12060, stressMediumSeconds = 4060),
+            first.copy(stressRestSeconds = 30060, stressLowSeconds = 12060, stressMediumSeconds = 4060, stressHighSeconds = 960),
+        )
+        changes.forEachIndexed { i, changed ->
+            assertThat(recorder("2026-11-18T08:2$i:42Z").record(TEST_USER, listOf(changed))).isEqualTo(SnapshotOutcome.Recorded)
+        }
+
+        assertThat(recorder("2026-11-18T08:30:42Z").record(TEST_USER, listOf(changes.last()))).isEqualTo(SnapshotOutcome.Unchanged)
+        assertThat(repo.rows).hasSize(5)
+    }
+
+    @Test
+    fun `stress totals that were not reported are stored as null`() {
+        val withoutTotals = summary(today).copy(stressRestSeconds = null, stressLowSeconds = null, stressMediumSeconds = null, stressHighSeconds = null)
+
+        recorder().record(TEST_USER, listOf(withoutTotals))
+
+        val row = repo.rows.single()
+        assertThat(listOf(row.stressRestSeconds, row.stressLowSeconds, row.stressMediumSeconds, row.stressHighSeconds)).containsOnlyNulls()
+        assertThat(row.stressAvg).isEqualTo(30)
+    }
+
+    @Test
     fun `a summary for today gives a snapshot with the mapped values`() {
         val outcome = recorder().record(TEST_USER, listOf(summary(today)))
 
